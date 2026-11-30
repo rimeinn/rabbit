@@ -19,6 +19,7 @@
 #Include RabbitCommon.ahk
 #Include RabbitKeyTable.ahk
 #Include RabbitInputHotkeys.ahk
+#Include RabbitInputSuspension.ahk
 #Include RabbitInputTarget.ahk
 #Include RabbitPasswordField.ahk
 #Include RabbitCaret.ahk
@@ -45,7 +46,8 @@ class RabbitInputController {
         runtime_state,
         tray,
         input_target := 0,
-        password_field_detector := 0
+        password_field_detector := 0,
+        input_suspension := 0
     ) {
         this.rime := rime_api
         this.session_id := session_id
@@ -68,17 +70,20 @@ class RabbitInputController {
         this.switcher_state := 0
         this.focus_timer_callback := this.CheckCompositionFocus.Bind(this)
         this.focus_timer_running := false
+        this.disposed := false
         this.focus_event_handler := this.OnFocusEvent.Bind(this)
         this.focus_event_callback := 0
         this.focus_event_hook := 0
         this.password_poll_ticks := 0
-        this.password_bypass_active := false
+        this.password_focus_revision := 0
+        this.input_suspension := input_suspension ? input_suspension : RabbitInputSuspension()
         this.registered_hotkeys := []
         this.registered_hotkey_names := Map()
-        this.registered_input_hotkeys := []
         this.resource_poll_ticks := 0
         this.replayed_down := Map()
     }
+
+    password_bypass_active => this.input_suspension.password_bypass_active
 
     RegisterHotKeys() {
         local key, registration, k
@@ -94,15 +99,14 @@ class RabbitInputController {
         ; static: schema changes do not repeatedly install and remove hotkeys.
         if this.config.input_hotkeys {
             for registration in this.config.input_hotkeys.GetRegistrations() {
-                this.RegisterInputHotKey(
+                this.RegisterHotKey(
                     (registration.pass_through ? "$~" : "$") . registration.hotkey,
                     this.ProcessConfiguredKey.Bind(
                         this,
                         registration.key,
                         registration.mask,
                         registration.pass_through
-                    ),
-                    "S0"
+                    )
                 )
             }
         }
@@ -117,17 +121,15 @@ class RabbitInputController {
         Loop 2 {
             local key_map := A_Index = 1 ? KeyDef.plain_keycode : KeyDef.other_keycode
             for key, _ in key_map {
-                this.RegisterInputHotKey(
+                this.RegisterHotKey(
                     "$" . key,
-                    this.ProcessTextKey.Bind(this, key, 0),
-                    "S0"
+                    this.ProcessTextKey.Bind(this, key, 0)
                 )
-                this.RegisterInputHotKey(
+                this.RegisterHotKey(
                     "$" . key . " Up",
-                    this.ProcessTextKey.Bind(this, key, up),
-                    "S0"
+                    this.ProcessTextKey.Bind(this, key, up)
                 )
-                this.RegisterInputHotKey("$*" . key . " Up", unused_release, "S0")
+                this.RegisterHotKey("$*" . key . " Up", unused_release)
             }
         }
 
@@ -139,48 +141,40 @@ class RabbitInputController {
         ; Shifted letters and symbols must remain registered even when no
         ; schema binding mentions them: they are required for normal text input.
         for key, _ in KeyDef.shifted_keycode {
-            this.RegisterInputHotKey(
+            this.RegisterHotKey(
                 "$<+" . key,
-                this.ProcessTextKey.Bind(this, key, shift),
-                "S0"
+                this.ProcessTextKey.Bind(this, key, shift)
             )
-            this.RegisterInputHotKey(
+            this.RegisterHotKey(
                 "$>+" . key,
-                this.ProcessTextKey.Bind(this, key, shift),
-                "S0"
+                this.ProcessTextKey.Bind(this, key, shift)
             )
-            this.RegisterInputHotKey(
+            this.RegisterHotKey(
                 "$<+" . key . " Up",
-                this.ProcessTextKey.Bind(this, key, shift | up),
-                "S0"
+                this.ProcessTextKey.Bind(this, key, shift | up)
             )
-            this.RegisterInputHotKey(
+            this.RegisterHotKey(
                 "$>+" . key . " Up",
-                this.ProcessTextKey.Bind(this, key, shift | up),
-                "S0"
+                this.ProcessTextKey.Bind(this, key, shift | up)
             )
             if has_lshift {
-                this.RegisterInputHotKey(
+                this.RegisterHotKey(
                     "$<+^" . key,
-                    this.ProcessTextKey.Bind(this, key, shift | ctrl),
-                    "S0"
+                    this.ProcessTextKey.Bind(this, key, shift | ctrl)
                 )
-                this.RegisterInputHotKey(
+                this.RegisterHotKey(
                     "$<+^" . key . " Up",
-                    this.ProcessTextKey.Bind(this, key, shift | ctrl | up),
-                    "S0"
+                    this.ProcessTextKey.Bind(this, key, shift | ctrl | up)
                 )
             }
             if has_rshift {
-                this.RegisterInputHotKey(
+                this.RegisterHotKey(
                     "$>+^" . key,
-                    this.ProcessTextKey.Bind(this, key, shift | ctrl),
-                    "S0"
+                    this.ProcessTextKey.Bind(this, key, shift | ctrl)
                 )
-                this.RegisterInputHotKey(
+                this.RegisterHotKey(
                     "$>+^" . key . " Up",
-                    this.ProcessTextKey.Bind(this, key, shift | ctrl | up),
-                    "S0"
+                    this.ProcessTextKey.Bind(this, key, shift | ctrl | up)
                 )
             }
         }
@@ -190,47 +184,39 @@ class RabbitInputController {
         ; application can handle the native combination itself.
         for key, _ in KeyDef.other_keycode {
             if has_lshift {
-                this.RegisterInputHotKey(
+                this.RegisterHotKey(
                     "$<+" . key,
-                    this.ProcessTextKey.Bind(this, key, shift),
-                    "S0"
+                    this.ProcessTextKey.Bind(this, key, shift)
                 )
-                this.RegisterInputHotKey(
+                this.RegisterHotKey(
                     "$<+^" . key,
-                    this.ProcessTextKey.Bind(this, key, shift | ctrl),
-                    "S0"
+                    this.ProcessTextKey.Bind(this, key, shift | ctrl)
                 )
-                this.RegisterInputHotKey(
+                this.RegisterHotKey(
                     "$<+" . key . " Up",
-                    this.ProcessTextKey.Bind(this, key, shift | up),
-                    "S0"
+                    this.ProcessTextKey.Bind(this, key, shift | up)
                 )
-                this.RegisterInputHotKey(
+                this.RegisterHotKey(
                     "$<+^" . key . " Up",
-                    this.ProcessTextKey.Bind(this, key, shift | ctrl | up),
-                    "S0"
+                    this.ProcessTextKey.Bind(this, key, shift | ctrl | up)
                 )
             }
             if has_rshift {
-                this.RegisterInputHotKey(
+                this.RegisterHotKey(
                     "$>+" . key,
-                    this.ProcessTextKey.Bind(this, key, shift),
-                    "S0"
+                    this.ProcessTextKey.Bind(this, key, shift)
                 )
-                this.RegisterInputHotKey(
+                this.RegisterHotKey(
                     "$>+^" . key,
-                    this.ProcessTextKey.Bind(this, key, shift | ctrl),
-                    "S0"
+                    this.ProcessTextKey.Bind(this, key, shift | ctrl)
                 )
-                this.RegisterInputHotKey(
+                this.RegisterHotKey(
                     "$>+" . key . " Up",
-                    this.ProcessTextKey.Bind(this, key, shift | up),
-                    "S0"
+                    this.ProcessTextKey.Bind(this, key, shift | up)
                 )
-                this.RegisterInputHotKey(
+                this.RegisterHotKey(
                     "$>+^" . key . " Up",
-                    this.ProcessTextKey.Bind(this, key, shift | ctrl | up),
-                    "S0"
+                    this.ProcessTextKey.Bind(this, key, shift | ctrl | up)
                 )
             }
         }
@@ -239,10 +225,9 @@ class RabbitInputController {
         ; registered yet: they are uncommon and would broaden interception.
 
         ; Special handling
-        this.RegisterInputHotKey(
+        this.RegisterHotKey(
             "$Space Up",
-            this.ProcessTextKey.Bind(this, "Space", up),
-            "S0"
+            this.ProcessTextKey.Bind(this, "Space", up)
         )
     }
 
@@ -311,7 +296,7 @@ class RabbitInputController {
         }
     }
 
-    RegisterHotKey(name, callback, options, update_existing := false) {
+    RegisterHotKey(name, callback, options := "S0", update_existing := false) {
         if this.registered_hotkey_names.Has(name) {
             if update_existing {
                 this.ApplyHotKey(name, callback, options . " On")
@@ -339,15 +324,6 @@ class RabbitInputController {
             Hotkey(name, callback?, options)
         } finally {
             HotIfWinActive()
-        }
-    }
-
-    RegisterInputHotKey(name, callback, options) {
-        if this.RegisterHotKey(name, callback, options) {
-            this.registered_input_hotkeys.Push(name)
-            if this.password_bypass_active {
-                this.SetInputHotKeyEnabled(name, false)
-            }
         }
     }
 
@@ -414,42 +390,37 @@ class RabbitInputController {
     }
 
     UpdatePasswordBypass() {
-        if !this.password_field_detector {
+        if this.disposed || !this.password_field_detector {
             return false
         }
-        return this.SetPasswordBypass(
-            this.password_field_detector.IsFocusedPasswordField()
-        )
+        ; UI Automation can deliver a newer focus event during the query.
+        local revision := ++this.password_focus_revision
+        local enabled := this.password_field_detector.IsFocusedPasswordField()
+        return revision = this.password_focus_revision && this.SetPasswordBypass(enabled)
     }
 
     SetPasswordBypass(enabled) {
-        enabled := !!enabled
-        if enabled = this.password_bypass_active {
-            return false
-        }
-
         local previous_critical := Critical()
         try {
-            this.password_bypass_active := enabled
-            local name
-            for name in this.registered_input_hotkeys {
-                this.SetInputHotKeyEnabled(name, !enabled)
+            if this.disposed {
+                return false
             }
-            if enabled {
+            local changed := this.input_suspension.SetPasswordBypass(enabled)
+            if changed && this.password_bypass_active {
                 this.ClearCompositionIfActive()
             }
-            return true
+            return changed
         } finally {
             Critical(previous_critical)
         }
     }
 
-    SetInputHotKeyEnabled(name, enabled) {
-        this.ApplyHotKey(name, , enabled ? "On" : "Off")
-    }
-
     Dispose() {
         local name
+        if this.disposed {
+            return
+        }
+        this.disposed := true
         if this.focus_timer_running {
             SetTimer(this.focus_timer_callback, 0)
             this.focus_timer_running := false
@@ -462,8 +433,10 @@ class RabbitInputController {
         }
         this.registered_hotkeys := []
         this.registered_hotkey_names := Map()
-        this.registered_input_hotkeys := []
-        this.password_bypass_active := false
+        this.input_suspension.space_down_replayed := false
+        this.input_suspension.classifying_down := ""
+        this.input_suspension.pending_releases.Clear()
+        this.input_suspension.SetPasswordBypass(false)
         this.replayed_down := Map()
     }
 
@@ -481,11 +454,43 @@ class RabbitInputController {
         local input_target, editor := 0, force_direct := false
         local code := KeyDef.GetKeyCode(key)
         local previous_critical, rime_mask, commit_text := ""
-        if !code {
+        if !code || this.disposed {
             return
         }
-        foreground_hwnd := this.GetForegroundWindow()
-        input_target := this.input_target.Classify(foreground_hwnd, &editor, &force_direct)
+        local suspension := this.input_suspension
+        local bypass_input := suspension.BypassesKey(key)
+        local paired_down := !pass_through && !(mask & KeyDef.mask["Up"])
+            && this.registered_hotkey_names.Has(this_hotkey . " Up") && !this.IsSuspendHotKey(key, mask)
+        if !bypass_input {
+            local previous_down := suspension.classifying_down
+            try {
+                suspension.classifying_down := paired_down ? key : ""
+                foreground_hwnd := this.GetForegroundWindow()
+                input_target := this.input_target.Classify(foreground_hwnd, &editor, &force_direct)
+            } finally {
+                if !this.disposed {
+                    suspension.classifying_down := previous_down
+                }
+            }
+            if this.disposed {
+                return
+            }
+        }
+        if bypass_input || suspension.BypassesKey(key) {
+            if this.IsSuspendHotKey(key, mask) {
+                this.tray.ToggleSuspend()
+            } else {
+                if paired_down && suspension.pending_releases.Count {
+                    suspension.pending_releases[key] := true
+                }
+                this.ReplayBypassedInput(key, mask, pass_through, true)
+            }
+            if (mask & KeyDef.mask["Up"]) && suspension.pending_releases.Has(key) {
+                suspension.pending_releases.Delete(key)
+                suspension.Apply()
+            }
+            return
+        }
         if input_target = RabbitInputTarget.NO {
             ; Serialize the Rime cleanup against other key sequences; the
             ; replay itself stays outside the critical section.
@@ -496,16 +501,7 @@ class RabbitInputController {
                 Critical(previous_critical)
             }
             if requires_text_target {
-                this.ReplayInput(key, mask, pass_through)
-                if mask & KeyDef.mask["Up"] {
-                    ; The key-down may have been handled by Rime in a text
-                    ; target while the release arrives here: no mark exists.
-                    if this.replayed_down.Has(key) {
-                        this.replayed_down.Delete(key)
-                    }
-                } else {
-                    this.replayed_down[key] := true
-                }
+                this.ReplayBypassedInput(key, mask, pass_through)
                 return
             }
             if pass_through {
@@ -635,9 +631,7 @@ class RabbitInputController {
         if commit_text != "" {
             this.SendCommittedText(commit_text, input_target, force_direct)
         }
-        if this.suspend_hotkey && this.suspend_hotkey_mask
-            && (key = this.suspend_hotkey || SubStr(key, 2) = this.suspend_hotkey)
-            && (mask = this.suspend_hotkey_mask) {
+        if this.IsSuspendHotKey(key, mask) {
             this.tray.ToggleSuspend()
             return
         }
@@ -665,7 +659,8 @@ class RabbitInputController {
         ; replayed only when its key-down was replayed, so the application
         ; never receives an orphaned release; a key-down that Rime swallowed
         ; is invisible to the application, and so is its release.
-        if !processed && !pass_through {
+        local finish_space := key == "Space" && (mask & KeyDef.mask["Up"]) && suspension.space_down_replayed
+        if (!processed || finish_space) && !pass_through {
             if mask & KeyDef.mask["Up"] {
                 if this.replayed_down.Has(key) && this.replayed_down[key] {
                     this.replayed_down.Delete(key)
@@ -681,6 +676,12 @@ class RabbitInputController {
                 this.ReplayInput(key, mask)
             }
         }
+    }
+
+    IsSuspendHotKey(key, mask) {
+        return this.suspend_hotkey && this.suspend_hotkey_mask
+            && (key = this.suspend_hotkey || SubStr(key, 2) = this.suspend_hotkey)
+            && (mask = this.suspend_hotkey_mask)
     }
 
     BuildRimeMask(key, mask, caps_lock_on, ascii_mode, good_old_caps_lock) {
@@ -735,15 +736,44 @@ class RabbitInputController {
         }
     }
 
-    ReplayInput(key, mask, pass_through := false) {
+    ReplayBypassedInput(key, mask, pass_through, suspended := false) {
+        if pass_through {
+            return
+        }
+        ; A press and its release can arrive on opposite sides of a focus change.
+        if mask & KeyDef.mask["Up"] {
+            if this.replayed_down.Has(key) {
+                this.replayed_down.Delete(key)
+            }
+        } else if !suspended || (key == "Space" && mask = 0) {
+            this.replayed_down[key] := true
+        }
+        this.ReplayInput(key, mask, false, suspended)
+    }
+
+    ReplayInput(key, mask, pass_through := false, single_event := false) {
         if pass_through {
             return
         }
         local has_modifier := mask & (
             KeyDef.mask["Shift"] | KeyDef.mask["Ctrl"] | KeyDef.mask["Alt"] | KeyDef.mask["Win"]
         )
-        local fallback := this.BuildFallbackInput(key, mask)
+        local fallback
+        if single_event {
+            ; The other half may already be routed natively after suspension. Send only
+            ; the intercepted transition, without turning a shifted key name into a chord.
+            local key_code := Format("vk{:02X}sc{:03X}", GetKeyVK(key), GetKeySC(key))
+            fallback := "{Blind}{" . key_code . (mask & KeyDef.mask["Up"] ? " Up}" : " DownTemp}")
+        } else {
+            fallback := this.BuildFallbackInput(key, mask)
+        }
+        if key == "Space" && (mask & KeyDef.mask["Up"]) {
+            this.input_suspension.space_down_replayed := false
+        }
         if key == "Space" && !has_modifier {
+            if !single_event && !(mask & KeyDef.mask["Up"]) {
+                this.input_suspension.space_down_replayed := true
+            }
             Send(fallback)
         } else {
             SendInput(fallback)

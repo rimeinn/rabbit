@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -91,20 +91,19 @@ TestPasswordFieldFocusMonitor() {
             throw Error("The password-focus test window could not be activated.")
         }
 
+        password_edit.Focus()
         input.StartFocusMonitor()
         AssertTrue(input.focus_event_hook, "The password-field focus hook was not installed.")
-
-        password_edit.Focus()
-        AssertTrue(
-            WaitForBypassState(input, true),
-            "The focus monitor did not activate password-field bypass."
-        )
+        AssertTrue(input.password_bypass_active && A_IsSuspended,
+            "Starting in a password field did not immediately suspend input.")
 
         plain_edit.Focus()
         AssertTrue(
             WaitForBypassState(input, false),
             "The focus monitor did not restore normal input outside the password field."
         )
+        password_edit.Focus()
+        AssertTrue(WaitForBypassState(input, true), "Returning to a password field did not suspend input.")
     } finally {
         input.Dispose()
         test_gui.Destroy()
@@ -112,6 +111,7 @@ TestPasswordFieldFocusMonitor() {
 
     AssertEqual(0, input.focus_event_hook, "The password-field focus hook was not released.")
     AssertEqual(0, input.focus_event_callback, "The password-field callback was not released.")
+    AssertTrue(!A_IsSuspended, "Disposing the focus monitor left input suspended.")
 }
 
 WaitForPasswordState(detector, expected, timeout_ms := 2000) {
@@ -128,7 +128,7 @@ WaitForPasswordState(detector, expected, timeout_ms := 2000) {
 WaitForBypassState(input, expected, timeout_ms := 2000) {
     local start_time := A_TickCount
     while A_TickCount - start_time < timeout_ms {
-        if input.password_bypass_active = expected {
+        if input.password_bypass_active = expected && A_IsSuspended = expected {
             return true
         }
         Sleep(25)

@@ -20,6 +20,7 @@
 #Include RabbitI18n.ahk
 #Include RabbitCommandLine.ahk
 #Include RabbitConfigSnapshot.ahk
+#Include RabbitInputSuspension.ahk
 #Include RabbitAbout.ahk
 
 RabbitSetupMaintenanceTray() {
@@ -68,6 +69,8 @@ class RabbitTrayController {
     ) {
         this.settings_callback := settings_callback
         this.maintenance_callback := maintenance_callback
+        ; The tray survives frontend rebuilds and owns the user's pause choice.
+        this.input_suspension := RabbitInputSuspension()
         this.schema_name := ""
         this.ascii_mode := false
         this.full_shape := false
@@ -178,7 +181,7 @@ class RabbitTrayController {
         )
         A_TrayMenu.Add()
         A_TrayMenu.Add(
-            A_IsSuspended ? RabbitI18n.Text("tray.enable") : RabbitI18n.Text("tray.disable"),
+            this.input_suspension.user_suspended ? RabbitI18n.Text("tray.enable") : RabbitI18n.Text("tray.disable"),
             (*) => this.ToggleSuspend()
         )
         A_TrayMenu.Add(RabbitI18n.Text("tray.exit"), (*) => ExitApp())
@@ -240,19 +243,19 @@ class RabbitTrayController {
             this.candidate_box.Hide()
         }
         this.rime.clear_composition(this.session_id)
-        Suspend(-1)
+        this.input_suspension.SetUserSuspended(!this.input_suspension.user_suspended)
         this.UpdateTip()
         this.UpdateIcon()
         if this.config.show_tips {
             this.ShowStatusTip(RabbitI18n.Text(
-                A_IsSuspended ? "frontend.status_disabled" : "frontend.status_enabled"))
+                this.input_suspension.user_suspended ? "frontend.status_disabled" : "frontend.status_enabled"))
         }
         this.SetupMenu()
     }
 
     OnClick(wParam, lParam, msg, hWnd) {
         local status_text
-        if !this.rime || !this.session_id || A_IsSuspended {
+        if !this.rime || !this.session_id || this.input_suspension.user_suspended {
             return
         }
         if lParam == WM_LBUTTONDOWN {
@@ -294,7 +297,7 @@ class RabbitTrayController {
         this.full_shape := !!full_shape
         this.ascii_punct := !!ascii_punct
         schema_name := this.schema_name
-        local suspended := A_IsSuspended
+        local suspended := this.input_suspension.user_suspended
         local runtime_state := this.runtime_state
         local ascii_label := this.ascii_mode
             ? runtime_state.ascii_mode_true_label : runtime_state.ascii_mode_false_label
@@ -357,7 +360,7 @@ class RabbitTrayController {
     }
 
     GetStatusIconPath() {
-        if A_IsSuspended {
+        if this.input_suspension.user_suspended {
             return "Lib\rabbit-alt.ico"
         }
         if this.ascii_mode {
@@ -374,20 +377,21 @@ class RabbitTrayController {
             icon_path := "Lib\rabbit.ico"
         }
         if A_IsCompiled {
-            icon_num := this.ascii_mode ? 2 : (this.current_schema_icon ? 0 : 1)
+            icon_num := this.input_suspension.user_suspended ? -206
+                : (this.ascii_mode ? 2 : (this.current_schema_icon ? 0 : 1))
             icon_key := icon_num ? Format("compiled:{}", icon_num) : Format("file:{}", this.current_schema_icon)
             if icon_key == this.last_icon_key {
                 return
             }
             if icon_num {
-                TraySetIcon(A_ScriptFullPath, icon_num)
+                TraySetIcon(A_ScriptFullPath, icon_num, true)
                 this.last_icon_key := icon_key
             } else if FileExist(this.current_schema_icon) {
-                TraySetIcon(this.current_schema_icon)
+                TraySetIcon(this.current_schema_icon, , true)
                 this.last_icon_key := icon_key
             }
         } else {
-            icon_path := A_IsSuspended
+            icon_path := this.input_suspension.user_suspended
                 ? "Lib\rabbit-alt.ico"
                 : (this.ascii_mode ? "Lib\rabbit-ascii.ico" : icon_path)
             if FileExist(icon_path) {

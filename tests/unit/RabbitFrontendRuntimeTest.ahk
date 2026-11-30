@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -218,15 +218,19 @@ class RabbitFrontendRuntimeStateProbe extends RabbitFrontendRuntimeOwnerProbe {
 }
 
 class RabbitFrontendRuntimeInputProbe extends RabbitFrontendRuntimeOwnerProbe {
+    focus_monitor_started := false
+
     __New(calls) {
         super.__New(calls, "input_dispose")
     }
 
     RegisterHotKeys() {
+        AssertTrue(this.focus_monitor_started, "The frontend registered input before checking password focus.")
         this.calls.Push("register_hotkeys")
     }
 
     StartFocusMonitor() {
+        this.focus_monitor_started := true
         this.calls.Push("focus_start")
     }
 }

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -111,8 +111,8 @@ class RabbitFrontendRuntime {
                 this.context.status_tip
             )
 
-            this.context.input.RegisterHotKeys()
             this.context.input.StartFocusMonitor()
+            this.context.input.RegisterHotKeys()
             this.context.runtime_state.UpdateStateLabels()
             this.RefreshTrayStatus()
             this.context.appearance.Register()
@@ -167,11 +167,12 @@ class RabbitFrontendRuntime {
     }
 
     CreateRuntimeState(rime_api, session_id, config) {
-        return RabbitRuntimeState(rime_api, session_id, config)
+        return RabbitRuntimeState(rime_api, session_id, config, this.tray.input_suspension)
     }
 
     CreateInputController(rime_api, session_id, candidate_box, config, runtime_state, tray) {
-        return RabbitInputController(rime_api, session_id, candidate_box, config, runtime_state, tray)
+        return RabbitInputController(rime_api, session_id, candidate_box, config, runtime_state, tray,
+            0, 0, tray.input_suspension)
     }
 
     CreateAppearanceController(rime_api, candidate_box, style, dark_mode, status_tip) {

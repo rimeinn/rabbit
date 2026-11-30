@@ -18,13 +18,15 @@
 
 #Include RabbitCommon.ahk
 #Include RabbitConfigSnapshot.ahk
+#Include RabbitInputSuspension.ahk
 #Include RabbitI18n.ahk
 
 class RabbitRuntimeState {
-    __New(rime_api, session_id, config) {
+    __New(rime_api, session_id, config, input_suspension := 0) {
         this.rime := rime_api
         this.session_id := session_id
         this.config := config
+        this.input_suspension := input_suspension ? input_suspension : RabbitInputSuspension()
         this.tray := 0
         this.process_ascii := config.GetPresetProcessAscii()
         this.on_tray_icon_click := false
@@ -141,7 +143,7 @@ class RabbitRuntimeState {
 
     UpdateWinAscii(target := false, use_target := false, proc_name := "", by_tray_icon := false) {
         local active_window, current
-        if A_IsSuspended {
+        if this.input_suspension.user_suspended {
             return
         }
         if this.on_tray_icon_click && !by_tray_icon {
