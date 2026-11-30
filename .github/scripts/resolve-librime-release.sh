@@ -28,15 +28,18 @@ printf 'tag_name=%s\n' "${tag_name}" >>"${GITHUB_OUTPUT}"
 
 write_asset_outputs() {
     local prefix="$1"
-    local pattern="$2"
+    local package="$2"
+    local arch="$3"
     local asset
     local name
     local url
     local digest
     local sha256
 
-    asset="$(jq -cer --arg pattern "${pattern}" '
-        [.assets[] | select(.name | test($pattern))]
+    asset="$(jq -cer \
+        --arg tagged_name "${package}-${tag_name}-Windows-msvc-${arch}.7z" \
+        --arg legacy_pattern "^${package}-[0-9a-f]+-Windows-msvc-${arch}[.]7z$" '
+        [.assets[] | select(.name == $tagged_name or (.name | test($legacy_pattern)))]
         | if length == 1 then .[0]
           else error("expected exactly one matching release asset")
           end
@@ -58,12 +61,6 @@ write_asset_outputs() {
     } >>"${GITHUB_OUTPUT}"
 }
 
-write_asset_outputs \
-    "x86" \
-    '^rime-[0-9a-f]+-Windows-msvc-x86[.]7z$'
-write_asset_outputs \
-    "x64" \
-    '^rime-[0-9a-f]+-Windows-msvc-x64[.]7z$'
-write_asset_outputs \
-    "deps_x86" \
-    '^rime-deps-[0-9a-f]+-Windows-msvc-x86[.]7z$'
+write_asset_outputs "x86" "rime" "x86"
+write_asset_outputs "x64" "rime" "x64"
+write_asset_outputs "deps_x86" "rime-deps" "x86"
