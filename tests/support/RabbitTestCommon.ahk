@@ -106,14 +106,25 @@ TestReportFailure(name, err) {
 }
 
 TestWrite(message) {
-    local log_path := EnvGet("RABBIT_TEST_LOG_FILE")
+    global test_failure_count
+    local log_path := EnvGet("RABBIT_TEST_LOG_FILE"), attempts := 6
     if log_path != "" {
-        try {
-            FileAppend(message, log_path, "UTF-8-RAW")
-        } catch as err {
-            OutputDebug("Could not write test log: " . err.Message)
+        Loop attempts {
+            try {
+                FileAppend(message, log_path, "UTF-8-RAW")
+                return
+            } catch as err {
+                ; ERROR_SHARING_VIOLATION occurs at open, before any bytes from this record were written.
+                if err is OSError && err.Number = 32 && A_Index < attempts {
+                    Sleep(20 * A_Index)
+                    continue
+                }
+                test_failure_count += 1
+                message := "FAIL: test result log`n  Path: " . log_path . "`n  Error: " . err.Message
+                    . "`n  Original record:`n" . message
+                break
+            }
         }
-        return
     }
     try {
         FileAppend(message, "*")
