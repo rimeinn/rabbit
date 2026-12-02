@@ -15,6 +15,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#Include RabbitConfigValue.ahk
 #Include RabbitUIStyleSnapshot.ahk
 
 #Include RabbitI18n.ahk
@@ -44,7 +45,7 @@ class RabbitColorScheme {
 
     __New(color_scheme_id, values, origin := "builtin", style := 0) {
         this.color_scheme_id := color_scheme_id
-        this.values := RabbitColorScheme.CloneValue(values is Map ? values : Map())
+        this.values := RabbitConfigValue.Clone(values is Map ? values : Map())
         this.origin := origin
         this.color_format := this.GetColorFormat()
         this.name := this.values.Has("name") && this.values["name"] != ""
@@ -60,7 +61,7 @@ class RabbitColorScheme {
     }
 
     WithEdits(name, author, colors) {
-        local values := RabbitColorScheme.CloneValue(this.values)
+        local values := RabbitConfigValue.Clone(this.values)
         values["name"] := Trim(name)
         if Trim(author) {
             values["author"] := Trim(author)
@@ -78,7 +79,7 @@ class RabbitColorScheme {
         local normalized_colors := color_overrides
         local style := style_overrides ? this.style.With(style_overrides) : this.style
         if color_overrides is Map && color_overrides.Has("hilited_back_color") {
-            normalized_colors := RabbitColorScheme.CloneValue(color_overrides)
+            normalized_colors := RabbitConfigValue.Clone(color_overrides)
             normalized_colors["floating_preedit_hilited_back_color"] := color_overrides["hilited_back_color"]
         }
         return normalized_colors ? style.With(normalized_colors) : style
@@ -87,7 +88,7 @@ class RabbitColorScheme {
     CopyAs(color_scheme_id, name, author := "") {
         local argb, key
         RabbitColorScheme.ValidateId(color_scheme_id)
-        local values := RabbitColorScheme.CloneValue(this.values)
+        local values := RabbitConfigValue.Clone(this.values)
         for key, value in values {
             if RegExMatch(key, "i)_color$") {
                 if !RabbitColorScheme.TryParseConfigColor(value, this.color_format, &argb) {
@@ -262,24 +263,5 @@ class RabbitColorScheme {
 
     static FormatConfigColor(argb, color_format) {
         return Format("0x{:08x}", this.ConvertFromArgb(argb, color_format))
-    }
-
-    static CloneValue(value) {
-        local copy, item, key
-        if value is Map {
-            copy := Map()
-            for key, item in value {
-                copy[key] := this.CloneValue(item)
-            }
-            return copy
-        }
-        if value is Array {
-            copy := []
-            for item in value {
-                copy.Push(this.CloneValue(item))
-            }
-            return copy
-        }
-        return value
     }
 }
