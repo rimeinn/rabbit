@@ -11,7 +11,9 @@
 #SingleInstance Off
 
 #Include ..\support\RabbitTestCommon.ahk
+#Include ..\..\Lib\RabbitCommon.ahk
 #Include ..\..\Lib\RabbitRimeDepotSettings.ahk
+#Include ..\..\Lib\RimeDepot\RimeDepotTypes.ahk
 
 try {
     RabbitRimeDepotSettingsTestMain()
@@ -22,6 +24,7 @@ try {
 
 RabbitRimeDepotSettingsTestMain() {
     RunTest("RimeDepot settings maps Rabbit values", RabbitRimeDepotSettingsMapTest.Bind())
+    RunTest("RimeDepot catalog options preserve install settings", RabbitRimeDepotCatalogOptionsTest.Bind())
     RunTest("RimeDepot settings reads merged config and closes it", RabbitRimeDepotSettingsLoadTest.Bind())
     RunTest("RimeDepot settings saves through Levers", RabbitRimeDepotSettingsSaveTest.Bind())
     ExitApp(0)
@@ -49,6 +52,23 @@ RabbitRimeDepotSettingsMapTest() {
     AssertEqual("https://example.invalid/rppi.json", options["RppiIndexUrl"],
         "The service options lost the RPPI URL.")
     AssertTrue(options["UseGit"], "The service options lost the Git flag.")
+}
+
+RabbitRimeDepotCatalogOptionsTest() {
+    local settings := RabbitRimeDepotSettings({rppi_index_url: "https://example.invalid/catalog.json",
+        proxy: "http://proxy.invalid:8080", use_git: "on", git_path: "git-custom.exe"})
+    local install := settings.ToServiceOptions(), catalog := settings.ToCatalogOptions(), key, value
+    local directory := RabbitUserDataPath()
+    AssertEqual(directory, catalog["RimeDirectory"], "Catalog loading used a different Rime directory.")
+    AssertEqual(RimeDepotUtil.JoinPath(directory, "depot"), catalog["CachePath"], "Catalog cache path changed.")
+    AssertEqual(install.Count, catalog.Count, "The catalog operation omitted service settings.")
+    AssertTrue(install["UseGit"] && settings.use_git && !catalog["UseGit"], "Git transport leaked between operations.")
+    for key, value in install {
+        if key != "UseGit" {
+            AssertEqual(value, catalog[key], "The catalog operation changed service option " . key)
+        }
+    }
+    AssertEqual("https://example.invalid/catalog.json", catalog["RppiIndexUrl"], "The object URL alias was lost.")
 }
 
 RabbitRimeDepotSettingsLoadTest() {

@@ -16,6 +16,7 @@
  */
 
 #Include RabbitCommon.ahk
+#Include RimeDepot\RimeDepotTypes.ahk
 
 /**
  * Rabbit-owned settings for the RimeDepot integration.
@@ -122,7 +123,13 @@ class RabbitRimeDepotSettings {
     }
 
     /** Options use the names expected by RimeDepotConfig. */
-    ToServiceOptions(cache_path, rime_directory) {
+    ToServiceOptions(cache_path?, rime_directory?) {
+        if !IsSet(rime_directory) {
+            rime_directory := RabbitUserDataPath()
+        }
+        if !IsSet(cache_path) {
+            cache_path := RimeDepotUtil.JoinPath(rime_directory, "depot")
+        }
         return Map(
             "CachePath", cache_path,
             "RimeDirectory", rime_directory,
@@ -131,6 +138,13 @@ class RabbitRimeDepotSettings {
             "UseGit", this.use_git,
             "GitPath", this.git_path
         )
+    }
+
+    ToCatalogOptions() {
+        local options := this.ToServiceOptions()
+        ; RPPI indexes are fetched over HTTP even when package installation uses Git.
+        options["UseGit"] := false
+        return options
     }
 
     GetValue(values, keys, fallback := "") {

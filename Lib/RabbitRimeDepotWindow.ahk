@@ -38,7 +38,7 @@ class RabbitRimeDepotWindow extends Gui {
     static UNCATEGORIZED := "__uncategorized__"
 
     static CreateForWorkflow(owner, workflow) {
-        local settings, service, cache_path, rime_directory, options, sentinel
+        local settings, service
         if IsObject(owner) && HasMethod(owner, "GetRimeDepotSettings")
             && (settings := owner.GetRimeDepotSettings()) {
         } else {
@@ -47,11 +47,7 @@ class RabbitRimeDepotWindow extends Gui {
         settings := settings is RabbitRimeDepotSettings
             ? RabbitRimeDepotSettings(settings.ToMap())
             : RabbitRimeDepotSettings(settings)
-        cache_path := RimeDepotUtil.JoinPath(RabbitUserDataPath(), "depot")
-        rime_directory := RabbitUserDataPath()
-        options := settings.ToServiceOptions(cache_path, rime_directory)
-        sentinel := this.MissingIniPath()
-        service := RimeDepotService(options, sentinel)
+        service := RimeDepotService(settings.ToServiceOptions(), this.MissingIniPath())
         return this(
             owner,
             service,
@@ -427,18 +423,14 @@ class RabbitRimeDepotWindow extends Gui {
     }
 
     ApplyServiceSettings() {
-        local options, config
+        local config
         if !IsObject(this.service) {
             return
         }
-        options := this.settings.ToServiceOptions(
-            RimeDepotUtil.JoinPath(RabbitUserDataPath(), "depot"),
-            RabbitUserDataPath()
-        )
         ; Keep the sentinel on every reconfiguration as well.  Constructing
         ; directly avoids reopening any INI; the Rabbit adapter owns all
         ; persistence for this window.
-        config := RimeDepotConfig(options)
+        config := RimeDepotConfig(this.settings.ToServiceOptions())
         config.IniPath := this.ini_path
         if HasMethod(this.service, "SetConfig") {
             this.service.SetConfig(config)
@@ -449,17 +441,6 @@ class RabbitRimeDepotWindow extends Gui {
         } else if HasProp(this.service, "config") {
             this.service.config := config
         }
-    }
-
-    OperationOptions(use_git := false) {
-        return Map(
-            "CachePath", RimeDepotUtil.JoinPath(RabbitUserDataPath(), "depot"),
-            "RimeDirectory", RabbitUserDataPath(),
-            "RppiIndexUrl", this.settings.rppi_url,
-            "Proxy", this.settings.proxy,
-            "UseGit", !!use_git,
-            "GitPath", this.settings.git_path
-        )
     }
 
     OnModeChanged(ctrl, index := 0, *) {
@@ -542,8 +523,8 @@ class RabbitRimeDepotWindow extends Gui {
             callbacks := this.CreateCallbacks(token, "catalog")
             this.SetBusy(true)
             job := refresh
-                ? this.service.RefreshCatalog(this.OperationOptions(false), callbacks)
-                : this.service.LoadCatalog(this.OperationOptions(false), callbacks)
+                ? this.service.RefreshCatalog(this.settings.ToCatalogOptions(), callbacks)
+                : this.service.LoadCatalog(this.settings.ToCatalogOptions(), callbacks)
             if !IsObject(job) {
                 throw Error(RabbitI18n.Text("depot.job_missing"))
             }
