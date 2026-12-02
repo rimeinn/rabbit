@@ -15,7 +15,7 @@ prepare-dependency ───────────┴─> build-rabbit-compile
 
 其中：
 
-- `prepare-autohotkey-binaries` 准备 AutoHotkey v2.0.19 的 x86/x64 解释器、Ahk2Exe 和图标；
+- `prepare-autohotkey-binaries` 准备 AutoHotkey v2.0.33 的 x86/x64 解释器、Ahk2Exe 和图标；
 - `prepare-dependency` 准备 x86/x64 的 librime DLL，从上游方案仓库准备 `Data/`，再复制仓库源配置
   `schemas/rabbit.yaml` 和 `schemas/schema.rabbit-fallback.ini`；
 - `build-rabbit` 生成脚本版 Rabbit 和包含 `Data/` 的完整压缩包；

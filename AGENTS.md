@@ -66,7 +66,7 @@ AutoHotkey.exe Rabbit.ahk --deployer sync
 ```
 
 The first command obtains required dependencies. The latter commands launch the frontend, request a full deployment,
-and request user-data synchronization directly from source with AutoHotkey v2.0.19, the version pinned by CI. Open the
+and request user-data synchronization directly from source with AutoHotkey v2.0.33, the version pinned by CI. Open the
 modern settings window from the running frontend's tray menu. Use `--deployer deploy` or `--deployer sync` for external
 maintenance requests. `--deployer-worker` is an internal protocol and must not be invoked manually.
 

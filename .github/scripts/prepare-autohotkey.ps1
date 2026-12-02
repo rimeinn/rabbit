@@ -6,8 +6,10 @@ param(
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
-$autoHotkeyUrl = "https://github.com/AutoHotkey/AutoHotkey/releases/download/v2.0.19/AutoHotkey_2.0.19.zip"
-$autoHotkeySha256 = "4e0d0e65655066a646a210951320feaef0729a3597177131adaec4066bef5869"
+$autoHotkeyVersion = "2.0.33"
+$autoHotkeyArchiveName = "AutoHotkey_${autoHotkeyVersion}.zip"
+$autoHotkeyUrl = "https://github.com/AutoHotkey/AutoHotkey/releases/download/v${autoHotkeyVersion}/${autoHotkeyArchiveName}"
+$autoHotkeySha256 = "6764462eef507850500c372453841512da503d9bfdabe0130f8fb6ddc8af6b49"
 $ahk2ExeUrl = "https://github.com/AutoHotkey/Ahk2Exe/releases/download/Ahk2Exe1.1.37.02a2/Ahk2Exe1.1.37.02a2.zip"
 $ahk2ExeSha256 = "c29b8c3a5124850d79fc9e66e2ca79677c377d7f31631ad3022ba159c5d9e3be"
 $rcEditUrl = "https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe"
@@ -58,7 +60,7 @@ if (!$temporaryDirectory.StartsWith(
 New-Item -ItemType Directory -Path $temporaryDirectory | Out-Null
 
 try {
-    $autoHotkeyArchive = Join-Path $temporaryDirectory "AutoHotkey_2.0.19.zip"
+    $autoHotkeyArchive = Join-Path $temporaryDirectory $autoHotkeyArchiveName
     $autoHotkeyDirectory = Join-Path $temporaryDirectory "autohotkey"
     $ahk2ExeArchive = Join-Path $temporaryDirectory "Ahk2Exe.zip"
     $ahk2ExeDirectory = Join-Path $temporaryDirectory "ahk2exe"

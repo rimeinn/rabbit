@@ -8,7 +8,7 @@
 git submodule update --init --recursive
 ```
 
-开发环境为 Windows 10 及以上版本。开发和 CI 以 AutoHotkey v2.0.19 为基线。源码运行还需要匹配当前 AutoHotkey 位数的 `rime.dll`、Rime 共享数据和用户数据。
+开发环境为 Windows 10 及以上版本。开发和 CI 以 AutoHotkey v2.0.33 为基线。源码运行还需要匹配当前 AutoHotkey 位数的 `rime.dll`、Rime 共享数据和用户数据。
 
 两个子模块的职责不同：
 
