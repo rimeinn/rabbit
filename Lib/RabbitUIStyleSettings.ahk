@@ -23,6 +23,52 @@
 #Include RabbitI18n.ahk
 
 class UIStyleSettings {
+    static STYLE_FIELDS := this.CreateStyleFields()
+
+    static CreateStyleFields() {
+        ; Draft getters run in field order. Each type's path map preserves the native write order.
+        local fields := {names: [], strings: Map(), integers: Map(), booleans: Map(), doubles: Map()}
+        Add(paths, name, path) {
+            fields.names.Push(name)
+            paths[name] := path
+        }
+        Add(fields.strings, "font_face", "style/font_face")
+        Add(fields.strings, "preedit_font_face", "style/preedit_font_face")
+        Add(fields.strings, "label_font_face", "style/label_font_face")
+        Add(fields.strings, "comment_font_face", "style/comment_font_face")
+        Add(fields.integers, "font_point", "style/font_point")
+        Add(fields.integers, "label_font_point", "style/label_font_point")
+        Add(fields.integers, "comment_font_point", "style/comment_font_point")
+        Add(fields.strings, "label_format", "style/label_format")
+        Add(fields.strings, "preedit_type", "style/preedit_type")
+        Add(fields.strings, "layout_type", "style/layout/type")
+        Add(fields.strings, "align_type", "style/layout/align_type")
+        Add(fields.integers, "border_width", "style/layout/border_width")
+        Add(fields.integers, "shadow_radius", "style/layout/shadow_radius")
+        Add(fields.integers, "shadow_offset_x", "style/layout/shadow_offset_x")
+        Add(fields.integers, "shadow_offset_y", "style/layout/shadow_offset_y")
+        Add(fields.integers, "corner_radius", "style/layout/corner_radius")
+        Add(fields.integers, "round_corner", "style/layout/round_corner")
+        Add(fields.integers, "preedit_border_width", "style/layout/preedit_border_width")
+        Add(fields.integers, "preedit_corner_radius", "style/layout/preedit_corner_radius")
+        Add(fields.integers, "preedit_round_corner", "style/layout/preedit_round_corner")
+        Add(fields.integers, "margin_x", "style/layout/margin_x")
+        Add(fields.integers, "margin_y", "style/layout/margin_y")
+        Add(fields.integers, "preedit_margin_x", "style/layout/preedit_margin_x")
+        Add(fields.integers, "preedit_margin_y", "style/layout/preedit_margin_y")
+        Add(fields.integers, "candidate_padding_x", "style/layout/candidate_padding_x")
+        Add(fields.integers, "candidate_padding_y", "style/layout/candidate_padding_y")
+        Add(fields.integers, "candidate_spacing", "style/layout/candidate_spacing")
+        Add(fields.integers, "min_width", "style/layout/min_width")
+        Add(fields.integers, "min_height", "style/layout/min_height")
+        Add(fields.integers, "flow_rows", "style/layout/flow_rows")
+        Add(fields.booleans, "vertical_text_left_to_right", "style/vertical_text_left_to_right")
+        Add(fields.booleans, "floating_preedit", "style/floating_preedit")
+        Add(fields.doubles, "floating_preedit_opacity", "style/floating_preedit_opacity")
+        Add(fields.integers, "floating_preedit_min_height", "style/floating_preedit_min_height")
+        return fields
+    }
+
     rime := 0
     api := 0
     settings := 0
@@ -228,44 +274,10 @@ class UIStyleSettings {
     }
 
     SetStyleValues(values) {
+        local name
         this.base_style := 0
         this.style_values := Map()
-        for name in [
-            "font_face",
-            "preedit_font_face",
-            "label_font_face",
-            "comment_font_face",
-            "font_point",
-            "label_font_point",
-            "comment_font_point",
-            "label_format",
-            "preedit_type",
-            "layout_type",
-            "align_type",
-            "border_width",
-            "shadow_radius",
-            "shadow_offset_x",
-            "shadow_offset_y",
-            "corner_radius",
-            "round_corner",
-            "preedit_border_width",
-            "preedit_corner_radius",
-            "preedit_round_corner",
-            "margin_x",
-            "margin_y",
-            "preedit_margin_x",
-            "preedit_margin_y",
-            "candidate_padding_x",
-            "candidate_padding_y",
-            "candidate_spacing",
-            "min_width",
-            "min_height",
-            "flow_rows",
-            "vertical_text_left_to_right",
-            "floating_preedit",
-            "floating_preedit_opacity",
-            "floating_preedit_min_height",
-        ] {
+        for name in UIStyleSettings.STYLE_FIELDS.names {
             if values is Map {
                 if values.Has(name) {
                     this.style_values[name] := values[name]
@@ -281,46 +293,13 @@ class UIStyleSettings {
         if !this.style_values {
             return true
         }
-        for name, key in Map(
-            "font_face", "style/font_face",
-            "preedit_font_face", "style/preedit_font_face",
-            "label_font_face", "style/label_font_face",
-            "comment_font_face", "style/comment_font_face",
-            "label_format", "style/label_format",
-            "preedit_type", "style/preedit_type",
-            "layout_type", "style/layout/type",
-            "align_type", "style/layout/align_type"
-        ) {
+        for name, key in UIStyleSettings.STYLE_FIELDS.strings {
             if this.style_values.Has(name)
                 && !this.api.customize_string(this.settings, key, this.style_values[name]) {
                 return false
             }
         }
-        for name, key in Map(
-            "font_point", "style/font_point",
-            "label_font_point", "style/label_font_point",
-            "comment_font_point", "style/comment_font_point",
-            "border_width", "style/layout/border_width",
-            "shadow_radius", "style/layout/shadow_radius",
-            "shadow_offset_x", "style/layout/shadow_offset_x",
-            "shadow_offset_y", "style/layout/shadow_offset_y",
-            "corner_radius", "style/layout/corner_radius",
-            "round_corner", "style/layout/round_corner",
-            "preedit_border_width", "style/layout/preedit_border_width",
-            "preedit_corner_radius", "style/layout/preedit_corner_radius",
-            "preedit_round_corner", "style/layout/preedit_round_corner",
-            "margin_x", "style/layout/margin_x",
-            "margin_y", "style/layout/margin_y",
-            "preedit_margin_x", "style/layout/preedit_margin_x",
-            "preedit_margin_y", "style/layout/preedit_margin_y",
-            "candidate_padding_x", "style/layout/candidate_padding_x",
-            "candidate_padding_y", "style/layout/candidate_padding_y",
-            "candidate_spacing", "style/layout/candidate_spacing",
-            "min_width", "style/layout/min_width",
-            "min_height", "style/layout/min_height",
-            "flow_rows", "style/layout/flow_rows",
-            "floating_preedit_min_height", "style/floating_preedit_min_height"
-        ) {
+        for name, key in UIStyleSettings.STYLE_FIELDS.integers {
             if this.style_values.Has(name) {
                 if this.style_values[name] = "" {
                     if !RegExMatch(name, "^preedit_")
@@ -332,22 +311,17 @@ class UIStyleSettings {
                 }
             }
         }
-        for name, key in Map(
-            "vertical_text_left_to_right", "style/vertical_text_left_to_right",
-            "floating_preedit", "style/floating_preedit"
-        ) {
+        for name, key in UIStyleSettings.STYLE_FIELDS.booleans {
             if this.style_values.Has(name)
                 && !this.api.customize_bool(this.settings, key, this.style_values[name]) {
                 return false
             }
         }
-        if this.style_values.Has("floating_preedit_opacity")
-            && !this.api.customize_double(
-                this.settings,
-                "style/floating_preedit_opacity",
-                this.style_values["floating_preedit_opacity"]
-            ) {
-            return false
+        for name, key in UIStyleSettings.STYLE_FIELDS.doubles {
+            if this.style_values.Has(name)
+                && !this.api.customize_double(this.settings, key, this.style_values[name]) {
+                return false
+            }
         }
         return true
     }

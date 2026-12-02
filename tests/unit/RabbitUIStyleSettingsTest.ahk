@@ -23,6 +23,7 @@ RunTest("UI style settings patch individual color schemes", TestUIStyleSettingsP
 RunTest("UI style settings restore dark scheme following", TestUIStyleSettingsRestoreDarkFollowing.Bind())
 RunTest("UI style settings reuse common style fields across color schemes", TestUIStyleSettingsReuseBaseStyle.Bind())
 RunTest("UI style settings clear preedit fallback overrides", TestUIStyleSettingsClearPreeditFallbacks.Bind())
+RunTest("style drafts preserve field and write contracts", TestUIStyleFieldContracts.Bind())
 
 TestUIStyleSettingsSaveTypographyAndLayout() {
     local calls := []
@@ -167,6 +168,42 @@ TestUIStyleSettingsClearPreeditFallbacks() {
     }
 }
 
+TestUIStyleFieldContracts() {
+    local calls := [], levers := RabbitUIStyleSettingsLeversProbe(calls)
+    local settings := UIStyleSettings(0, levers), reads := []
+    local draft := {base: {font_face: "Inherited"}, preedit_margin_x: "", floating_preedit: false}
+    draft.DefineProp("font_point", {Get: ReadStyleField.Bind(reads, "font_point", 0)})
+    draft.DefineProp("label_format", {Get: ReadStyleField.Bind(reads, "label_format", "")})
+    draft.DefineProp("unknown", {Get: ReadStyleField.Bind(reads, "unexpected", 1)})
+    try {
+        settings.SetStyleValues(draft)
+        draft.font_face := "Changed"
+        AssertEqual("font_point,label_format", JoinUIStyleSettingsCalls(reads), "Draft reads changed.")
+        calls.Length := 0
+        levers.rejected_int := "style/font_point"
+        AssertTrue(!settings.CustomizeStyleValues(), "A failed integer write was ignored.")
+        AssertEqual("string:style/font_face:Inherited,string:style/label_format:,int:style/font_point:0",
+            JoinUIStyleSettingsCalls(calls), "Writes continued beyond the failure or used a modified draft.")
+        calls.Length := 0
+        levers.rejected_int := ""
+        AssertTrue(settings.CustomizeStyleValues(), "Retrying a style write failed.")
+        AssertEqual("string:style/font_face:Inherited,string:style/label_format:,int:style/font_point:0,"
+            . "item:style/layout/preedit_margin_x:0,bool:style/floating_preedit:0", JoinUIStyleSettingsCalls(calls),
+            "Retry changed the staged field order, empty fallback, or explicit zero.")
+        calls.Length := 0
+        settings.SetStyleValues(Map("margin_x", "", "unknown", 42))
+        AssertTrue(!settings.CustomizeStyleValues(), "A required integer accepted a blank value.")
+        AssertEqual(0, calls.Length, "Replacing the staged set retained an earlier field.")
+    } finally {
+        settings.Dispose()
+    }
+}
+
+ReadStyleField(reads, name, value, *) {
+    reads.Push(name)
+    return value
+}
+
 TestUIStyleSettingsReuseBaseStyle() {
     local calls := []
     local rime := RabbitUIStyleSettingsReadRimeProbe()
@@ -238,7 +275,7 @@ class RabbitUIStyleSettingsLeversProbe {
 
     customize_int(settings, key, value) {
         this.calls.Push("int:" . key . ":" . value)
-        return true
+        return !HasProp(this, "rejected_int") || this.rejected_int != key
     }
 
     customize_bool(settings, key, value) {
