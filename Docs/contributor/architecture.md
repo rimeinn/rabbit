@@ -1,5 +1,7 @@
 # 架构概览
 
+当前各模块的状态所有权、完整依赖图的生成命令及待确认事项见[架构治理记录](../design/architecture-governance.md)。
+
 本文按当前源码说明入口、生命周期和模块边界。类名和文件名以 `Lib/` 中的实现为准；
 `Docs/design/runtime-architecture-refactoring.md` 是较完整的实现记录，但其中的阶段描述不应替代当前代码。
 控制面板迁入常驻进程及异步部署 worker 的设计与实施记录见
