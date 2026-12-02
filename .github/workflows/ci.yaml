@@ -161,6 +161,29 @@ jobs:
     name: Build for ${{ matrix.target }}
     runs-on: ubuntu-latest
     needs: [ prepare-dependency, prepare-autohotkey-binaries ]
+    env:
+      RABBIT_SOURCE_PACKAGE_FILES: |-
+        Lib/Direct2D/Direct2D.ahk
+        Lib/Direct2D/LICENSE
+        Lib/librime-ahk/*.ahk
+        Lib/librime-ahk/rime.dll
+        Lib/librime-ahk/utils
+        Lib/librime-ahk/LICENSE
+        Lib/GetCaretPosEx/*.ahk
+        Lib/GetCaretPosEx/LICENSE.txt
+        Lib/RimeDepot/*.ahk
+        !Lib/RimeDepot/RimeDepotApp.ahk
+        !Lib/RimeDepot/RimeDepotGui.ahk
+        Lib/RimeDepot/LICENSE
+        Lib/*.ahk
+        Lib/*.ico
+        Rabbit.exe
+        *.ahk
+        !*Tests.ahk
+        LICENSE
+        README.md
+        Locales/*.ini
+        Docs/images/candidate-layouts/*.png
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -195,27 +218,7 @@ jobs:
         with:
           name: Rabbit-${{ matrix.target }}
           path: |
-            Lib/Direct2D/Direct2D.ahk
-            Lib/Direct2D/LICENSE
-            Lib/librime-ahk/*.ahk
-            Lib/librime-ahk/rime.dll
-            Lib/librime-ahk/utils
-            Lib/librime-ahk/LICENSE
-            Lib/GetCaretPosEx/*.ahk
-            Lib/GetCaretPosEx/LICENSE.txt
-            Lib/RimeDepot/*.ahk
-            !Lib/RimeDepot/RimeDepotApp.ahk
-            !Lib/RimeDepot/RimeDepotGui.ahk
-            Lib/RimeDepot/LICENSE
-            Lib/*.ahk
-            Lib/*.ico
-            Rabbit.exe
-            *.ahk
-            !*Tests.ahk
-            LICENSE
-            README.md
-            Locales/*.ini
-            Docs/images/candidate-layouts/*.png
+            ${{ env.RABBIT_SOURCE_PACKAGE_FILES }}
 
       - name: Upload Full Zip of Rabbit ${{ matrix.target }}
         uses: actions/upload-artifact@v7
@@ -223,27 +226,7 @@ jobs:
           name: Rabbit-Full-${{ matrix.target }}
           path: |
             Data
-            Lib/Direct2D/Direct2D.ahk
-            Lib/Direct2D/LICENSE
-            Lib/librime-ahk/*.ahk
-            Lib/librime-ahk/rime.dll
-            Lib/librime-ahk/utils
-            Lib/librime-ahk/LICENSE
-            Lib/GetCaretPosEx/*.ahk
-            Lib/GetCaretPosEx/LICENSE.txt
-            Lib/RimeDepot/*.ahk
-            !Lib/RimeDepot/RimeDepotApp.ahk
-            !Lib/RimeDepot/RimeDepotGui.ahk
-            Lib/RimeDepot/LICENSE
-            Lib/*.ahk
-            Lib/*.ico
-            Rabbit.exe
-            *.ahk
-            !*Tests.ahk
-            LICENSE
-            README.md
-            Locales/*.ini
-            Docs/images/candidate-layouts/*.png
+            ${{ env.RABBIT_SOURCE_PACKAGE_FILES }}
 
   test-rabbit:
     name: Test Rabbit
