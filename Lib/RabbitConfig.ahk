@@ -16,6 +16,7 @@
  *
  */
 
+#Include RabbitApplicationAsciiRules.ahk
 #Include RabbitCommon.ahk
 #Include RabbitConfigSnapshot.ahk
 #Include RabbitFileField.ahk
@@ -25,9 +26,8 @@
 
 class RabbitConfigLoader {
     static Load(rime_api) {
-        local config, result, iter, proc_name, schema_list, schema, icon, icon_path
+        local config, result, schema_list, schema, icon, icon_path
         local values := Map(
-            "preset_process_ascii", Map(),
             "schema_icon", Map(),
             "input_hotkeys", RabbitInputHotkeys()
         )
@@ -62,16 +62,7 @@ class RabbitConfigLoader {
             if rime_api.config_test_get_bool(config, "global_ascii", &result) {
                 values["global_ascii"] := !!result
             }
-            if (iter := rime_api.config_begin_map(config, "app_options")) {
-                while rime_api.config_next(iter) {
-                    proc_name := StrLower(iter.key)
-                    if rime_api.config_test_get_bool(
-                        config, "app_options/" . proc_name . "/ascii_mode", &result) {
-                        values["preset_process_ascii"][proc_name] := !!result
-                    }
-                }
-                rime_api.config_end(iter)
-            }
+            values["preset_process_ascii"] := RabbitApplicationAsciiRules.Read(rime_api, config)
             if rime_api.config_test_get_bool(config, "fix_candidate_box", &result) {
                 values["fix_candidate_box"] := !!result
             }

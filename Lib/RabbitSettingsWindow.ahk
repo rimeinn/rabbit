@@ -23,7 +23,7 @@
 #Include RabbitConfigValue.ahk
 #Include RabbitDeploymentPlan.ahk
 #Include RabbitI18n.ahk
-#Include RabbitApplicationSettingsModel.ahk
+#Include RabbitApplicationAsciiRules.ahk
 #Include RabbitKeyBindingDialog.ahk
 #Include RabbitMenuSettings.ahk
 #Include RabbitPunctuatorMapDialog.ahk
@@ -2776,8 +2776,8 @@ class RabbitSettingsWindow extends Gui {
         if !this.application_model {
             return false
         }
-        process_name := RabbitApplicationSettingsModel.NormalizeProcessName(this.application_process.Value)
-        if !RabbitApplicationSettingsModel.IsValidProcessName(process_name) {
+        process_name := RabbitApplicationAsciiRules.NormalizeProcessName(this.application_process.Value)
+        if !RabbitApplicationAsciiRules.IsValidProcessName(process_name) {
             this.application_status.Value := RabbitI18n.Text("controls.process_required")
             return false
         }
@@ -2819,7 +2819,7 @@ class RabbitSettingsWindow extends Gui {
     }
 
     UpdateApplicationConfigToolTips(process_name := "<程序名>") {
-        local path := "app_options/" . process_name . "/ascii_mode"
+        local path := RabbitApplicationAsciiRules.Path(process_name)
         RabbitConfigToolTip.Apply("rabbit", path, this.application_list, this.application_process_label,
             this.application_process, this.application_mode_label, this.application_mode,
             this.application_update_button, this.application_reset_button)

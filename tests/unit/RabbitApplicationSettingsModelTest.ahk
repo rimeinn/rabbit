@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -17,6 +17,7 @@
  */
 
 #Include ..\support\RabbitTestCommon.ahk
+#Include ..\..\Lib\RabbitApplicationAsciiRules.ahk
 #Include ..\..\Lib\RabbitApplicationSettingsModel.ahk
 
 RunTest("application settings model lifecycle", TestApplicationSettingsModelLifecycle.Bind())
@@ -29,6 +30,7 @@ TestApplicationSettingsModelLifecycle() {
         RabbitApplicationSettingsRimeProbe(calls)
     )
     try {
+        AssertTrue(!model.rules.Has("unset.exe"), "A process without ascii_mode gained a rule.")
         AssertEqual(2, model.rules.Count, "The application model loaded the wrong rule count.")
         AssertTrue(model.rules["cmd.exe"], "The application model loaded the wrong English rule.")
         AssertTrue(!model.rules["notepad.exe"], "The application model loaded the wrong Chinese rule.")
@@ -41,7 +43,8 @@ TestApplicationSettingsModelLifecycle() {
         model.Dispose()
     }
     AssertEqual(
-        "init,load,config,begin,next:cmd.exe,get:cmd.exe,next:notepad.exe,get:notepad.exe,end," .
+        "init,load,config,begin,next:CMD.EXE,get:cmd.exe,next:notepad.exe,get:notepad.exe," .
+            "next:unset.exe,get:unset.exe,end," .
             "load,reset:cmd.exe,set:notepad.exe:1,save,destroy",
         JoinApplicationSettingsCalls(calls),
         "The application model did not load, save, and dispose in order."
@@ -51,18 +54,18 @@ TestApplicationSettingsModelLifecycle() {
 TestApplicationSettingsProcessValidation() {
     AssertEqual(
         "code.exe",
-        RabbitApplicationSettingsModel.NormalizeProcessName("  CODE.EXE "),
+        RabbitApplicationAsciiRules.NormalizeProcessName("  CODE.EXE "),
         "The application model did not normalize a process name."
     )
     AssertTrue(
-        RabbitApplicationSettingsModel.IsValidProcessName("nxplayer.bin"),
+        RabbitApplicationAsciiRules.IsValidProcessName("nxplayer.bin"),
         "The application model rejected a valid process name."
     )
     AssertTrue(
-        !RabbitApplicationSettingsModel.IsValidProcessName("C:\\Windows\\notepad.exe"),
+        !RabbitApplicationAsciiRules.IsValidProcessName("C:\\Windows\\notepad.exe"),
         "The application model accepted a process path."
     )
-    AssertTrue(!RabbitApplicationSettingsModel.IsValidProcessName(".."), "The application model accepted dots.")
+    AssertTrue(!RabbitApplicationAsciiRules.IsValidProcessName(".."), "The application model accepted dots.")
 }
 
 JoinApplicationSettingsCalls(calls) {
@@ -124,7 +127,7 @@ class RabbitApplicationSettingsRimeProbe {
 
     config_begin_map(config, key) {
         this.calls.Push("begin")
-        return { items: ["cmd.exe", "notepad.exe"], index: 0, key: "" }
+        return { items: ["CMD.EXE", "notepad.exe", "unset.exe"], index: 0, key: "" }
     }
 
     config_next(iter) {
@@ -140,6 +143,10 @@ class RabbitApplicationSettingsRimeProbe {
     config_test_get_bool(config, key, &value) {
         local process_name := StrReplace(StrReplace(key, "app_options/", ""), "/ascii_mode", "")
         this.calls.Push("get:" . process_name)
+        AssertTrue(process_name == StrLower(process_name), "The lookup changed persisted process-key casing.")
+        if process_name = "unset.exe" {
+            return false
+        }
         value := process_name = "cmd.exe"
         return true
     }

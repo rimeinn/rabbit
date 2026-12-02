@@ -16,6 +16,7 @@
  *
  */
 
+#Include RabbitApplicationAsciiRules.ahk
 #Include RabbitCommon.ahk
 
 #Include RabbitI18n.ahk
@@ -40,7 +41,7 @@ class RabbitApplicationSettingsModel {
     }
 
     Load() {
-        local config, iter, process_name, value
+        local config
         if !this.api.load_settings(this.settings) {
             return false
         }
@@ -48,24 +49,7 @@ class RabbitApplicationSettingsModel {
             return false
         }
 
-        this.rules := Map()
-        if !(iter := this.rime.config_begin_map(config, "app_options")) {
-            return true
-        }
-        try {
-            while this.rime.config_next(iter) {
-                process_name := StrLower(iter.key)
-                if this.rime.config_test_get_bool(
-                    config,
-                    "app_options/" . process_name . "/ascii_mode",
-                    &value
-                ) {
-                    this.rules[process_name] := !!value
-                }
-            }
-        } finally {
-            this.rime.config_end(iter)
-        }
+        this.rules := RabbitApplicationAsciiRules.Read(this.rime, config)
         return true
     }
 
@@ -78,7 +62,7 @@ class RabbitApplicationSettingsModel {
             return false
         }
         for process_name, change in changes {
-            key := "app_options/" . process_name . "/ascii_mode"
+            key := RabbitApplicationAsciiRules.Path(process_name)
             if change.reset {
                 if !this.api.customize_item(this.settings, key, 0) {
                     return false
@@ -88,15 +72,6 @@ class RabbitApplicationSettingsModel {
             }
         }
         return !!this.api.save_settings(this.settings)
-    }
-
-    static NormalizeProcessName(process_name) {
-        return StrLower(Trim(process_name))
-    }
-
-    static IsValidProcessName(process_name) {
-        return process_name != "." && process_name != ".." && SubStr(process_name, -1) != "." &&
-            RegExMatch(process_name, '^[^\\/:*?"<>|]+$')
     }
 
     Dispose() {
