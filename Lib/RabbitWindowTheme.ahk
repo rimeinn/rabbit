@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -16,6 +16,7 @@
  */
 
 #Include RabbitCommon.ahk
+#Include RabbitIcon.ahk
 #Include RabbitUIStyle.ahk
 
 class RabbitWindowThemeController {
@@ -76,6 +77,7 @@ class RabbitWindowThemeController {
         if this.registered {
             return
         }
+        RabbitIcon.SetWindowIcons(this.window.Hwnd)
         ; Keep one theme for the window lifetime; reopening follows a later system theme change.
         OnMessage(WM_COMMAND, this.command_callback)
         OnMessage(WM_CTLCOLORSTATIC, this.static_color_callback)

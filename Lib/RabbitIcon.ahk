@@ -19,6 +19,27 @@
 #Include Direct2D\Direct2D.ahk
 
 class RabbitIcon {
+    static SetWindowIcons(hwnd) {
+        static WM_SETICON := 0x0080
+        static icon_path := RabbitIcon.MainIconPath()
+        local image_type
+        ; WM_SETICON borrows these handles. Keep one pair alive for all settings windows.
+        static small := LoadPicture(icon_path, Format("Icon1 w{} h{}", SysGet(49), SysGet(50)), &image_type)
+        static large := LoadPicture(icon_path, Format("Icon1 w{} h{}", SysGet(11), SysGet(12)), &image_type)
+        SendMessage(WM_SETICON, 0, small, hwnd)
+        SendMessage(WM_SETICON, 1, large, hwnd)
+    }
+
+    static MainIconPath() {
+        if A_IsCompiled {
+            return A_ScriptFullPath
+        }
+        local lib_dir, path
+        SplitPath(A_LineFile, , &lib_dir)
+        path := lib_dir . "\rabbit.ico"
+        return FileExist(path) ? path : A_AhkPath
+    }
+
     static GetPreferredSize(icon_path, target_size) {
         local icon_data, entry_count, entry_offset, width, height, image_size, image_offset
         local best_larger := 0
