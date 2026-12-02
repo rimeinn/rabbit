@@ -18,17 +18,12 @@
 
 #Include RabbitCommon.ahk
 #Include RabbitKeyTable.ahk
-#Include RabbitInputHotkeys.ahk
 #Include RabbitInputSuspension.ahk
 #Include RabbitInputTarget.ahk
 #Include RabbitPasswordField.ahk
 #Include RabbitCaret.ahk
-#Include RabbitMonitors.ahk
 #Include RabbitPopupPlacement.ahk
 #Include RabbitCandidateViewport.ahk
-#Include RabbitConfigSnapshot.ahk
-#Include RabbitRuntimeState.ahk
-#Include RabbitTrayMenu.ahk
 
 class RabbitInputController {
     static FOCUS_POLL_INTERVAL := 50

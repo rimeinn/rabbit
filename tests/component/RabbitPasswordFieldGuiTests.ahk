@@ -20,7 +20,9 @@
 #SingleInstance Off
 
 #Include ..\support\RabbitTestCommon.ahk
+#Include ..\..\Lib\RabbitConfigSnapshot.ahk
 #Include ..\..\Lib\RabbitInput.ahk
+#Include ..\..\Lib\RabbitPasswordField.ahk
 
 RunTest("native and UI Automation password field detection", TestPasswordFieldDetection.Bind())
 RunTest("password field focus monitor lifecycle", TestPasswordFieldFocusMonitor.Bind())

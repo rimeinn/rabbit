@@ -19,7 +19,12 @@
 #SingleInstance Off
 #NoTrayIcon
 #Include ..\support\RabbitTestCommon.ahk
+#Include ..\..\Lib\RabbitConfigSnapshot.ahk
 #Include ..\..\Lib\RabbitInput.ahk
+#Include ..\..\Lib\RabbitInputHotkeys.ahk
+#Include ..\..\Lib\RabbitInputTarget.ahk
+#Include ..\..\Lib\RabbitKeyTable.ahk
+#Include ..\..\Lib\RabbitPasswordField.ahk
 #Include ..\..\Lib\RabbitTrayMenu.ahk
 
 if A_Args.Length {

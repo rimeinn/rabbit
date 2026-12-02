@@ -19,7 +19,11 @@
 #Include ..\support\RabbitTestCommon.ahk
 #Include ..\..\Lib\RabbitConfigSnapshot.ahk
 #Include ..\..\Lib\RabbitInput.ahk
+#Include ..\..\Lib\RabbitInputHotkeys.ahk
 #Include ..\..\Lib\RabbitInputSuspension.ahk
+#Include ..\..\Lib\RabbitInputTarget.ahk
+#Include ..\..\Lib\RabbitKeyTable.ahk
+#Include ..\..\Lib\RabbitPopupPlacement.ahk
 #Include ..\..\Lib\RabbitUIStyleSnapshot.ahk
 
 if A_Args.Length && A_Args[1] = "floating-preedit-placement" {
@@ -188,14 +192,7 @@ TestConfiguredInputHotkeySelection() {
     local ascii_shift := FindInputRegistration(ascii_only.GetRegistrations(), "LShift")
     AssertTrue(ascii_shift && ascii_shift.pass_through, "An ASCII-only standalone modifier was not marked for immediate pass-through.")
 
-    local input := RabbitInputController(
-        {},
-        1,
-        {},
-        RabbitConfigSnapshot(Map("input_hotkeys", ascii_only)),
-        {},
-        {}
-    )
+    local input := RabbitHotKeyRegistrationProbe(RabbitConfigSnapshot(Map("input_hotkeys", ascii_only)))
     input.RegisterHotKeys()
     AssertTrue(
         ArrayContains(input.registered_hotkeys, "$~LShift"),
@@ -234,14 +231,7 @@ TestConfiguredInputHotkeySelection() {
     local right_ascii_only := RabbitInputHotkeys()
     right_ascii_only.AddBinding("Shift_R", "ascii")
     right_ascii_only.Finalize()
-    local right_input := RabbitInputController(
-        {},
-        1,
-        {},
-        RabbitConfigSnapshot(Map("input_hotkeys", right_ascii_only)),
-        {},
-        {}
-    )
+    local right_input := RabbitHotKeyRegistrationProbe(RabbitConfigSnapshot(Map("input_hotkeys", right_ascii_only)))
     right_input.RegisterHotKeys()
     AssertTrue(
         ArrayContains(right_input.registered_hotkeys, "$>+Enter"),
@@ -299,14 +289,7 @@ TestCapsLockAsciiSwitchRegistration() {
     local rime := RabbitInputHotkeysConfigProbe(Map("Caps_Lock", "noop"))
     hotkeys.AddAsciiComposerSwitchKeys(rime, {})
     hotkeys.Finalize()
-    local noop_input := RabbitInputController(
-        {},
-        1,
-        {},
-        RabbitConfigSnapshot(Map("input_hotkeys", hotkeys)),
-        {},
-        {}
-    )
+    local noop_input := RabbitHotKeyRegistrationProbe(RabbitConfigSnapshot(Map("input_hotkeys", hotkeys)))
     noop_input.RegisterHotKeys()
     AssertTrue(
         !ArrayContains(noop_input.registered_hotkeys, "$CapsLock")
@@ -338,17 +321,10 @@ TestCapsLockAsciiSwitchRegistration() {
         "A configured Caps Lock combination was registered."
     )
 
-    local input := RabbitInputController(
-        {},
-        1,
-        {},
-        RabbitConfigSnapshot(Map(
-            "input_hotkeys", caps_hotkeys,
-            "suspend_hotkey", "Control+Caps_Lock"
-        )),
-        {},
-        {}
-    )
+    local input := RabbitHotKeyRegistrationProbe(RabbitConfigSnapshot(Map(
+        "input_hotkeys", caps_hotkeys,
+        "suspend_hotkey", "Control+Caps_Lock"
+    )))
     input.RegisterHotKeys()
     AssertTrue(
         ArrayContains(input.registered_hotkeys, "$CapsLock"),
