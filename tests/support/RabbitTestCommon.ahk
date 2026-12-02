@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -17,42 +17,36 @@
  */
 
 global test_failure_count := 0
-global test_run_active := false
 global test_run_depth := 0
 
 OnError(TestUnhandledError)
 OnExit(TestExit)
 
 RunTest(name, test, failure_reporter := 0) {
-    global test_failure_count, test_run_active, test_run_depth
+    global test_failure_count, test_run_depth
     local record_result := test_run_depth = 0
     test_run_depth += 1
-    test_run_active := true
     try {
         test.Call()
-    } catch as err {
+    } catch Any as err {
         test_failure_count += 1
         if failure_reporter {
             failure_reporter.Call(name, err)
         } else {
             TestReportFailure(name, err)
         }
+        return false
+    } else {
+        if record_result {
+            TestWrite("PASS: " . name . "`n")
+        }
+        return true
+    } finally {
         test_run_depth -= 1
-        test_run_active := false
         if record_result {
             ScheduleTestProcessExit()
         }
-        return false
     }
-    if record_result {
-        TestWrite("PASS: " . name . "`n")
-    }
-    test_run_depth -= 1
-    test_run_active := false
-    if record_result {
-        ScheduleTestProcessExit()
-    }
-    return true
 }
 
 ScheduleTestProcessExit() {
@@ -62,8 +56,8 @@ ScheduleTestProcessExit() {
 }
 
 TestExitWhenIdle(*) {
-    global test_failure_count, test_run_active
-    if test_run_active {
+    global test_failure_count, test_run_depth
+    if test_run_depth > 0 {
         return
     }
     ExitApp(test_failure_count ? 1 : 0)

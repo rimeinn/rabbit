@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -31,11 +31,16 @@ TestRunTestCapturesCallbackExceptions() {
             TestCaptureFailure.Bind(reported)
         )
         AssertTrue(!passed, "RunTest did not report a callback exception as a failed test.")
+        ; A pending idle timer must leave this outer case running after its nested case has returned.
+        TestExitWhenIdle()
         AssertEqual(
             "intentional callback exception: callback exception",
             reported[1],
             "RunTest did not send the callback exception to its failure reporter."
         )
+        passed := RunTest("non-object exception", TestThrowString, (name, err) => reported.Push(err))
+        AssertTrue(!passed, "A thrown scalar escaped the test boundary.")
+        AssertEqual("scalar exception", reported[2], "The reporter lost the thrown value.")
     } finally {
         test_failure_count := failure_count
     }
@@ -43,6 +48,10 @@ TestRunTestCapturesCallbackExceptions() {
 
 TestThrowCallbackException() {
     throw Error("callback exception")
+}
+
+TestThrowString() {
+    throw "scalar exception"
 }
 
 TestCaptureFailure(reported, name, err) {
