@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -39,17 +39,10 @@ TestRabbitEntryOptions() {
     AssertEqual(2, options.application_args.Length, "The Rabbit entry point changed frontend arguments.")
     AssertEqual("--maintenance", options.application_args[1], "The Rabbit entry point dropped a frontend option.")
 
-    options := RabbitEntryOptions.Parse([
-        "--deployer",
-        "settings",
-        "input-schemes",
-        "--install",
-    ])
+    options := RabbitEntryOptions.Parse(["--deployer", "deploy"])
     AssertTrue(options.is_deployer, "The Rabbit entry point did not select deployment mode.")
-    AssertEqual(3, options.application_args.Length, "The Rabbit entry point retained its deployment selector.")
-    AssertEqual("settings", options.application_args[1], "The Rabbit entry point changed the deployment command.")
-    AssertEqual("input-schemes", options.application_args[2], "The Rabbit entry point changed the deployment target.")
-    AssertEqual("--install", options.application_args[3], "The Rabbit entry point changed deployment options.")
+    AssertEqual(1, options.application_args.Length, "The Rabbit entry point retained its deployment selector.")
+    AssertEqual("deploy", options.application_args[1], "The Rabbit entry point changed the deployment command.")
 
     options := RabbitEntryOptions.Parse(["--maintenance", "none", "--deployer"])
     AssertTrue(!options.is_deployer, "The deployment selector was accepted outside the first argument.")
@@ -60,7 +53,7 @@ TestRabbitEntryOptions() {
 
     options := RabbitEntryOptions.Parse(["--deployer", "--deployer"])
     AssertThrows(
-        RabbitDeployerOptions.Parse.Bind(options.application_args),
+        RabbitParseDeployerCommand.Bind(options.application_args),
         "Rabbit accepted a duplicate deployment selector."
     )
 
@@ -105,21 +98,8 @@ TestWorkerCommandLineOptions() {
 }
 
 TestDeployerCommandLineOptions() {
-    local defaults := RabbitDeployerOptions.Parse([])
-    AssertEqual("settings", defaults.command, "The deployer did not default to unified settings.")
-    AssertEqual("", defaults.target, "The deployer mapped its default command to a named page.")
-
-    local modern := RabbitDeployerOptions.Parse(["settings", "input-schemes", "--install"])
-    AssertEqual("input-schemes", modern.target, "The deployer parsed the wrong page.")
-    AssertTrue(modern.installing, "The deployer omitted install mode for the settings page.")
-
-    local options := RabbitDeployerOptions.Parse(["legacy-settings", "--install", "--return-to-rabbit"])
-    AssertEqual("legacy-settings", options.command, "The deployer parsed the wrong command.")
-    AssertTrue(options.installing, "The deployer omitted install mode.")
-    AssertTrue(options.return_to_rabbit, "The deployer omitted its return handoff.")
-
-    options := RabbitDeployerOptions.Parse(["legacy-settings", "dictionary"])
-    AssertEqual("dictionary", options.target, "The deployer rejected the legacy dictionary subcommand.")
+    AssertEqual("deploy", RabbitParseDeployerCommand(["deploy"]), "The deployer rejected deployment.")
+    AssertEqual("sync", RabbitParseDeployerCommand(["sync"]), "The deployer rejected synchronization.")
 }
 
 TestCommandLineRejectsInvalidForms() {
@@ -136,17 +116,15 @@ TestCommandLineRejectsInvalidForms() {
     }
 
     for args in [
-        ["configure"],
-        ["dict"],
-        ["settings", "input-schemes", "extra"],
-        ["settings", "behavior", "--install"],
-        ["legacy-settings", "dictionary", "--install"],
+        [],
+        ["settings"],
+        ["legacy-settings"],
         ["deploy", "extra"],
-        ["legacy-settings", "--return-to-rabbit", "--return-to-rabbit"],
-        ["legacy-settings", "--return-to-rabbit", "--keyboard-layout", "0x0409"],
+        ["deploy", "--install"],
+        ["sync", "--return-to-rabbit"],
     ] {
         AssertThrows(
-            RabbitDeployerOptions.Parse.Bind(args),
+            RabbitParseDeployerCommand.Bind(args),
             "RabbitDeployer accepted an invalid command line."
         )
     }

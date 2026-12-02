@@ -6,7 +6,7 @@ RunTest("appearance groups contain their localized controls", TestAppearanceGrou
 RunTest("floating preedit controls follow the enable switch", TestFloatingPreeditControlState)
 
 TestFloatingPreeditControlState() {
-    local window := RabbitSettingsWindow(0, true), name, enabled, index
+    local window := RabbitSettingsWindow(), name, enabled, index
     local names := ["floating_opacity", "floating_height", "preedit_margin_x", "preedit_margin_y",
         "preedit_border_width", "preedit_corner_radius", "preedit_round_corner"]
     try {
@@ -44,7 +44,7 @@ TestAppearanceGroupBounds() {
     try {
         for locale in ["zh-CN", "en-US", "ja-JP", "zh-HK", "zh-TW"] {
             RabbitI18n.Initialize(A_ScriptDir . "\..\..\Locales", locale)
-            window := RabbitSettingsWindow(0, true)
+            window := RabbitSettingsWindow()
             window.appearance_tabs.Choose(4)
             window.OnAppearanceTabChanged()
             AssertTrue(window.appearance_floating_preedit.Visible,

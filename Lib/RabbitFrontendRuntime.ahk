@@ -16,7 +16,7 @@
  */
 
 #Include RabbitAppContext.ahk
-#Include RabbitCandidateBoxFactory.ahk
+#Include RabbitCandidateBox.ahk
 #Include RabbitCommon.ahk
 #Include RabbitConfig.ahk
 #Include RabbitI18n.ahk
@@ -75,12 +75,8 @@ class RabbitFrontendRuntime {
                 DarkMode.set(loaded.dark_mode)
             }
 
-            local use_legacy_candidate_box := RabbitIsOldWindows()
-                || this.context.config.use_legacy_candidate_box
-            this.context.candidate_box := this.CreateCandidateBox(loaded.style, use_legacy_candidate_box)
-            if !use_legacy_candidate_box {
-                this.context.status_tip := this.CreateStatusTip(loaded.style, this.context.config)
-            }
+            this.context.candidate_box := this.CreateCandidateBox(loaded.style)
+            this.context.status_tip := this.CreateStatusTip(loaded.style, this.context.config)
             this.context.runtime_state := this.CreateRuntimeState(
                 this.rime,
                 this.context.session_id,
@@ -158,8 +154,8 @@ class RabbitFrontendRuntime {
         return RabbitConfigLoader.Load(this.rime)
     }
 
-    CreateCandidateBox(style, use_legacy_candidate_box) {
-        return RabbitCandidateBoxFactory(style).Create(use_legacy_candidate_box)
+    CreateCandidateBox(style) {
+        return CandidateBox(style)
     }
 
     CreateStatusTip(style, config) {

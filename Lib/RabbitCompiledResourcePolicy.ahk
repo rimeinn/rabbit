@@ -23,7 +23,6 @@
  * accidentally change the source-run behavior or publish a partial update.
  */
 global rabbit_compiled_resource_extractor := 0
-global rabbit_compiled_legacy_installer := 0
 global rabbit_compiled_rime_installer := 0
 
 class RabbitCompiledResourcePolicy {
@@ -91,22 +90,6 @@ class RabbitCompiledResourcePolicy {
             throw Error("The compiled resource extractor was not generated.")
         }
         rabbit_compiled_resource_extractor.Call()
-    }
-
-    static EnsureLegacyInstaller() {
-        global rabbit_compiled_legacy_installer
-        if !A_IsCompiled {
-            return
-        }
-        local path := A_ScriptDir . "\rime-install.bat"
-        if FileExist(path) {
-            return
-        }
-        if !IsObject(rabbit_compiled_legacy_installer) {
-            throw Error("The compiled legacy installer was not generated.")
-        }
-        rabbit_compiled_legacy_installer.Call()
-        this.VerifyFile(path)
     }
 
     static InstallEmbeddedRimeDll() {

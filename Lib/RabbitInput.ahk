@@ -946,8 +946,7 @@ class RabbitInputController {
         if !has_content {
             placement := { mode: "hide" }
         } else {
-            if editor && HasMethod(this.candidate_box, "BuildFloatingPresentation")
-                && this.candidate_box.style.floating_preedit {
+            if editor && this.candidate_box.style.floating_preedit {
                 editor_bounds := RabbitGetEditorBounds(editor)
             }
             start_menu_info := RabbitPopupPlacement.GetActiveStartMenuInfo()
@@ -1062,9 +1061,7 @@ class RabbitInputController {
                     placement.caret
                 )
                 if !hide_candidate {
-                    if HasMethod(this.candidate_box, "SetFlowAnimationAnchor") {
-                        this.candidate_box.SetFlowAnimationAnchor(position.above)
-                    }
+                    this.candidate_box.SetFlowAnimationAnchor(position.above)
                     this.candidate_box.Show(position.x, position.y)
                 }
                 this.prev_x := position.x
@@ -1084,10 +1081,7 @@ class RabbitInputController {
                     new_x := position.x
                     new_y := position.y
                 } else {
-                    content_bottom := placement.caret_y + placement.caret_h
-                    if HasMethod(this.candidate_box, "GetPopupAnchorBottom") {
-                        content_bottom := this.candidate_box.GetPopupAnchorBottom(content_bottom)
-                    }
+                    content_bottom := this.candidate_box.GetPopupAnchorBottom(placement.caret_y + placement.caret_h)
                     position := RabbitPopupPlacement.PlaceBelowCaret(
                         placement.caret_x,
                         placement.caret_y,
@@ -1102,9 +1096,7 @@ class RabbitInputController {
                     new_y := position.y
                 }
                 if !hide_candidate {
-                    if HasMethod(this.candidate_box, "SetFlowAnimationAnchor") {
-                        this.candidate_box.SetFlowAnimationAnchor(HasProp(position, "above") && position.above)
-                    }
+                    this.candidate_box.SetFlowAnimationAnchor(HasProp(position, "above") && position.above)
                     this.candidate_box.Show(new_x, new_y)
                 }
                 this.prev_x := new_x
@@ -1128,12 +1120,8 @@ class RabbitInputController {
     }
 
     BuildCandidate(context, &box_width, &box_height, monitor_info := 0, caret := 0) {
-        local style, presentation, max_width := 0
-        if !HasMethod(this.candidate_box, "BuildPresentation") || !HasProp(this.candidate_box, "style") {
-            this.candidate_box.Build(context, &box_width, &box_height)
-            return
-        }
-        style := this.candidate_box.style
+        local style := this.candidate_box.style
+        local presentation, max_width := 0
         if monitor_info {
             max_width := monitor_info.work.right - monitor_info.work.left
         }
@@ -1146,24 +1134,7 @@ class RabbitInputController {
             this.session_id,
             style.preedit_type
         )
-        if HasMethod(this.candidate_box, "BuildInputPresentation") {
-            this.candidate_box.BuildInputPresentation(presentation, &box_width, &box_height, max_width, caret)
-            return
-        }
-        if caret && caret.caret_h > 0 && HasMethod(this.candidate_box, "BuildFloatingPresentation") {
-            this.candidate_box.BuildFloatingPresentation(
-                presentation,
-                caret.caret_x,
-                caret.caret_y,
-                caret.caret_w,
-                caret.caret_h,
-                &box_width,
-                &box_height,
-                max_width
-            )
-            return
-        }
-        this.candidate_box.BuildPresentation(presentation, &box_width, &box_height, max_width)
+        this.candidate_box.BuildInputPresentation(presentation, &box_width, &box_height, max_width, caret)
     }
 
     SendCommittedText(text, input_target, force_direct := false) {

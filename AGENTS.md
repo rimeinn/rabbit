@@ -13,6 +13,7 @@ An uncaught AutoHotkey exception pops up a native error dialog on the machine ru
 - When an agent needs to exercise the application entry point in normal or `--deployer` mode, use a separate test harness with an observable exception boundary; do not add a catch to the shipped entry script.
 - MUST NOT rely on the default error dialog as the record of a failure — the dialog is invisible to the agent, so the failure must be observable on stdout and in the exit status.
 - MUST NOT treat `/ErrorStdOut` as the exception boundary; it only covers startup and load diagnostics, and destructor or callback-thread errors can still surface as dialogs.
+- Pipe AutoHotkey's output when running from PowerShell (for example, `AutoHotkey.exe /ErrorStdOut tests\RabbitTestMain.ahk | Write-Output`) and check `$LASTEXITCODE`. When testing alongside a running Rabbit instance, use separate mutexes, IPC endpoints, and a test user data directory.
 - If a run hangs or ends with an unclear status, suspect an invisible dialog first and re-run through the wrapper below.
 
 Copy this wrapper around a test or non-exempt top-level entry point — a `main()` call or the script's inline startup statements:
@@ -39,19 +40,17 @@ Release tags are part of the repository's release identity and must not be silen
 
 ## Project Structure & Module Organization
 
-Rabbit is a Windows Rime frontend written for AutoHotkey v2. `Rabbit.ahk` is the single application entry point. Its
-normal mode owns the frontend and modern settings window, `--deployer` provides legacy settings and standalone
+Rabbit is an AutoHotkey v2 Rime frontend for Windows 10 and later. `Rabbit.ahk` is the single application entry point. Its
+normal mode owns the frontend and modern settings window, `--deployer` provides standalone
 maintenance entry points, and the internal `--deployer-worker` mode performs isolated maintenance requested by the
 resident frontend. First-party modules live in `Lib/` and use the `Rabbit*.ahk` naming pattern. `schemas/rabbit.yaml`
 defines the bundled Rime schema, while `assets/` contains source SVG icons. `Docs/` contains the MkDocs site, with
 implementation plans and historical design records under `Docs/design/`. `Data/` and `Rime/` are generated or runtime
 data and are intentionally ignored.
 
-Three directories are Git submodules: `Lib/librime-ahk`, `Lib/RimeDepot`, and `plum`. Avoid mixing upstream submodule
+Two directories are Git submodules: `Lib/librime-ahk` and `Lib/RimeDepot`. Avoid mixing upstream submodule
 changes with application changes. `Lib/Direct2D` and `Lib/GetCaretPosEx` are Rabbit-maintained copies of third-party
 modules; their README files record the upstream baseline and license.
-
-Implement new candidate-window features only for the modern candidate box. The legacy candidate box needs regression protection, but does not need to support new functionality unless explicitly requested.
 
 Keep entry scripts readable as startup outlines: directives, direct includes, top-level state, the main workflow, and shutdown handling belong there. Move input processing, runtime state, dialogs, settings models, and other implementation details into cohesive `Lib/Rabbit*.ahk` modules. Give each substantial independent class its own file; keep small helpers with the feature they exclusively support. Every module must declare its direct `#Include` dependencies rather than relying on an entry script's include order.
 
@@ -68,8 +67,8 @@ AutoHotkey.exe Rabbit.ahk --deployer sync
 
 The first command obtains required dependencies. The latter commands launch the frontend, request a full deployment,
 and request user-data synchronization directly from source with AutoHotkey v2.0.19, the version pinned by CI. Open the
-modern settings window from the running frontend's tray menu. Bare `--deployer` and `--deployer settings` no longer open
-modern settings; `--deployer-worker` is an internal protocol and must not be invoked manually.
+modern settings window from the running frontend's tray menu. Use `--deployer deploy` or `--deployer sync` for external
+maintenance requests. `--deployer-worker` is an internal protocol and must not be invoked manually.
 
 For a distributable executable, use Ahk2Exe as described in `README.md`; GitHub Actions generates icons with ImageMagick, prepares x86/x64 Rime DLLs, and packages releases. Treat `.github/workflows/ci.yaml` as the authoritative release recipe.
 
@@ -108,12 +107,10 @@ Reuse the existing `.venv` when it is already prepared. The directory is ignored
 AutoHotkey exceptions are not guaranteed to appear on stdout or stderr; runtime failures, including destructor errors, may be shown directly in a dialog. Agent tests must run through the top-level `try/catch` boundary required by Agent Operating Rules above (use a separate harness for the exempt application entry script); `/ErrorStdOut` only covers startup and load diagnostics and is not a substitute for that boundary.
 
 ```powershell
-AutoHotkey.exe /ErrorStdOut tests\RabbitTestMain.ahk
+AutoHotkey.exe /ErrorStdOut tests\RabbitTestMain.ahk | Write-Output
 ```
 
 `tests\RabbitTestMain.ahk` discovers tests by suite and launches each file in an isolated AutoHotkey process. It defaults to the unit suite; use `--suite component`, `--suite integration`, or a focused `--filter` as appropriate. `tests\unit\RabbitTests.ahk` remains only as a compatibility aggregate and does not need to be updated when adding tests.
-
-`tests\integration\RabbitDeployerDialogTests.ahk` and `tests\integration\RabbitUIStylePreviewTests.ahk` are integration smoke tests. They initialize the real Rime deployer, require a matching `rime.dll` and local Rime data, and create native/Direct2D dialog resources. Run the integration suite or either file explicitly with `/ErrorStdOut` when changing its dialog or preview path.
 
 Before submitting, launch `Rabbit.ahk` in the affected normal and/or `--deployer` modes and manually exercise affected input, tray, candidate-window, configuration, and deployment paths on Windows. For binding-level changes, run:
 

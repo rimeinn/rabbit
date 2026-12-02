@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -18,28 +18,7 @@
 #Include ..\support\RabbitTestCommon.ahk
 #Include ..\..\Lib\RabbitDeployerApplication.ahk
 
-RunTest("interactive deployer rejects modern settings", TestDeployerRejectsModernSettings.Bind())
-RunTest("interactive deployer retains legacy settings", TestDeployerRetainsLegacySettings.Bind())
 RunTest("standalone deployer releases the application startup gate", TestDeployerReleasesStartupGate.Bind())
-
-TestDeployerRejectsModernSettings() {
-    local application := RabbitDeployerApplication(0)
-    AssertThrows(
-        application.ParseOptions.Bind(application, []),
-        "The default deployer invocation still opened modern settings."
-    )
-    AssertThrows(
-        application.ParseOptions.Bind(application, ["settings", "input-schemes", "--install"]),
-        "The deployer retained the modern bootstrap settings window."
-    )
-}
-
-TestDeployerRetainsLegacySettings() {
-    local application := RabbitDeployerApplication(0)
-    local options := application.ParseOptions(["legacy-settings", "dictionary"])
-    AssertEqual("legacy-settings", options.command, "The legacy settings command was rejected.")
-    AssertEqual("dictionary", options.target, "The legacy dictionary target was changed.")
-}
 
 TestDeployerReleasesStartupGate() {
     local calls := []

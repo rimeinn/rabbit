@@ -20,6 +20,7 @@
 #Include RabbitI18n.ahk
 #Include RabbitCommandLine.ahk
 #Include RabbitDeploymentCoordinator.ahk
+#Include RabbitDeploymentPlan.ahk
 #Include RabbitFrontendRuntime.ahk
 #Include RabbitMaintenanceIpc.ahk
 #Include RabbitSettingsController.ahk
@@ -163,12 +164,6 @@ class RabbitApplication {
         this.runtime := 0
     }
 
-    RunDeployer(command, args*) {
-        this.Shutdown()
-        this.LaunchDeployer(command, args*)
-        this.ExitApplication(1)
-    }
-
     SubmitMaintenance(command, args*) {
         switch command {
             case "deploy":
@@ -191,8 +186,7 @@ class RabbitApplication {
                     args.Length >= 4 ? args[4] : 0
                 )
             default:
-                this.RunDeployer(command, args*)
-                return true
+                return false
         }
     }
 
@@ -260,24 +254,8 @@ class RabbitApplication {
         }
     }
 
-    LaunchDeployer(command, args*) {
-        RabbitLaunchDeployer(command, args*)
-    }
-
-    ExitApplication(code) {
-        ExitApp(code)
-    }
-
-    UseLegacySettings() {
-        return RabbitIsOldWindows()
-    }
-
     RunFirstInstallation() {
-        if !this.UseLegacySettings() {
-            this.settings.ShowInstallation("input-schemes")
-            return false
-        }
-        this.RunDeployer("legacy-settings", "--install", "--return-to-rabbit")
+        this.settings.ShowInstallation("input-schemes")
         return false
     }
 

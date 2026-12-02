@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -77,8 +77,6 @@ TestCompiledResources(compiler, base, rime_dll, architecture) {
             "Temporary ZIP remained beside the executable.")
         AssertTrue(InStr(FileGetAttrib(marker), "H"), "The version marker is not hidden.")
         AssertTrue(!FileExist(test_root . "\.rabbit"), "Extraction used the working directory.")
-        AssertTrue(!FileExist(probe_directory . "\rime-install.bat"),
-            "The legacy installer was extracted on startup.")
 
         FileDelete(readme)
         InvokeProbe(probe, test_root, "resources")
@@ -109,13 +107,6 @@ TestCompiledResources(compiler, base, rime_dll, architecture) {
         AssertEqual("retry-version", ReadText(marker), "A failed extraction committed a new version.")
         FileRemove(readme)
         InvokeProbe(probe, test_root, "resources")
-
-        InvokeProbe(probe, test_root, "legacy")
-        local bat := probe_directory . "\rime-install.bat"
-        AssertTrue(FileExist(bat), "The legacy installer was not extracted on demand.")
-        WriteText(bat, "preserve-user-bat")
-        InvokeProbe(probe, test_root, "legacy")
-        AssertEqual("preserve-user-bat", ReadText(bat), "An existing BAT was overwritten.")
 
         local environment_directory := test_root . "\environment"
         DirCreate(environment_directory)
@@ -239,9 +230,7 @@ BuildProbeSource() {
         '    }',
         '    */',
         '    RabbitCompiledResourcePolicy.ExtractIfCompiled()',
-        '    if mode = "legacy" {',
-        '        RabbitCompiledResourcePolicy.EnsureLegacyInstaller()',
-        '    } else if mode = "dll" {',
+        '    if mode = "dll" {',
         '        path := RabbitRimeBootstrap.Prepare()',
         '        api := RimeApi(path)',
         '        ProbeWrite("Selected DLL: " . path . " API: " . api.get_version() . "' . tick . 'n")',

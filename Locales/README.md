@@ -3,7 +3,7 @@
 The migration covers the tray menu, all modern settings pages, key binding,
 color scheme and advanced font dialogs, and the standalone About dialog.
 Settings status messages, confirmations and validation messages are translated.
-Legacy deployer dialogs and frontend notifications are not fully migrated.
+Some frontend notifications still use their original text.
 Schema names, user content and Rime-provided mode labels retain their original text.
 
 ## Choose a language

@@ -7,12 +7,10 @@
 #Include ..\..\Lib\RabbitDirect2D.ahk
 #Include ..\..\Lib\RabbitUIStyleSnapshot.ahk
 #Include ..\..\Lib\RabbitCandidateBox.ahk
-#Include ..\..\Lib\RabbitCandidatePreview.ahk
 
 RunTest("native shadow blur preserves alpha and caches resources", TestNativeShadow)
 RunTest("WIC resize preserves factories and redraws on the new target", TestWicRenderTargetResize)
 RunTest("shadow windows preserve body geometry and click-through", TestShadowWindows)
-RunTest("shadow bitmap preview uses production geometry", TestShadowBitmapPreview)
 if A_Args.Length && A_Args[1] = "export" {
     RunTest("export shadow rendering examples", ExportShadowExamples)
 }
@@ -189,28 +187,6 @@ TestShadowWindows() {
         AssertTrue(!box.shadow_surface, "Disabling shadows retained exterior resources.")
     } finally {
         box.Dispose()
-    }
-}
-
-TestShadowBitmapPreview() {
-    local owner := Gui(), preview := 0, width, height
-    try {
-        preview := CandidatePreview(owner.AddPicture("w300 h300"))
-        preview.Build(RabbitUIStyleSnapshot(0, Map("shadow_radius", 8, "shadow_color", 0x80000000)), &width, &height)
-        preview.Render(["输入法", "输入", "数", "书", "输"], 1)
-        AssertTrue(width > preview.candidate_box.boxWidth, "Bitmap preview omitted exterior padding.")
-        AssertTrue(preview.hBitmap, "Bitmap preview failed to produce an image.")
-        AssertTrue(!preview.candidate_box.visible, "Bitmap preview displayed an extra popup.")
-        preview.SetBounds(100, 80)
-        preview.Build(RabbitUIStyleSnapshot(0, Map("layout_type", "flow", "shadow_radius", 8,
-            "shadow_color", 0x80000000)), &width, &height)
-        preview.Render(["输入法", "输入", "数", "书", "输"], 1)
-        AssertTrue(width <= 100 && height <= 80, "Flow preview overflowed its host control.")
-    } finally {
-        if preview {
-            preview.Dispose()
-        }
-        owner.Destroy()
     }
 }
 

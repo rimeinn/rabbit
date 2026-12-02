@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -20,7 +20,8 @@
 #SingleInstance Off
 
 #Include ..\..\Lib\RabbitCommon.ahk
-#Include ..\..\Lib\RabbitDeployerWorkflow.ahk
+#Include ..\..\Lib\RabbitSettingsWorkflow.ahk
+#Include ..\..\Lib\RabbitMaintenanceWorkflow.ahk
 #Include ..\..\Lib\RabbitSettingsWindow.ahk
 #Include ..\support\RabbitTestCommon.ahk
 
@@ -39,7 +40,7 @@ RunSettingsWindowPreview() {
     rime.deployer_initialize(0)
 
     try {
-        window := RabbitSettingsWindow(RabbitDeployerWorkflow(rime))
+        window := RabbitSettingsWindow(RabbitPreviewSettingsWorkflow(rime))
         window.Show("Center")
         if A_Args.Length > 0 && A_Args[1] = "ci" {
             AssertColorSchemeBrowsingPreview(window)
@@ -101,5 +102,15 @@ class RabbitSettingsAutoClosingColorSchemeDialog extends RabbitColorSchemeDialog
     ShowModal() {
         SetTimer(this.Dispose.Bind(this), -200)
         return super.ShowModal()
+    }
+}
+
+class RabbitPreviewSettingsWorkflow extends RabbitSettingsWorkflow {
+    Deploy(plan, report_errors := false) {
+        return RabbitMaintenanceWorkflow(this.rime).Deploy(plan, report_errors)
+    }
+
+    SyncUserData() {
+        return RabbitMaintenanceWorkflow(this.rime).SyncUserData()
     }
 }

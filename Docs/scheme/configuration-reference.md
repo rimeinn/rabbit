@@ -12,7 +12,6 @@
 | `suspend_hotkey` | `null` | 暂停／恢复快捷键 |
 | `global_ascii` | `false` | 是否在程序之间共享中西文状态 |
 | `fix_candidate_box` | `false` | 组字时保持候选窗位置 |
-| `use_legacy_candidate_box` | `false` | 请求使用旧版候选窗；旧版 Windows 会自动使用 |
 | `bypass_password_fields` | `true` | 密码输入框绕过 Rime |
 | `send_by_clipboard_length` | `8` | 长度达到阈值时通过剪贴板上屏 |
 

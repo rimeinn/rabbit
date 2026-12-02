@@ -13,7 +13,7 @@
 > [!NOTE]
 > 发现程序漏洞请在 [Issues](https://github.com/rimeinn/rabbit/issues/new/choose) 反馈。使用问题可以在 [Discussions](https://github.com/rimeinn/rabbit/discussions) 讨论，或者加入 [Telegram 群聊](https://t.me/rime_rabbit)。
 
-玉兔毫可以直接解压运行，适合没有管理员权限的 Windows 环境。它不会要求安装系统输入法或写入系统范围的配置。若你拥有管理员权限，并且希望获得 Windows 上最完整、最成熟的 Rime 集成体验，建议优先选择[小狼毫](https://github.com/rime/weasel)。
+玉兔毫支持 Windows 10 及以上版本，可以直接解压运行，适合没有管理员权限的 Windows 环境。它不会要求安装系统输入法或写入系统范围的配置。若你拥有管理员权限，并且希望获得 Windows 上最完整、最成熟的 Rime 集成体验，建议优先选择[小狼毫](https://github.com/rime/weasel)。
 
 ### 通过发布页面下载
 
@@ -106,7 +106,6 @@ rabbit/
 |  |  ├─ ...            librime-ahk 库的其他脚本，编译后可删除
 |  ├─ RimeDepot         Rime 方案下载与安装库，编译后可删除
 |  ├─ ...               其他依赖，编译后可删除
-├─ plum/                若使用东风破，将被安装到此路径
 ├─ Rime/                Rime 用户文件夹，运行后会自动生成；可修改注册表 "HKEY_CURRENT_USER\Software\Rime\Rabbit" 中的 "RimeUserDir" 来指定不同的用户文件夹
 ├─ Docs/                文档资源，包含 README 使用的截图
 |  └─ images/
@@ -115,8 +114,7 @@ rabbit/
 ├─ LICENSE              开源许可，可删除
 ├─ Rabbit.ahk           玉兔毫启动脚本（含部署器模式）
 ├─ Rabbit.exe           AutoHotkey 可执行文件，若本机已安装 AutoHotkey 或已编译，可删除
-├─ README.md            本文件，可删除
-├─ rime-install.bat     东风破批处理脚本，删除后无法从设定中调用东风破
+└─ README.md            本文件，可删除
 ```
 
 </details>

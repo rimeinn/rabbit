@@ -135,15 +135,15 @@ jobs:
 
       - name: Prepare Data
         run: |
-          WORK=`pwd`
-          SCHEMAS=${WORK}/schemas
-          plum_dir=${WORK}/plum
-          rime_dir=${WORK}/Data
-          rm -rf ${rime_dir} && mkdir -p ${rime_dir}
-          rime_dir=${rime_dir} bash plum/rime-install
-          cp ${SCHEMAS}/rabbit.yaml ${rime_dir}/
-          cp ${SCHEMAS}/schema.rabbit-fallback.ini ${rime_dir}/
-          cp -r ${WORK}/opencc ${rime_dir}/
+          mkdir Data
+          for package in bopomofo cangjie essay luna-pinyin prelude quick stroke terra-pinyin; do
+            source_dir="$RUNNER_TEMP/rime-$package"
+            git clone --depth 1 "https://github.com/rime/rime-$package.git" "$source_dir"
+            find "$source_dir" -maxdepth 1 -type f \( -name '*.yaml' -o -name '*.txt' -o -name '*.gram' \) \
+              ! -name '*.custom.yaml' ! -name '*.recipe.yaml' ! -name 'recipe.yaml' -exec cp -t Data -- {} +
+          done
+          cp schemas/rabbit.yaml schemas/schema.rabbit-fallback.ini Data/
+          cp -R opencc Data/
 
       - name: Upload Data
         uses: actions/upload-artifact@v7
@@ -175,7 +175,6 @@ jobs:
           cp AutoHotkey/${{ matrix.ahk }} Rabbit.exe
           cp Rime/${{ matrix.rime }} ./Lib/librime-ahk/rime.dll
           cp Icon/* Lib/
-          cp plum/rime-install.bat .
 
       - name: Set Version
         env:
@@ -217,7 +216,6 @@ jobs:
             README.md
             Locales/*.ini
             Docs/images/candidate-layouts/*.png
-            rime-install.bat
 
       - name: Upload Full Zip of Rabbit ${{ matrix.target }}
         uses: actions/upload-artifact@v7
@@ -246,7 +244,6 @@ jobs:
             README.md
             Locales/*.ini
             Docs/images/candidate-layouts/*.png
-            rime-install.bat
 
   test-rabbit:
     name: Test Rabbit

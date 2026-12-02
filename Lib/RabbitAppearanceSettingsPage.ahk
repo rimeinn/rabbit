@@ -32,10 +32,9 @@ class RabbitAppearanceSettingsPage {
     static CBN_DROPDOWN := 7
     static CB_INITSTORAGE := 0x0161
 
-    __New(owner, workflow, old_windows, preview_factory) {
+    __New(owner, workflow, preview_factory) {
         this.owner := owner
         this.workflow := workflow
-        this.old_windows := old_windows
         this.preview_factory := preview_factory
         this.settings := 0
         this.presets := []
@@ -98,9 +97,7 @@ class RabbitAppearanceSettingsPage {
         try {
             this.settings := this.workflow.CreateUIStyleSettings()
             this.PopulateSettings()
-            if this.old_windows {
-                owner.appearance_status.Value := RabbitI18n.Text("appearance.legacy_preview")
-            } else try {
+            try {
                 this.CreatePreview()
             } catch as err {
                 this.preview_error := RabbitI18n.Text("messages.preview_error", Map("reason", err.Message))
@@ -115,7 +112,7 @@ class RabbitAppearanceSettingsPage {
 
     CreatePreview() {
         local factory
-        if this.old_windows || this.preview {
+        if this.preview {
             return
         }
         factory := this.preview_factory

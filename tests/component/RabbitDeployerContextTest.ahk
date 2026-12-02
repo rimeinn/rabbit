@@ -19,14 +19,11 @@
 #Include ..\support\RabbitTestCommon.ahk
 #Include ..\..\Lib\RabbitDeployerContext.ahk
 #Include ..\..\Lib\RabbitUIStyleSettings.ahk
-#Include ..\..\Lib\RabbitUIStyleSettingsDialog.ahk
 
 RunTest("deployer context lifecycle", TestDeployerContextLifecycle.Bind())
 RunTest("partial deployer context disposal", TestPartialDeployerContextDisposal.Bind())
 RunTest("UI style settings ownership", TestUIStyleSettingsOwnership.Bind())
 RunTest("UI style settings reload before save", TestUIStyleSettingsReloadBeforeSave.Bind())
-RunTest("old Windows preview stays lazy", TestOldWindowsPreviewStaysLazy.Bind())
-RunTest("supported Windows preview creation", TestSupportedWindowsPreviewCreation.Bind())
 
 TestDeployerContextLifecycle() {
     local calls := []
@@ -95,55 +92,6 @@ TestUIStyleSettingsReloadBeforeSave() {
         JoinDeployerCalls(calls),
         "The UI style settings did not reload the shared config before saving."
     )
-}
-
-TestOldWindowsPreviewStaysLazy() {
-    local calls := []
-    local dialog := UIStyleSettingsDialog(
-        RabbitUIStyleDialogSettingsProbe(),
-        true,
-        RabbitCreatePreviewProbe.Bind(calls)
-    )
-
-    try {
-        AssertEqual(
-            "",
-            JoinDeployerCalls(calls),
-            "The old-Windows style page constructed a preview."
-        )
-        AssertEqual(0, dialog.candidate_box, "The old-Windows style page retained a preview.")
-    } finally {
-        dialog.Dispose()
-    }
-}
-
-TestSupportedWindowsPreviewCreation() {
-    local calls := []
-    local dialog := UIStyleSettingsDialog(
-        RabbitUIStyleDialogSettingsProbe(),
-        false,
-        RabbitCreatePreviewProbe.Bind(calls)
-    )
-
-    try {
-        AssertEqual(
-            "preview",
-            JoinDeployerCalls(calls),
-            "The supported style page did not construct exactly one preview."
-        )
-    } finally {
-        dialog.Dispose()
-    }
-    AssertEqual(
-        "preview,preview_dispose",
-        JoinDeployerCalls(calls),
-        "The style page did not dispose its preview."
-    )
-}
-
-RabbitCreatePreviewProbe(calls, ctrl) {
-    calls.Push("preview")
-    return RabbitUIStylePreviewProbe(calls)
 }
 
 JoinDeployerCalls(calls) {
@@ -220,25 +168,5 @@ class RabbitUIStyleLeversProbe {
     save_settings(settings) {
         this.calls.Push("save")
         return true
-    }
-}
-
-class RabbitUIStyleDialogSettingsProbe {
-    GetActiveColorScheme() {
-        return ""
-    }
-
-    GetPresetColorSchemes() {
-        return []
-    }
-}
-
-class RabbitUIStylePreviewProbe {
-    __New(calls) {
-        this.calls := calls
-    }
-
-    Dispose() {
-        this.calls.Push("preview_dispose")
     }
 }

@@ -20,6 +20,7 @@
 #Include ..\..\Lib\RabbitConfigSnapshot.ahk
 #Include ..\..\Lib\RabbitInput.ahk
 #Include ..\..\Lib\RabbitInputSuspension.ahk
+#Include ..\..\Lib\RabbitUIStyleSnapshot.ahk
 
 if A_Args.Length && A_Args[1] = "floating-preedit-placement" {
     RunTest("candidate placement uses the floating preedit bottom", TestFloatingPreeditCandidatePlacement.Bind())
@@ -589,7 +590,7 @@ TestFloatingPreeditCandidatePlacement() {
         monitor_info: { work: { left: 0, top: 0, right: 1000, bottom: 600 } }
     }
 
-    input.ApplyCandidateUpdate({}, placement, false)
+    input.ApplyCandidateUpdate(CreatePlacementContext(), placement, false)
 
     AssertEqual(213, candidate_box.received_caret_bottom, "The candidate box received the wrong caret bottom.")
     AssertEqual(123, candidate_box.show_x, "The candidate box did not align with the caret edge.")
@@ -871,7 +872,7 @@ TestStartPlacementForwardsUpwardFlow() {
         monitor_info: { work: { left: 0, top: 0, right: 1000, bottom: 600 } }
     }
 
-    input.ApplyCandidateUpdate({}, placement, false)
+    input.ApplyCandidateUpdate(CreatePlacementContext(), placement, false)
 
     AssertEqual(430, candidate_box.show_x, "The above-Start popup did not align with the caret.")
     AssertEqual(146, candidate_box.show_y, "The above-Start popup used the wrong vertical position.")
@@ -1097,8 +1098,16 @@ class RabbitInputCandidateProbe {
     }
 }
 
+CreatePlacementContext() {
+    return {
+        composition: { preedit: "x", sel_start: 0, sel_end: 0, cursor_pos: 1 },
+        menu: { candidates: [], highlighted_candidate_index: 0, num_candidates: 0, page_no: 0, page_size: 5 }
+    }
+}
+
 class RabbitInputPlacementCandidateProbe {
     __New(anchor_bottom) {
+        this.style := RabbitUIStyleSnapshot()
         this.anchor_bottom := anchor_bottom
         this.received_caret_bottom := 0
         this.show_x := 0
@@ -1106,7 +1115,7 @@ class RabbitInputPlacementCandidateProbe {
         this.flow_anchor_bottom := false
     }
 
-    Build(context, &width, &height) {
+    BuildInputPresentation(presentation, &width, &height, max_width, caret) {
         width := 140
         height := 50
     }

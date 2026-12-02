@@ -3,6 +3,8 @@ Data
 dist
 .venv
 test.ahk
+# Older installations may contain downloaded schemes here.
+/plum/
 rime-install.bat
 *.exe
 *.dll

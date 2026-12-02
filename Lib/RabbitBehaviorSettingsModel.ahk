@@ -74,7 +74,6 @@ class RabbitBehaviorSettingsModel {
         this.send_by_clipboard_length := this.GetInt(config, "send_by_clipboard_length", 8)
         this.global_ascii := this.GetBool(config, "global_ascii", false)
         this.fix_candidate_box := this.GetBool(config, "fix_candidate_box", false)
-        this.use_legacy_candidate_box := this.GetBool(config, "use_legacy_candidate_box", false)
         this.bypass_password_fields := this.GetBool(config, "bypass_password_fields", true)
         this.good_old_caps_lock := this.GetBool(
             default_config,
@@ -288,7 +287,6 @@ class RabbitBehaviorSettingsModel {
             send_by_clipboard_length: this.send_by_clipboard_length,
             global_ascii: this.global_ascii,
             fix_candidate_box: this.fix_candidate_box,
-            use_legacy_candidate_box: this.use_legacy_candidate_box,
             bypass_password_fields: this.bypass_password_fields,
             good_old_caps_lock: this.good_old_caps_lock,
             switch_key: RabbitBehaviorSettingsModel.CloneValue(this.switch_key),
@@ -361,7 +359,6 @@ class RabbitBehaviorSettingsModel {
             || values.send_by_clipboard_length != original.send_by_clipboard_length
             || values.global_ascii != original.global_ascii
             || values.fix_candidate_box != original.fix_candidate_box
-            || values.use_legacy_candidate_box != original.use_legacy_candidate_box
             || values.bypass_password_fields != original.bypass_password_fields
     }
 
@@ -486,13 +483,6 @@ class RabbitBehaviorSettingsModel {
             return false
         }
         if !this.api.customize_bool(this.settings, "fix_candidate_box", values.fix_candidate_box) {
-            return false
-        }
-        if !this.api.customize_bool(
-            this.settings,
-            "use_legacy_candidate_box",
-            values.use_legacy_candidate_box
-        ) {
             return false
         }
         if !this.api.customize_bool(
@@ -805,7 +795,6 @@ class RabbitBehaviorSettingsModel {
         this.send_by_clipboard_length := values.send_by_clipboard_length
         this.global_ascii := values.global_ascii
         this.fix_candidate_box := values.fix_candidate_box
-        this.use_legacy_candidate_box := values.use_legacy_candidate_box
         this.bypass_password_fields := values.bypass_password_fields
         this.good_old_caps_lock := values.good_old_caps_lock
         this.switch_key := RabbitBehaviorSettingsModel.CloneValue(values.switch_key)

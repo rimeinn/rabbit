@@ -19,53 +19,15 @@
 #Include ..\support\RabbitTestCommon.ahk
 #Include ..\..\Lib\RabbitApplication.ahk
 
-RunTest("deployer launch after application shutdown", TestDeployerLaunchAfterShutdown.Bind())
-RunTest("tray separates resident maintenance from deployer launch", TestTraySeparatesMaintenance.Bind())
 RunTest("tray routes unified settings", TestTrayRoutesUnifiedSettings.Bind())
-RunTest("tray routes legacy settings", TestTrayRoutesLegacySettings.Bind())
-RunTest("first install uses platform settings", TestFirstInstallUsesPlatformSettings.Bind())
+RunTest("first install opens the resident input schemes page", TestFirstInstallOpensInputSchemes.Bind())
 RunTest("frontend startup waits for deployment ownership", TestFrontendStartupWaitsForDeploymentOwnership.Bind())
 RunTest("accepted deployment shows maintenance indicator", TestDeploymentShowsMaintenanceIndicator.Bind())
 RunTest("maintenance completion restores tray after runtime resumes", TestMaintenanceCompletionRestoresTray.Bind())
 
-TestDeployerLaunchAfterShutdown() {
-    local calls := []
-    local application := RabbitApplicationDeployerProbe(
-        RabbitApplicationRimeProbe(calls),
-        calls
-    )
-    application.runtime := RabbitApplicationStopProbe(calls)
-    application.application_mutex := RabbitApplicationCloseProbe(calls)
-
-    application.RunDeployer("legacy-settings", "dictionary", "--return-to-rabbit")
-    application.OnExit("Exit", 1)
-
-    AssertEqual(
-        "runtime_stop,close,launch:legacy-settings:dictionary:--return-to-rabbit,exit:1",
-        JoinApplicationCalls(calls),
-        "The deployer started before the main application released Rime."
-    )
-}
-
-TestTraySeparatesMaintenance() {
-    local calls := []
-    local callback := (args*) => calls.Push(JoinApplicationArguments(args))
-    local tray := RabbitTrayController(0, 0, 0, 0, 0, (*) => 0, callback)
-
-    tray.StartDeployer("deploy")
-    tray.StartDeployer("sync")
-    tray.StartDeployer("legacy-settings", "dictionary")
-
-    AssertEqual(
-        "deploy,sync,legacy-settings:dictionary:--return-to-rabbit",
-        JoinApplicationCalls(calls),
-        "The tray mixed resident maintenance arguments with the legacy deployer protocol."
-    )
-}
-
 TestTrayRoutesUnifiedSettings() {
     local calls := []
-    local tray := RabbitModernTrayProbe(
+    local tray := RabbitTrayController(
         0,
         0,
         0,
@@ -86,48 +48,12 @@ TestTrayRoutesUnifiedSettings() {
     )
 }
 
-TestTrayRoutesLegacySettings() {
+TestFirstInstallOpensInputSchemes() {
     local calls := []
-    local tray := RabbitLegacyTrayProbe(
-        0,
-        0,
-        0,
-        0,
-        0,
-        (*) => calls.Push("settings"),
-        (args*) => calls.Push(JoinApplicationArguments(args))
-    )
-
-    tray.StartSettings()
-    tray.StartSettings("dictionary")
-    tray.StartSettings("maintenance")
-
-    AssertEqual(
-        "legacy-settings:--return-to-rabbit,legacy-settings:dictionary:--return-to-rabbit,sync",
-        JoinApplicationCalls(calls),
-        "The old-Windows tray did not use legacy settings and direct synchronization."
-    )
-}
-
-TestFirstInstallUsesPlatformSettings() {
-    local modern_calls := []
-    local modern := RabbitApplicationInstallProbe(modern_calls, false)
-    modern.settings := RabbitApplicationSettingsProbe(modern_calls)
-    modern.RunFirstInstallation()
-    AssertEqual(
-        "install:input-schemes",
-        JoinApplicationCalls(modern_calls),
-        "Modern first install did not stay in the resident frontend."
-    )
-
-    local legacy_calls := []
-    local legacy := RabbitApplicationInstallProbe(legacy_calls, true)
-    legacy.RunFirstInstallation()
-    AssertEqual(
-        "legacy-settings:--install:--return-to-rabbit",
-        JoinApplicationCalls(legacy_calls),
-        "Old-Windows first install did not open the legacy settings flow."
-    )
+    local application := RabbitApplication(0)
+    application.settings := RabbitApplicationSettingsProbe(calls)
+    AssertTrue(!application.RunFirstInstallation(), "The frontend continued before initial settings were applied.")
+    AssertEqual("install:input-schemes", JoinApplicationCalls(calls), "First installation opened the wrong page.")
 }
 
 TestDeploymentShowsMaintenanceIndicator() {
@@ -180,59 +106,12 @@ TestMaintenanceCompletionRestoresTray() {
     )
 }
 
-JoinApplicationArguments(args) {
-    local argument, result := ""
-    for argument in args {
-        result .= (result ? ":" : "") . argument
-    }
-    return result
-}
-
 JoinApplicationCalls(calls) {
     local result := ""
     for call in calls {
         result .= (result ? "," : "") . call
     }
     return result
-}
-
-class RabbitApplicationDeployerProbe extends RabbitApplication {
-    __New(rime_api, calls) {
-        super.__New(rime_api)
-        this.calls := calls
-    }
-
-    LaunchDeployer(command, args*) {
-        local all_args := [command]
-        for argument in args {
-            all_args.Push(argument)
-        }
-        this.calls.Push("launch:" . JoinApplicationArguments(all_args))
-    }
-
-    ExitApplication(code) {
-        this.calls.Push("exit:" . code)
-    }
-}
-
-class RabbitApplicationInstallProbe extends RabbitApplication {
-    __New(calls, legacy) {
-        super.__New(0)
-        this.calls := calls
-        this.legacy := legacy
-    }
-
-    UseLegacySettings() {
-        return this.legacy
-    }
-
-    RunDeployer(command, args*) {
-        local all_args := [command]
-        for argument in args {
-            all_args.Push(argument)
-        }
-        this.calls.Push(JoinApplicationArguments(all_args))
-    }
 }
 
 class RabbitApplicationMaintenanceProbe extends RabbitApplication {
@@ -270,43 +149,6 @@ class RabbitApplicationCoordinatorProbe {
     }
 }
 
-class RabbitModernTrayProbe extends RabbitTrayController {
-    UseLegacySettings() {
-        return false
-    }
-}
-
-class RabbitLegacyTrayProbe extends RabbitTrayController {
-    UseLegacySettings() {
-        return true
-    }
-}
-
-class RabbitApplicationRimeProbe {
-    __New(calls) {
-        this.calls := calls
-    }
-
-    destroy_session(session_id) {
-        this.calls.Push("destroy:" . session_id)
-    }
-
-    finalize() {
-        this.calls.Push("finalize")
-    }
-}
-
-class RabbitApplicationDisposeProbe {
-    __New(calls, label) {
-        this.calls := calls
-        this.label := label
-    }
-
-    Dispose() {
-        this.calls.Push(this.label)
-    }
-}
-
 TestFrontendStartupWaitsForDeploymentOwnership() {
     local calls := []
     local application := RabbitApplicationStartupProbe(calls)
@@ -319,16 +161,6 @@ TestFrontendStartupWaitsForDeploymentOwnership() {
     )
 }
 
-class RabbitApplicationStopProbe {
-    __New(calls) {
-        this.calls := calls
-    }
-
-    Stop() {
-        this.calls.Push("runtime_stop")
-    }
-}
-
 class RabbitApplicationSettingsProbe {
     __New(calls) {
         this.calls := calls
@@ -337,16 +169,6 @@ class RabbitApplicationSettingsProbe {
     ShowInstallation(page_id) {
         this.calls.Push("install:" . page_id)
         return true
-    }
-}
-
-class RabbitApplicationCloseProbe {
-    __New(calls) {
-        this.calls := calls
-    }
-
-    Close() {
-        this.calls.Push("close")
     }
 }
 

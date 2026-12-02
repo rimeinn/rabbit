@@ -20,7 +20,8 @@
 #Include RabbitI18n.ahk
 #Include RabbitCommandLine.ahk
 #Include RabbitDeployerContext.ahk
-#Include RabbitDeployerWorkflow.ahk
+#Include RabbitDeploymentPlan.ahk
+#Include RabbitMaintenanceWorkflow.ahk
 #Include RabbitMaintenanceIpc.ahk
 #Include RabbitTrayMenu.ahk
 
@@ -28,7 +29,6 @@ class RabbitDeployerApplication {
     __New(rime_api) {
         this.context := RabbitDeployerContext(rime_api)
         this.application_gate := 0
-        this.workflow := 0
         this.exit_callback := this.OnExit.Bind(this)
         this.shutting_down := false
     }
@@ -36,82 +36,31 @@ class RabbitDeployerApplication {
     Run(args) {
         RabbitI18n.LoadStartupConfig(this.context.rime, RabbitUserDataPath() . "\build\rabbit.yaml")
         A_IconTip := RabbitI18n.Text("tray.maintenance")
-        local options := this.ParseOptions(args)
-        this.context.command := options.command
+        local command := RabbitParseDeployerCommand(args)
+        local ipc_result := RabbitMaintenanceIpcClient.Submit(
+            command,
+            command = "deploy" ? RabbitDeploymentPlan.FullRedeploy() : 0
+        )
+        if ipc_result.found {
+            return ipc_result.result = RabbitMaintenanceIpcServer.ACCEPTED ? 0 : 1
+        }
+        this.application_gate := RabbitAcquireApplicationStartupGate()
+        if !this.application_gate {
+            return 1
+        }
+
         OnExit(this.exit_callback)
-
-        if options.command = "deploy" || options.command = "sync" {
-            local ipc_result := RabbitMaintenanceIpcClient.Submit(
-                options.command,
-                options.command = "deploy" ? RabbitDeploymentPlan.FullRedeploy() : 0
-            )
-            if ipc_result.found {
-                this.context.result := ipc_result.result = RabbitMaintenanceIpcServer.ACCEPTED ? 0 : 1
-                this.ExitApplication(this.context.result)
-                return this.context.result
-            }
-            this.application_gate := RabbitAcquireApplicationStartupGate()
-            if !this.application_gate {
-                this.context.result := 1
-                this.ExitApplication(1)
-                return 1
-            }
-        }
-
-        TrayTip()
-        TrayTip(RabbitI18n.Text("frontend.maintenance"), RabbitI18n.Text("settings.product"))
-
-        this.context.Initialize()
-        RabbitI18n.LoadConfig(this.context.rime)
-        RabbitSetupMaintenanceTray()
-        this.workflow := RabbitDeployerWorkflow(this.context.rime, false)
-
-        switch options.command {
-            case "deploy":
-                this.context.result := this.workflow.UpdateWorkspace()
-                this.context.maintenance_mode := RABBIT_NO_MAINTENANCE
-            case "sync":
-                this.context.result := this.workflow.SyncUserData()
-                this.context.maintenance_mode := RABBIT_PARTIAL_MAINTENANCE
-            case "legacy-settings":
-                if options.target = "dictionary" {
-                    this.context.result := this.workflow.DictManagement()
-                    this.context.maintenance_mode := RABBIT_PARTIAL_MAINTENANCE
-                } else {
-                    this.context.result := this.workflow.Run(options.installing)
-                    this.context.maintenance_mode := RABBIT_NO_MAINTENANCE
-                }
-        }
-
-        if options.return_to_rabbit {
+        try {
+            TrayTip()
+            TrayTip(RabbitI18n.Text("frontend.maintenance"), RabbitI18n.Text("settings.product"))
+            this.context.Initialize()
+            RabbitI18n.LoadConfig(this.context.rime)
+            RabbitSetupMaintenanceTray()
+            local workflow := RabbitMaintenanceWorkflow(this.context.rime, false)
+            return command = "deploy" ? workflow.UpdateWorkspace() : workflow.SyncUserData()
+        } finally {
             this.Shutdown()
-            this.RestartRabbit(this.context.maintenance_mode)
-            this.ExitApplication()
         }
-        return this.context.result
-    }
-
-    ParseOptions(args) {
-        local options := RabbitDeployerOptions.Parse(args)
-        if options.command = "settings" {
-            throw ValueError("Modern settings are owned by the Rabbit frontend.")
-        }
-        return options
-    }
-
-    RestartRabbit(maintenance_mode) {
-        local command_line := []
-        if A_IsCompiled {
-            command_line.Push(A_ScriptFullPath)
-        } else {
-            command_line.Push(A_AhkPath, A_ScriptFullPath)
-        }
-        command_line.Push("--maintenance", RabbitMaintenanceModeName(maintenance_mode))
-        Run(RabbitBuildCommandLine(command_line))
-    }
-
-    ExitApplication(code := 0) {
-        ExitApp(code)
     }
 
     OnExit(reason, code) {

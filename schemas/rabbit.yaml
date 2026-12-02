@@ -47,15 +47,12 @@ global_ascii: false
 # 在一次组字过程中保持候选窗位置不随输入光标移动
 fix_candidate_box: false
 
-# 使用旧版候选窗；Windows 10 之前的系统始终使用旧版候选窗
-use_legacy_candidate_box: false
-
 style:
   # 使用的配色方案
   color_scheme: aqua
   # Windows 使用深色应用模式时使用的配色方案；设为 null 时继续使用 color_scheme
   color_scheme_dark: null
-  # 候选文字、预编辑文字、候选标签和候选注释使用的字体；新版候选窗支持按顺序回退
+  # 候选文字、预编辑文字、候选标签和候选注释使用的字体，按列出的顺序回退
   # 格式：字体名[:起始码位[:结束码位]][:字重][:字形], 后备字体……；码位使用十六进制
   # 示例："Segoe UI Emoji:1f300:1faff, Microsoft YaHei UI, Segoe UI Emoji"
   font_face: Microsoft YaHei UI
@@ -73,7 +70,7 @@ style:
   preedit_type: composition
   # “竖排文字”布局的候选列是否从左向右排列；仅用于 vertical_text 布局
   vertical_text_left_to_right: false
-  # 在输入光标处以独立窗口显示预编辑文字；仅用于新版候选窗
+  # 在输入光标处以独立窗口显示预编辑文字
   floating_preedit: false
   # 浮动预编辑窗口的不透明度，取值范围为 0 到 1
   floating_preedit_opacity: 0.8
@@ -82,20 +79,20 @@ style:
   layout:
     # 候选窗布局：stacked 为“纵向堆叠”，flow 为“横向流式”，vertical_text 为“竖排文字”
     type: stacked
-    # 窗口边框宽度，单位为像素；仅用于新版候选窗、浮动预编辑窗口及状态提示
+    # 窗口边框宽度，单位为像素；用于候选窗、浮动预编辑窗口及状态提示
     border_width: 2
     # 浮动预编辑窗口边框宽度，单位为像素；留空时跟随 border_width
     preedit_border_width: 2
     # 阴影半径：0 关闭，范围 0–64；还需在配色方案中设置非透明阴影色
     shadow_radius: 0
-    # 阴影偏移：范围 -128–128，正值向右／向下；仅现代候选窗及浮动预编辑框支持
+    # 候选窗及浮动预编辑框的阴影偏移：范围 -128–128，正值向右／向下
     shadow_offset_x: 0
     shadow_offset_y: 0
-    # 窗口外框的圆角半径，单位为像素；用于新版候选窗、浮动预编辑窗口及状态提示
+    # 窗口外框的圆角半径，单位为像素；用于候选窗、浮动预编辑窗口及状态提示
     corner_radius: 6
     # 浮动预编辑窗口外框的圆角半径，单位为像素；留空时跟随 corner_radius
     preedit_corner_radius: 4
-    # 候选项及预编辑高亮区域的圆角半径，单位为像素；用于新版候选窗及浮动预编辑窗口
+    # 候选项及预编辑高亮区域的圆角半径，单位为像素；用于候选窗及浮动预编辑窗口
     round_corner: 4
     # 浮动预编辑高亮区域的圆角半径，单位为像素；留空时跟随 round_corner
     preedit_round_corner: 2
@@ -105,10 +102,10 @@ style:
     # 浮动预编辑内容到窗口内边缘的水平和垂直距离，单位为像素；留空时跟随 margin_x/margin_y
     preedit_margin_x: 2
     preedit_margin_y: 2
-    # 候选项背景到候选内容的水平和垂直距离，单位为像素；仅用于新版候选窗
+    # 候选项背景到候选内容的水平和垂直距离，单位为像素
     candidate_padding_x: 0
     candidate_padding_y: 0
-    # 相邻候选项之间的距离，单位为像素；仅用于新版候选窗
+    # 相邻候选项之间的距离，单位为像素
     candidate_spacing: 6
     # “纵向堆叠”布局的候选窗最小宽度，单位为像素
     min_width: 160

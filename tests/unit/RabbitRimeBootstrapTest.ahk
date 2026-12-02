@@ -113,19 +113,15 @@ TestRimePeInspection() {
 }
 
 TestSourceBootstrap() {
-    global rabbit_compiled_resource_extractor, rabbit_compiled_legacy_installer
+    global rabbit_compiled_resource_extractor
     local previous_extractor := rabbit_compiled_resource_extractor
-    local previous_installer := rabbit_compiled_legacy_installer
     try {
         rabbit_compiled_resource_extractor := (*) => ThrowUnexpectedSourceExtraction()
-        rabbit_compiled_legacy_installer := rabbit_compiled_resource_extractor
         RabbitCompiledResourcePolicy.ExtractIfCompiled()
-        RabbitCompiledResourcePolicy.EnsureLegacyInstaller()
         AssertEqual(A_ScriptDir . "\Lib\librime-ahk\rime.dll", RabbitRimeBootstrap.Prepare(),
             "Source DLL bootstrap changed its preferred path.")
     } finally {
         rabbit_compiled_resource_extractor := previous_extractor
-        rabbit_compiled_legacy_installer := previous_installer
     }
 }
 

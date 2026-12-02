@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -70,7 +70,6 @@ class RabbitFontSpec {
         this.requires_custom_fallback := entries.Length > 1
             || entries[1].start_code_point != 0
             || entries[1].end_code_point != RabbitFontSpec.MAX_CODE_POINT
-        this.legacy_family := this.FindLegacyFamily()
     }
 
     static Parse(value) {
@@ -224,14 +223,5 @@ class RabbitFontSpec {
             result .= (index = 1 ? "" : separator) . value
         }
         return result
-    }
-
-    FindLegacyFamily() {
-        for entry in this.entries {
-            if entry.start_code_point = 0 && entry.end_code_point = RabbitFontSpec.MAX_CODE_POINT {
-                return entry.family
-            }
-        }
-        return this.entries[1].family
     }
 }

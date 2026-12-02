@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -40,7 +40,6 @@ TestSettingsStartupFirstShow() {
     start := A_TickCount
     window := RabbitSettingsWindow(
         RabbitSettingsStartupWorkflow(calls),
-        false,
         RabbitSettingsStartupPreview,
         0,
         "",

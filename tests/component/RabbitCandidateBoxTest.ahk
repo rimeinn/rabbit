@@ -17,111 +17,75 @@
  */
 
 #Include ..\support\RabbitTestCommon.ahk
-#Include ..\..\Lib\RabbitCandidateBoxFactory.ahk
+#Include ..\..\Lib\RabbitCandidateBox.ahk
 
-candidate_context := CreateCandidateContext()
-candidate_style := RabbitUIStyleSnapshot(0, Map("preedit_margin_x", 0, "preedit_margin_y", 0))
-candidate_golden := LoadCandidateBoxGolden()
-
-if A_Args.Length {
-    switch A_Args[1] {
-        case "factory-old-windows":
-            RunTest("old Windows factory selection", TestOldWindowsFactorySelection.Bind(candidate_style))
-        case "factory-configured-legacy":
-            RunTest(
-                "configured legacy factory selection",
-                TestConfiguredLegacyFactorySelection.Bind(candidate_style)
-            )
-        case "factory-modern":
-            RunTest("modern factory selection", TestModernFactorySelection.Bind(candidate_style))
-        case "legacy-build-no-direct2d":
-            RunTest("legacy build without Direct2D", TestLegacyBuildWithoutDirect2D.Bind(candidate_style))
-        case "modern-preedit-style":
-            RunTest("modern preedit uses its independent font", TestModernPreeditFont.Bind(candidate_style))
-            RunTest("floating preedit uses its independent style", TestFloatingPreeditStyle.Bind(candidate_style))
-        case "floating-preedit-placement":
-            RunTest(
-                "floating preedit anchors candidates below its minimum height",
-                TestFloatingPreeditMinimumHeight.Bind(candidate_style)
-            )
-            RunTest(
-                "inactive floating preedit keeps the caret anchor",
-                TestFloatingPreeditFallback.Bind(candidate_style)
-            )
-        case "visual-modern":
-            ShowVisualCandidate(CandidateBox(candidate_style), candidate_context)
-        case "visual-legacy":
-            ShowVisualCandidate(LegacyCandidateBox(candidate_style), candidate_context)
-        default:
-            throw Error("Unknown test mode: " . A_Args[1])
-    }
-    ExitApp()
+try {
+    RunCandidateBoxTests()
+} catch as err {
+    TestReportFailure("candidate box test startup", err)
+    ExitApp(1)
 }
 
-RunTest("old Windows factory selection", TestOldWindowsFactorySelection.Bind(candidate_style))
-RunTest("configured legacy factory selection", TestConfiguredLegacyFactorySelection.Bind(candidate_style))
-RunTest("modern factory selection", TestModernFactorySelection.Bind(candidate_style))
-RunTest(
-    "legacy update without measurement windows",
-    TestLegacyUpdateWithoutMeasurementWindow.Bind(candidate_style, candidate_context, candidate_golden)
-)
-RunTest("legacy dynamic calculated layout", TestLegacyDynamicCalculatedLayout.Bind(candidate_style))
-RunTest("legacy GDI text measurement parity", TestLegacyGdiTextMeasurementParity.Bind(candidate_style))
-RunTest("legacy font fallback settings degrade to primary families", TestLegacyFontFallbackDegradation.Bind())
-RunTest("legacy fake GUI uniform row backgrounds", TestLegacyFakeGuiUniformRowBackgrounds)
-RunTest("legacy pure layout calculation", TestLegacyPureLayoutCalculation.Bind())
-RunTest(
-    "modern candidate lifecycle",
-    TestBackendLifecycle.Bind(
-        "modern",
-        CandidateBox(candidate_style, RabbitGoldenDirect2D),
-        candidate_context,
-        candidate_style,
-        candidate_golden
+RunCandidateBoxTests() {
+    local candidate_context := CreateCandidateContext()
+    local candidate_style := RabbitUIStyleSnapshot(0, Map("preedit_margin_x", 0, "preedit_margin_y", 0))
+
+    if A_Args.Length {
+        switch A_Args[1] {
+            case "modern-preedit-style":
+                RunTest("modern preedit uses its independent font", TestModernPreeditFont.Bind(candidate_style))
+                RunTest("floating preedit uses its independent style", TestFloatingPreeditStyle.Bind(candidate_style))
+            case "floating-preedit-placement":
+                RunTest(
+                    "floating preedit anchors candidates below its minimum height",
+                    TestFloatingPreeditMinimumHeight.Bind(candidate_style)
+                )
+                RunTest(
+                    "inactive floating preedit keeps the caret anchor",
+                    TestFloatingPreeditFallback.Bind(candidate_style)
+                )
+            case "visual-modern":
+                RunTest("candidate preview", () => ShowVisualCandidate(CandidateBox(candidate_style), candidate_context))
+            default:
+                throw Error("Unknown test mode: " . A_Args[1])
+        }
+        ExitApp()
+    }
+
+    RunTest("modern candidate lifecycle", TestCandidateLifecycle.Bind(candidate_context, candidate_style))
+    RunTest("Direct2D trailing whitespace measurement", TestDirect2DTrailingWhitespaceMeasurement)
+    RunTest(
+        "modern labels include trailing whitespace",
+        TestModernLabelTrailingWhitespace.Bind(candidate_style)
     )
-)
-RunTest("Direct2D trailing whitespace measurement", TestDirect2DTrailingWhitespaceMeasurement)
-RunTest(
-    "modern labels include trailing whitespace",
-    TestModernLabelTrailingWhitespace.Bind(candidate_style)
-)
-RunTest(
-    "modern candidate geometry separates margins padding and spacing",
-    TestModernCandidateGeometry.Bind(candidate_style)
-)
-RunTest("modern candidate text alignment", TestModernCandidateTextAlignment.Bind(candidate_style))
-RunTest("modern candidate rows use candidate background colors", TestModernCandidateBackgroundColors.Bind(candidate_style))
-RunTest("modern flow candidate layout", TestModernFlowCandidateLayout.Bind(candidate_style))
-RunTest("modern flow reuses text metrics and draws visible text", TestModernFlowTextWork.Bind(candidate_style))
-RunTest("modern input frame reuses layout and presentation", TestModernInputFrameReuse.Bind(candidate_style))
-RunTest("modern flow animation state", TestModernFlowAnimationState.Bind(candidate_style))
-RunTest("floating preedit splits modern candidate layout", TestFloatingPreeditLayout.Bind(candidate_style))
-RunTest("floating preedit hides an empty candidate box", TestFloatingPreeditWithoutCandidates.Bind(candidate_style))
-RunTest("floating input frame reuses stationary preedit", TestFloatingInputFrameReuse.Bind(candidate_style))
-RunTest("floating preedit adapts small corner radii", TestFloatingPreeditCornerRadius.Bind(candidate_style))
-RunTest("floating preedit applies its minimum height", TestFloatingPreeditMinimumHeight.Bind(candidate_style))
-RunTest("floating preedit reuses font calibration", TestFloatingPreeditFontCalibration.Bind(candidate_style))
-RunTest("floating preedit failure falls back to docked layout", TestFloatingPreeditFallback.Bind(candidate_style))
-RunTest("modern vertical text candidate layout", TestModernVerticalTextCandidateLayout.Bind(candidate_style))
-RunTest(
-    "modern left-to-right vertical text candidate layout",
-    TestModernVerticalTextLeftToRightCandidateLayout.Bind(candidate_style)
-)
-RunTest("horizontal preedit text stays unconstrained", TestHorizontalPreeditTextDraw.Bind(candidate_style))
-RunTest("modern preedit uses its independent font", TestModernPreeditFont.Bind(candidate_style))
-RunTest("floating preedit uses its independent style", TestFloatingPreeditStyle.Bind(candidate_style))
-RunTest("floating preedit uses independent frame geometry", TestFloatingPreeditFrameStyle.Bind(candidate_style))
-RunTest(
-    "legacy candidate lifecycle",
-    TestBackendLifecycle.Bind(
-        "legacy",
-        LegacyCandidateBox(candidate_style),
-        candidate_context,
-        candidate_style,
-        candidate_golden
+    RunTest(
+        "modern candidate geometry separates margins padding and spacing",
+        TestModernCandidateGeometry.Bind(candidate_style)
     )
-)
-RunTest("partial construction cleanup", TestPartialConstructionCleanup.Bind(candidate_style))
+    RunTest("modern candidate text alignment", TestModernCandidateTextAlignment.Bind(candidate_style))
+    RunTest("modern candidate rows use candidate background colors", TestModernCandidateBackgroundColors.Bind(candidate_style))
+    RunTest("modern flow candidate layout", TestModernFlowCandidateLayout.Bind(candidate_style))
+    RunTest("modern flow reuses text metrics and draws visible text", TestModernFlowTextWork.Bind(candidate_style))
+    RunTest("modern input frame reuses layout and presentation", TestModernInputFrameReuse.Bind(candidate_style))
+    RunTest("modern flow animation state", TestModernFlowAnimationState.Bind(candidate_style))
+    RunTest("floating preedit splits modern candidate layout", TestFloatingPreeditLayout.Bind(candidate_style))
+    RunTest("floating preedit hides an empty candidate box", TestFloatingPreeditWithoutCandidates.Bind(candidate_style))
+    RunTest("floating input frame reuses stationary preedit", TestFloatingInputFrameReuse.Bind(candidate_style))
+    RunTest("floating preedit adapts small corner radii", TestFloatingPreeditCornerRadius.Bind(candidate_style))
+    RunTest("floating preedit applies its minimum height", TestFloatingPreeditMinimumHeight.Bind(candidate_style))
+    RunTest("floating preedit reuses font calibration", TestFloatingPreeditFontCalibration.Bind(candidate_style))
+    RunTest("floating preedit failure falls back to docked layout", TestFloatingPreeditFallback.Bind(candidate_style))
+    RunTest("modern vertical text candidate layout", TestModernVerticalTextCandidateLayout.Bind(candidate_style))
+    RunTest(
+        "modern left-to-right vertical text candidate layout",
+        TestModernVerticalTextLeftToRightCandidateLayout.Bind(candidate_style)
+    )
+    RunTest("horizontal preedit text stays unconstrained", TestHorizontalPreeditTextDraw.Bind(candidate_style))
+    RunTest("modern preedit uses its independent font", TestModernPreeditFont.Bind(candidate_style))
+    RunTest("floating preedit uses its independent style", TestFloatingPreeditStyle.Bind(candidate_style))
+    RunTest("floating preedit uses independent frame geometry", TestFloatingPreeditFrameStyle.Bind(candidate_style))
+    RunTest("partial construction cleanup", TestPartialConstructionCleanup.Bind(candidate_style))
+}
 
 ShowVisualCandidate(candidate_box, context) {
     local width, height
@@ -163,15 +127,8 @@ LoadCandidateBoxGolden() {
         throw Error("Candidate box golden file was not found: " . path)
     }
     return Map(
-        "legacy", Map(
-            "update_duration_ms", ReadGoldenInteger(path, "legacy", "update_duration_ms"),
-            "width", ReadGoldenInteger(path, "legacy", "width"),
-            "height", ReadGoldenInteger(path, "legacy", "height")
-        ),
-        "modern", Map(
-            "width", ReadGoldenInteger(path, "modern", "width"),
-            "height", ReadGoldenInteger(path, "modern", "height")
-        )
+        "width", ReadGoldenInteger(path, "modern", "width"),
+        "height", ReadGoldenInteger(path, "modern", "height")
     )
 }
 
@@ -336,538 +293,6 @@ TestModernCandidateTextAlignment(style) {
             }
         }
     }
-}
-
-TestOldWindowsFactorySelection(style) {
-    TestCandidateFactorySelection(true, "Old Windows", style)
-}
-
-TestConfiguredLegacyFactorySelection(style) {
-    TestCandidateFactorySelection(true, "The legacy setting", style)
-}
-
-TestModernFactorySelection(style) {
-    TestCandidateFactorySelection(false, "The modern path", style)
-}
-
-TestCandidateFactorySelection(use_legacy_candidate_box, description, style) {
-    local modern_count := { value: 0 }
-    local legacy_count := { value: 0 }
-    local direct2d_count := { value: 0 }
-    local modern_constructor := CreateModernCandidate.Bind(modern_count, direct2d_count)
-    local legacy_constructor := CreateLegacyCandidate.Bind(legacy_count)
-    local factory := RabbitCandidateBoxFactory(style, modern_constructor, legacy_constructor)
-    local candidate_box := factory.Create(use_legacy_candidate_box)
-
-    local expected_modern := use_legacy_candidate_box ? 0 : 1
-    local expected_legacy := expected_modern ? 0 : 1
-    AssertEqual(expected_modern, modern_count.value, description . " selected the wrong modern backend count.")
-    AssertEqual(expected_legacy, legacy_count.value, description . " selected the wrong legacy backend count.")
-    AssertEqual(expected_modern, direct2d_count.value, description . " selected the wrong Direct2D count.")
-    candidate_box.Dispose()
-}
-
-TestLegacyBuildWithoutDirect2D(style) {
-    local direct2d_count := { value: 0 }
-    local original_constructor := Direct2D.Prototype.GetOwnPropDesc("__New")
-    local original_destructor := Direct2D.Prototype.GetOwnPropDesc("__Delete")
-    Direct2D.Prototype.DefineProp(
-        "__New", { Call: CountDirect2DConstruction.Bind(direct2d_count) })
-    Direct2D.Prototype.DefineProp("__Delete", { Call: IgnoreDirect2DDestruction })
-    local candidate_box := 0
-    local width, height
-    try {
-        local construction_probe := Direct2D(0)
-        AssertEqual(1, direct2d_count.value, "The Direct2D construction probe must count its calibration call.")
-        construction_probe := 0
-        direct2d_count.value := 0
-
-        candidate_box := RabbitCandidateBoxFactory(style).Create(true)
-        candidate_box.Build(candidate_context, &width, &height)
-        AssertTrue(width > 0 && height > 0, "The legacy backend must build valid dimensions.")
-    } finally {
-        try {
-            if candidate_box {
-                candidate_box.Dispose()
-            }
-        } finally {
-            try {
-                Direct2D.Prototype.DefineProp("__New", original_constructor)
-            } finally {
-                Direct2D.Prototype.DefineProp("__Delete", original_destructor)
-            }
-        }
-    }
-    AssertEqual(0, direct2d_count.value, "Building the legacy backend must not construct Direct2D.")
-}
-
-CountDirect2DConstruction(direct2d_count, instance, parameters*) {
-    direct2d_count.value++
-}
-
-IgnoreDirect2DDestruction(instance, parameters*) {
-}
-
-CreateModernCandidate(modern_count, direct2d_count, style) {
-    modern_count.value++
-    return CandidateBox(style, CreateFakeDirect2D.Bind(direct2d_count))
-}
-
-CreateLegacyCandidate(legacy_count, style) {
-    legacy_count.value++
-    return LegacyCandidateBox(style)
-}
-
-CreateFakeDirect2D(direct2d_count, target := 0, parameters*) {
-    direct2d_count.value++
-    return RabbitFakeDirect2D()
-}
-
-TestLegacyUpdateWithoutMeasurementWindow(style, context, golden) {
-    local baseline := CountProcessGuiWindows()
-    local candidate_box := 0
-    local destroy_calls := { value: 0 }
-    local box_gui_prototype := LegacyCandidateBox.BoxGui.Prototype
-    local had_own_destroy := box_gui_prototype.HasOwnProp("Destroy")
-    local own_destroy := had_own_destroy ? box_gui_prototype.GetOwnPropDesc("Destroy") : 0
-    local original_destroy := box_gui_prototype.Destroy
-    local width, height
-    box_gui_prototype.DefineProp(
-        "Destroy",
-        { Call: CountLegacyGuiDestruction.Bind(destroy_calls, original_destroy) }
-    )
-    try {
-        candidate_box := LegacyCandidateBox(style)
-        candidate_box.Build(context, &width, &height)
-        local built_count := CountProcessGuiWindows()
-        AssertEqual(
-            baseline + 1,
-            built_count,
-            "The initial legacy build must create only its owned candidate window."
-        )
-
-        candidate_box.Build(context, &width, &height)
-        local baseline_gdi_objects := CountProcessGuiResources(0)
-        local baseline_user_objects := CountProcessGuiResources(1)
-        local update_started_at := A_TickCount
-        Loop 20 {
-            candidate_box.Build(context, &width, &height)
-        }
-        local update_duration := A_TickCount - update_started_at
-        AssertTrue(
-            update_duration < golden["legacy"]["update_duration_ms"],
-            Format(
-                "Legacy 20 calculated updates exceeded the {}ms golden: {}ms.",
-                golden["legacy"]["update_duration_ms"],
-                update_duration
-            )
-        )
-        AssertEqual(
-            0,
-            destroy_calls.value,
-            "Legacy updates created and destroyed temporary measurement windows."
-        )
-        AssertEqual(
-            built_count,
-            CountProcessGuiWindows(),
-            "The process GUI window count changed after repeated legacy updates."
-        )
-        AssertEqual(
-            baseline_gdi_objects,
-            CountProcessGuiResources(0),
-            "Repeated legacy updates leaked GDI objects."
-        )
-        AssertEqual(
-            baseline_user_objects,
-            CountProcessGuiResources(1),
-            "Repeated legacy updates leaked USER objects."
-        )
-    } finally {
-        try {
-            if candidate_box {
-                candidate_box.Dispose()
-            }
-        } finally {
-            if had_own_destroy {
-                box_gui_prototype.DefineProp("Destroy", own_destroy)
-            } else {
-                box_gui_prototype.DeleteProp("Destroy")
-            }
-        }
-    }
-    AssertEqual(
-        baseline,
-        CountProcessGuiWindows(),
-        "Legacy candidate disposal left native GUI windows behind."
-    )
-    AssertEqual(1, destroy_calls.value, "Legacy disposal did not destroy exactly one owned window.")
-}
-
-CountLegacyGuiDestruction(destroy_calls, original_destroy, gui, parameters*) {
-    destroy_calls.value++
-    original_destroy.Call(gui, parameters*)
-}
-
-CountProcessGuiWindows() {
-    local previous_detect_hidden_windows := A_DetectHiddenWindows
-    DetectHiddenWindows(true)
-    try {
-        local process_id := DllCall("GetCurrentProcessId", "UInt")
-        return WinGetList("ahk_class AutoHotkeyGUI ahk_pid " . process_id).Length
-    } finally {
-        DetectHiddenWindows(previous_detect_hidden_windows)
-    }
-}
-
-CountProcessGuiResources(flag) {
-    local process := DllCall("GetCurrentProcess", "Ptr")
-    return DllCall("user32\GetGuiResources", "Ptr", process, "UInt", flag, "UInt")
-}
-
-TestLegacyDynamicCalculatedLayout(style) {
-    local baseline := CountProcessGuiWindows()
-    local candidate_box := LegacyCandidateBox(style)
-    local context := CreateCandidateContext()
-    local width, height, expanded_width, expanded_height
-    local client_width, client_height
-    try {
-        context.composition := {
-            length: 6,
-            preedit: "abcdef",
-            cursor_pos: 99,
-            sel_start: 0,
-            sel_end: 0
-        }
-        context.menu.candidates := []
-        context.menu.num_candidates := 0
-        candidate_box.Build(context, &width, &height)
-        AssertEqual(0, candidate_box.gui.num_candidates, "The composition-only layout created candidate rows.")
-        AssertTrue(HasProp(candidate_box.gui, "pre"), "The composition-only layout omitted preedit text.")
-
-        context.composition.sel_start := 2
-        context.composition.sel_end := 4
-        context.menu.candidates := [
-            { text: "候选一", comment: "注释" },
-            { text: "候选二", comment: "" },
-            { text: "候选三", comment: "更多注释" }
-        ]
-        context.menu.num_candidates := 3
-        candidate_box.Build(context, &width, &height)
-        AssertTrue(HasProp(candidate_box.gui, "sel"), "The selected preedit control was not added lazily.")
-        AssertTrue(HasProp(candidate_box.gui, "post"), "The trailing preedit control was not added lazily.")
-        AssertEqual(3, candidate_box.gui.num_candidates, "The calculated layout omitted new candidate rows.")
-        AssertTrue(candidate_box.gui["L3"].Visible, "The last added candidate row is hidden.")
-        candidate_box.gui.GetClientPos(, , &client_width, &client_height)
-        AssertEqual(width, client_width, "The built client width differs from the calculated width.")
-        AssertEqual(height, client_height, "The built client height differs from the calculated height.")
-        candidate_box.Show(10, 10)
-        candidate_box.gui.GetClientPos(, , &client_width, &client_height)
-        AssertEqual(width, client_width, "The displayed client width differs from the calculated width.")
-        AssertEqual(height, client_height, "The displayed client height differs from the calculated height.")
-        candidate_box.Hide()
-        AssertEqual(
-            baseline + 1,
-            CountProcessGuiWindows(),
-            "A dynamic legacy update created an additional GUI window."
-        )
-
-        context.menu.candidates[1].text := "这是一个用于验证候选框宽度扩展的非常长的候选文本"
-        candidate_box.Build(context, &expanded_width, &expanded_height)
-        AssertTrue(expanded_width > width, "A longer candidate did not expand the calculated layout.")
-        AssertEqual(height, expanded_height, "Changing candidate width unexpectedly changed the layout height.")
-
-        context.menu.candidates := [context.menu.candidates[1]]
-        context.menu.num_candidates := 1
-        candidate_box.Build(context, &width, &height)
-        AssertTrue(!candidate_box.gui["L2"].Visible, "A removed candidate label remained visible.")
-        AssertTrue(!candidate_box.gui["C2"].Visible, "A removed candidate text remained visible.")
-        AssertTrue(!candidate_box.gui["M2"].Visible, "A removed candidate comment remained visible.")
-    } finally {
-        candidate_box.Dispose()
-    }
-    AssertEqual(baseline, CountProcessGuiWindows(), "The dynamic layout test leaked its candidate window.")
-}
-
-TestLegacyGdiTextMeasurementParity(style) {
-    local baseline := CountProcessGuiWindows()
-    local candidate_box := LegacyCandidateBox(style)
-    local native_gui := 0
-    local width, height
-    local cases := [
-        {
-            name: "Chinese text",
-            font_opt: "s14 q5",
-            font_face: "Microsoft YaHei UI",
-            control_opt: "",
-            text: "输入法"
-        },
-        {
-            name: "empty text",
-            font_opt: "s14 q5",
-            font_face: "Microsoft YaHei UI",
-            control_opt: "",
-            text: ""
-        },
-        {
-            name: "tab expansion",
-            font_opt: "s14 q5",
-            font_face: "Microsoft YaHei UI",
-            control_opt: "",
-            text: "A`tB"
-        },
-        {
-            name: "accelerator prefix",
-            font_opt: "s14 q5",
-            font_face: "Segoe UI",
-            control_opt: "Right",
-            text: "A&B"
-        },
-        {
-            name: "multiline text",
-            font_opt: "s12 q5",
-            font_face: "Segoe UI",
-            control_opt: "",
-            text: "line 1`nline 2"
-        },
-        {
-            name: "italic overhang",
-            font_opt: "italic s16 q5",
-            font_face: "Times New Roman",
-            control_opt: "",
-            text: "f"
-        },
-        {
-            name: "bordered text",
-            font_opt: "s14 q5",
-            font_face: "Microsoft YaHei UI",
-            control_opt: "+Border",
-            text: "边框"
-        },
-        {
-            name: "font fallback",
-            font_opt: "s14 q5",
-            font_face: "Rabbit Missing Font",
-            control_opt: "",
-            text: "fallback 字体"
-        },
-        {
-            name: "supplementary character",
-            font_opt: "s14 q5",
-            font_face: "Segoe UI Emoji",
-            control_opt: "",
-            text: "😀"
-        }
-    ]
-    try {
-        candidate_box.Build(CreateCandidateContext(), &width, &height)
-        loop cases.Length {
-            local test_case := cases[A_Index]
-            native_gui := Gui("-DPIScale")
-            try {
-                native_gui.SetFont(test_case.font_opt, test_case.font_face)
-                local native_control := native_gui.AddText(
-                    "x0 y0 " . test_case.control_opt, test_case.text)
-                local native_width, native_height
-                native_control.GetPos(, , &native_width, &native_height)
-
-                local hdc := DllCall("user32\GetDC", "Ptr", native_gui.Hwnd, "Ptr")
-                if !hdc {
-                    throw OSError(A_LastError, "GetDC failed for the native measurement oracle.")
-                }
-                try {
-                    local measured := candidate_box.gui.MeasureText(
-                        hdc, test_case.text, native_control)
-                } finally {
-                    DllCall("user32\ReleaseDC", "Ptr", native_gui.Hwnd, "Ptr", hdc, "Int")
-                }
-                AssertEqual(
-                    native_width,
-                    measured.w,
-                    test_case.name . " width differs from AutoHotkey native autosizing."
-                )
-                AssertEqual(
-                    native_height,
-                    measured.h,
-                    test_case.name . " height differs from AutoHotkey native autosizing."
-                )
-            } finally {
-                native_gui.Destroy()
-                native_gui := 0
-            }
-        }
-    } finally {
-        try {
-            if native_gui {
-                native_gui.Destroy()
-            }
-        } finally {
-            candidate_box.Dispose()
-        }
-    }
-    AssertEqual(baseline, CountProcessGuiWindows(), "The native measurement oracle leaked a GUI window.")
-}
-
-TestLegacyFontFallbackDegradation() {
-    local style := RabbitUIStyleSnapshot(Map(
-        "font_face", "Segoe UI Emoji:1f300:1faff, Microsoft YaHei UI, Segoe UI Emoji",
-        "label_font_face", "Segoe UI:30:39, Microsoft YaHei UI",
-        "comment_font_face", "Segoe UI Symbol:2000:2bff"
-    ))
-    local candidate_box := LegacyCandidateBox(style)
-    try {
-        AssertEqual(
-            "Microsoft YaHei UI",
-            candidate_box.base_font_face,
-            "Legacy candidate text selected a scoped font instead of the primary family."
-        )
-        AssertEqual(
-            "Microsoft YaHei UI",
-            candidate_box.label_font_face,
-            "Legacy labels selected a scoped font instead of the primary family."
-        )
-        AssertEqual(
-            "Segoe UI Symbol",
-            candidate_box.comment_font_face,
-            "Legacy comments did not retain a usable family from a fully scoped setting."
-        )
-    } finally {
-        candidate_box.Dispose()
-    }
-}
-
-TestLegacyFakeGuiUniformRowBackgrounds() {
-    local baseline := CountProcessGuiWindows()
-    local fake_gui := Gui("-DPIScale")
-    try {
-        fake_gui.SetFont("s18 q5", "Microsoft YaHei UI")
-        local label := fake_gui.AddText("x0 y0 Right", "1. ")
-        fake_gui.SetFont("s10 q5", "Times New Roman")
-        local candidate := fake_gui.AddText("x0 y0", "candidate")
-        fake_gui.SetFont("s14 q5", "Microsoft YaHei UI")
-        local comment := fake_gui.AddText("x0 y0", "comment")
-
-        local label_width, label_text_height
-        local candidate_width, candidate_text_height
-        local comment_width, comment_text_height
-        label.GetPos(, , &label_width, &label_text_height)
-        candidate.GetPos(, , &candidate_width, &candidate_text_height)
-        comment.GetPos(, , &comment_width, &comment_text_height)
-        AssertTrue(
-            label_text_height != candidate_text_height
-                || candidate_text_height != comment_text_height,
-            "The fake GUI must provide different natural text heights."
-        )
-
-        local presentation := {candidates: [{comment: "comment"}]}
-        local metrics := {
-            pre: 0,
-            sel: 0,
-            post: 0,
-            rows: [{
-                label: {w: label_width, h: label_text_height},
-                candidate: {w: candidate_width, h: candidate_text_height},
-                comment: {w: comment_width, h: comment_text_height}
-            }]
-        }
-        local layout := RabbitLegacyCandidateLayout.Calculate(presentation, metrics, 6, 4, 0)
-        local row := layout.rows[1]
-        local expected_height := max(
-            label_text_height, candidate_text_height, comment_text_height)
-        AssertEqual(expected_height, row.label.h, "The fake label background did not fill the row.")
-        AssertEqual(
-            expected_height,
-            row.candidate.h,
-            "The fake candidate background did not fill the row."
-        )
-        AssertEqual(expected_height, row.comment.h, "The fake comment background did not fill the row.")
-
-        label.Move(row.label.x, row.label.y, row.label.w, row.label.h)
-        candidate.Move(row.candidate.x, row.candidate.y, row.candidate.w, row.candidate.h)
-        comment.Move(row.comment.x, row.comment.y, row.comment.w, row.comment.h)
-        local label_height, candidate_height, comment_height
-        label.GetPos(, , , &label_height)
-        candidate.GetPos(, , , &candidate_height)
-        comment.GetPos(, , , &comment_height)
-        AssertEqual(expected_height, label_height, "The fake label control retained a shorter background.")
-        AssertEqual(
-            expected_height,
-            candidate_height,
-            "The fake candidate control retained a shorter background."
-        )
-        AssertEqual(expected_height, comment_height, "The fake comment control retained a shorter background.")
-    } finally {
-        fake_gui.Destroy()
-    }
-    AssertEqual(baseline, CountProcessGuiWindows(), "The uniform fake GUI row test leaked a window.")
-}
-
-TestLegacyPureLayoutCalculation() {
-    local presentation := {
-        candidates: [
-            { comment: "comment" },
-            { comment: "" }
-        ]
-    }
-    local metrics := {
-        pre: {w: 10, h: 20},
-        sel: {w: 20, h: 18},
-        post: {w: 30, h: 16},
-        rows: [
-            {
-                label: {w: 5, h: 10},
-                candidate: {w: 50, h: 20},
-                comment: {w: 10, h: 12}
-            },
-            {
-                label: {w: 8, h: 11},
-                candidate: {w: 40, h: 22},
-                comment: {w: 8, h: 12}
-            }
-        ]
-    }
-    local layout := RabbitLegacyCandidateLayout.Calculate(presentation, metrics, 6, 4, 100)
-
-    AssertEqual(112, layout.width, "The pure layout calculated the wrong overall width.")
-    AssertEqual(78, layout.height, "The pure layout calculated the wrong overall height.")
-    AssertEqual(6, layout.pre.x, "The preedit start position is incorrect.")
-    AssertEqual(22, layout.sel.x, "The selected preedit position is incorrect.")
-    AssertEqual(48, layout.post.x, "The trailing preedit position is incorrect.")
-    AssertEqual(58, layout.post.w, "The trailing preedit did not absorb the minimum-width expansion.")
-    AssertEqual(14, layout.rows[1].label.w, "The shared label column width is incorrect.")
-    AssertEqual(76, layout.rows[1].candidate.w, "The shared candidate column width is incorrect.")
-    AssertEqual(96, layout.rows[1].comment.x, "The comment column position is incorrect.")
-    AssertEqual(20, layout.rows[1].label.h, "The first label did not fill the row height.")
-    AssertEqual(20, layout.rows[1].candidate.h, "The first candidate did not fill the row height.")
-    AssertEqual(20, layout.rows[1].comment.h, "The first comment did not fill the row height.")
-    AssertEqual(28, layout.rows[1].label.y, "The first candidate row position is incorrect.")
-    AssertEqual(22, layout.rows[2].label.h, "The second label did not fill the row height.")
-    AssertEqual(22, layout.rows[2].candidate.h, "The second candidate did not fill the row height.")
-    AssertEqual(22, layout.rows[2].comment.h, "The second comment did not fill the row height.")
-    AssertEqual(52, layout.rows[2].label.y, "The second candidate row position is incorrect.")
-    AssertTrue(layout.has_comment, "The pure layout did not retain its comment column.")
-
-    presentation := {candidates: []}
-    metrics := {pre: 0, sel: 0, post: 0, rows: []}
-    layout := RabbitLegacyCandidateLayout.Calculate(presentation, metrics, 6, 4, 100)
-    AssertEqual(112, layout.width, "The empty layout did not retain the configured minimum width.")
-    AssertEqual(8, layout.height, "The empty layout did not retain its vertical margins.")
-    AssertTrue(!layout.has_comment, "The empty layout retained a comment column.")
-
-    presentation := {candidates: [{comment: ""}]}
-    metrics := {
-        pre: 0,
-        sel: 0,
-        post: 0,
-        rows: [{
-            label: {w: 5, h: 10},
-            candidate: {w: 20, h: 15},
-            comment: {w: 50, h: 12}
-        }]
-    }
-    layout := RabbitLegacyCandidateLayout.Calculate(presentation, metrics, 6, 4, 0)
-    AssertEqual(49, layout.width, "An empty comment incorrectly widened the candidate layout.")
-    AssertEqual(27, layout.height, "The comment-free row height is incorrect.")
-    AssertTrue(!layout.has_comment, "An empty comment created a visible comment column.")
 }
 
 TestModernFlowCandidateLayout(style) {
@@ -1151,40 +576,28 @@ CountCandidateRenderColor(probe, color) {
     return count
 }
 
-TestBackendLifecycle(name, candidate_box, context, style, golden) {
+TestCandidateLifecycle(context, style) {
+    local golden := LoadCandidateBoxGolden()
+    local candidate_box := CandidateBox(style, RabbitGoldenDirect2D)
     local first_width, first_height, second_width, second_height
     local updated_width, updated_height, restored_width, restored_height
     local window_x, window_y
-    local previous_dpi_context
-    previous_dpi_context := 0
-    if name = "legacy" {
-        ; The golden dimensions use the 96-DPI coordinate space that the legacy GUI was designed against.
-        previous_dpi_context := DllCall(
-            "user32\SetThreadDpiAwarenessContext",
-            "Ptr",
-            -1, ; DPI_AWARENESS_CONTEXT_UNAWARE
-            "Ptr"
-        )
-        if !previous_dpi_context {
-            throw OSError(A_LastError, "SetThreadDpiAwarenessContext failed.")
-        }
-    }
     try {
         candidate_box.Hide()
         candidate_box.Hide()
         candidate_box.Build(context, &first_width, &first_height)
         candidate_box.Build(context, &second_width, &second_height)
 
-        local golden_width := golden[name]["width"]
-        local golden_height := golden[name]["height"]
+        local golden_width := golden["width"]
+        local golden_height := golden["height"]
 
-        AssertTrue(first_width > 0, name . " width must be positive.")
-        AssertTrue(first_height > 0, name . " height must be positive.")
-        AssertEqual(golden_width, first_width, name . " width changed from the golden dimensions.")
-        AssertEqual(golden_height, first_height, name . " height changed from the golden dimensions.")
-        AssertEqual(first_width, second_width, name . " width must be stable across repeated builds.")
-        AssertEqual(first_height, second_height, name . " height must be stable across repeated builds.")
-        AssertTrue(first_width >= style.min_width, name . " width must honor the configured minimum.")
+        AssertTrue(first_width > 0, "Candidate width must be positive.")
+        AssertTrue(first_height > 0, "Candidate height must be positive.")
+        AssertEqual(golden_width, first_width, "Candidate width changed from the golden dimensions.")
+        AssertEqual(golden_height, first_height, "Candidate height changed from the golden dimensions.")
+        AssertEqual(first_width, second_width, "Candidate width must be stable across repeated builds.")
+        AssertEqual(first_height, second_height, "Candidate height must be stable across repeated builds.")
+        AssertTrue(first_width >= style.min_width, "Candidate width must honor the configured minimum.")
 
         local updated_style := style.With(Map(
             "min_width", style.min_width + 40,
@@ -1197,45 +610,37 @@ TestBackendLifecycle(name, candidate_box, context, style, golden) {
         candidate_box.Build(context, &updated_width, &updated_height)
         AssertTrue(
             updated_width >= updated_style.min_width,
-            name . " width must honor an updated style snapshot."
+            "Candidate width must honor an updated style snapshot."
         )
-        AssertTrue(updated_height > first_height, name . " height did not reflect the updated fonts.")
+        AssertTrue(updated_height > first_height, "Candidate height did not reflect the updated fonts.")
 
         candidate_box.UpdateStyle(style)
         candidate_box.Build(context, &restored_width, &restored_height)
-        AssertEqual(first_width, restored_width, name . " width must restore with the original style snapshot.")
-        AssertEqual(first_height, restored_height, name . " height must restore with the original style snapshot.")
+        AssertEqual(first_width, restored_width, "Candidate width must restore with the original style snapshot.")
+        AssertEqual(first_height, restored_height, "Candidate height must restore with the original style snapshot.")
 
         candidate_box.Show(10, 10)
-        if name = "modern" {
-            candidate_box.gui.GetPos(&window_x, &window_y)
-            AssertEqual(10, window_x, "The first modern candidate window display used the wrong x position.")
-            AssertEqual(10, window_y, "The first modern candidate window display used the wrong y position.")
-        }
+        candidate_box.gui.GetPos(&window_x, &window_y)
+        AssertEqual(10, window_x, "The first modern candidate window display used the wrong x position.")
+        AssertEqual(10, window_y, "The first modern candidate window display used the wrong y position.")
         candidate_box.Show(10, 10)
         candidate_box.Hide()
         candidate_box.Hide()
     } finally {
-        try {
-            candidate_box.Dispose()
-        } finally {
-            if previous_dpi_context {
-                DllCall("user32\SetThreadDpiAwarenessContext", "Ptr", previous_dpi_context, "Ptr")
-            }
-        }
+        candidate_box.Dispose()
     }
 
     candidate_box.Hide()
     candidate_box.Dispose()
     AssertThrows(
         BuildCandidate.Bind(candidate_box, context),
-        name . " Build() must fail after disposal.")
+        "Candidate Build() must fail after disposal.")
     AssertThrows(
         candidate_box.Show.Bind(candidate_box, 10, 10),
-        name . " Show() must fail after disposal.")
+        "Candidate Show() must fail after disposal.")
     AssertThrows(
         candidate_box.UpdateStyle.Bind(candidate_box, style),
-        name . " UpdateStyle() must fail after disposal.")
+        "Candidate UpdateStyle() must fail after disposal.")
 }
 
 BuildCandidate(candidate_box, context) {
@@ -1250,13 +655,6 @@ TestPartialConstructionCleanup(style) {
         "Modern construction failure must be rethrown.")
     AssertEqual(1, RabbitFailingModernCandidateBox.dispose_calls,
         "Modern construction failure must dispose partial resources once.")
-
-    RabbitFailingLegacyCandidateBox.dispose_calls := 0
-    AssertThrows(
-        (*) => RabbitFailingLegacyCandidateBox({}),
-        "Legacy construction failure must be rethrown.")
-    AssertEqual(1, RabbitFailingLegacyCandidateBox.dispose_calls,
-        "Legacy construction failure must dispose partial resources once.")
 }
 
 ThrowDirect2D(parameters*) {
@@ -1896,12 +1294,6 @@ class RabbitCandidateLayeredWindowProbe {
     }
 }
 
-class RabbitFakeDirect2D {
-    GetDesktopDpiScale() {
-        return 1
-    }
-}
-
 class RabbitGoldenDirect2D extends Direct2D {
     ; Golden dimensions use a 96-DPI font baseline regardless of the desktop scaling setting.
     GetDesktopDpiScale() {
@@ -1915,17 +1307,6 @@ class RabbitFailingModernCandidateBox extends CandidateBox {
     Dispose() {
         if !this.disposed {
             RabbitFailingModernCandidateBox.dispose_calls++
-        }
-        super.Dispose()
-    }
-}
-
-class RabbitFailingLegacyCandidateBox extends LegacyCandidateBox {
-    static dispose_calls := 0
-
-    Dispose() {
-        if !this.disposed {
-            RabbitFailingLegacyCandidateBox.dispose_calls++
         }
         super.Dispose()
     }

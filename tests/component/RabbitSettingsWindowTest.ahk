@@ -81,7 +81,7 @@ TestSettingsWindowNavigation() {
 
 TestSettingsWindowUsesPageSpecificHeights() {
     local apply_y, divider_height, footer_y, navigation_height, navigation_y, tabs_height
-    local window := RabbitSettingsWindow(0, true)
+    local window := RabbitSettingsWindow()
     try {
         AssertEqual(580, window.GetPageWindowHeight(), "The appearance page used the wrong window height.")
         window.apply_button.GetPos(, &apply_y)
@@ -148,7 +148,7 @@ TestAppearanceColorLayoutGrowsWithPage() {
 }
 
 TestSettingsWindowCreatesPagesLazily() {
-    local window := RabbitSettingsWindow(0, true)
+    local window := RabbitSettingsWindow()
     try {
         AssertEqual(1, window.page_controls_created.Count,
             "The settings window eagerly created inactive pages.")
@@ -185,9 +185,8 @@ TestSettingsWindowMaintenanceActions() {
     try {
         AssertTrue(window.RunDeploy(), "The settings window reported a deployment failure.")
         AssertTrue(window.RunSync(), "The settings window reported a synchronization failure.")
-        AssertTrue(window.RunDictionaryManagement(), "The settings window reported a dictionary failure.")
         AssertEqual(
-            "deploy,sync,dict",
+            "deploy,sync",
             JoinSettingsWorkflowCalls(calls),
             "The settings window invoked the wrong maintenance actions."
         )
@@ -199,7 +198,7 @@ TestSettingsWindowMaintenanceActions() {
 TestSettingsWindowSavesAppearanceSettings() {
     local calls := []
     local workflow := RabbitSettingsAppearanceWorkflowProbe(calls)
-    local window := RabbitSettingsWindow(workflow, true)
+    local window := RabbitSettingsWindow(workflow)
     try {
         AssertEqual(2, window.appearance_page.presets.Length, "The appearance page showed the wrong preset count.")
         AssertEqual(1, window.appearance_list.GetNext(0), "The appearance page did not select the active preset.")
@@ -222,7 +221,7 @@ TestSettingsWindowExposesAppearanceControls() {
     local color_actions_y, color_details_y, color_list_height, color_list_width, color_list_y
     local color_layout
     local font_edit_hwnd, font_group_width, height_label_width, layout_group_width, opacity_label_width, tabs_width
-    local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls), true)
+    local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls))
     try {
         color_layout := RabbitSettingsWindow.CalculateAppearanceLayout(window.initial_dark_mode)
         AssertEqual(1, window.appearance_tabs.Value, "The appearance page did not start on the color tab.")
@@ -373,7 +372,7 @@ TestSettingsWindowExposesAppearanceControls() {
 
 TestSettingsWindowBrowsesColorSchemes() {
     local calls := []
-    local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls), true)
+    local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls))
     try {
         window.appearance_list.Modify(2, "Select Focus")
         window.OnAppearanceSelectionChange()
@@ -388,7 +387,7 @@ TestSettingsWindowBrowsesColorSchemes() {
 
 TestSettingsWindowStagesCustomColorSchemes() {
     local calls := []
-    local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls), true)
+    local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls))
     try {
         RabbitSettingsColorSchemeDialogProbe.last_color_scheme := 0
         window.appearance_page.dialog_factory := RabbitSettingsColorSchemeDialogProbe
@@ -416,7 +415,7 @@ TestSettingsWindowStagesCustomColorSchemes() {
 
 TestSettingsWindowRestoresDarkSchemeFollowing() {
     local calls := []
-    local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls), true)
+    local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls))
     try {
         window.appearance_target.Choose(2)
         window.OnAppearanceTargetChange()
@@ -436,7 +435,6 @@ TestSettingsWindowContainsPreviewFailures() {
     local calls := []
     local window := RabbitSettingsWindow(
         RabbitSettingsAppearanceWorkflowProbe(calls),
-        false,
         RabbitSettingsFailingAppearancePreview
     )
     try {
@@ -461,7 +459,7 @@ TestSettingsWindowContainsPreviewFailures() {
 }
 
 TestSettingsWindowExposesOpenSourceLicenses() {
-    local window := RabbitSettingsWindow(0, true)
+    local window := RabbitSettingsWindow()
     try {
         AssertEqual(684, window.GetPageWindowHeight(7), "The about page used the wrong window height.")
         AssertTrue(window.SelectPage(7), "The settings window rejected the about page.")
@@ -501,7 +499,7 @@ TestSettingsWindowLoadsFontChoicesLazily() {
     static CB_GETDROPPEDSTATE := 0x0157
     static LB_GETCOUNT := 0x018B
     local expected_font, item_count, list_height, list_hwnd
-    local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe([]), true)
+    local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe([]))
     try {
         window.appearance_tabs.Choose(2)
         window.OnAppearanceTabChanged()
@@ -554,7 +552,7 @@ GetComboBoxItemCount(ctrl) {
 
 TestSettingsWindowOpensAdvancedFontEditor() {
     local calls := []
-    local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls), true)
+    local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls))
     try {
         window.appearance_tabs.Choose(2)
         window.OnAppearanceTabChanged()
@@ -588,7 +586,7 @@ TestSettingsWindowOpensAdvancedFontEditor() {
 
 TestColorSchemeDialogPreviewsPendingTypesetting() {
     local calls := []
-    local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls), true)
+    local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls))
     try {
         window.appearance_tabs.Choose(2)
         window.OnAppearanceTabChanged()
@@ -610,7 +608,6 @@ TestSettingsWindowPreviewsBrowsedColorScheme() {
     local calls := []
     local window := RabbitSettingsWindow(
         RabbitSettingsAppearanceWorkflowProbe(calls),
-        false,
         RabbitSettingsCapturingAppearancePreview
     )
     try {
@@ -632,7 +629,6 @@ TestSettingsWindowDefersInitialPreview() {
     local calls := []
     local window := RabbitSettingsWindow(
         RabbitSettingsCombinedWorkflowProbe(calls),
-        false,
         RabbitSettingsCapturingAppearancePreview
     )
     try {
@@ -655,7 +651,6 @@ TestSettingsWindowPreviewsPendingLabels() {
     local calls := []
     local window := RabbitSettingsWindow(
         RabbitSettingsCombinedWorkflowProbe(calls),
-        false,
         RabbitSettingsCapturingAppearancePreview
     )
     try {
@@ -753,7 +748,6 @@ TestDarkSwitcherUsesThemedOptionHeaders() {
     local list_y, name_y
     local window := RabbitSettingsWindow(
         RabbitSettingsSwitcherWorkflowProbe(calls),
-        true,
         RabbitAppearancePreview,
         0,
         "input-schemes",
@@ -879,7 +873,7 @@ TestSettingsWindowEmbedsDictionaryManagement() {
 
 TestSettingsWindowUsesGlobalApplyAction() {
     local calls := []
-    local window := RabbitSettingsWindow(RabbitSettingsCombinedWorkflowProbe(calls), true)
+    local window := RabbitSettingsWindow(RabbitSettingsCombinedWorkflowProbe(calls))
     try {
         AssertEqual(
             "应用并重新部署",
@@ -905,7 +899,7 @@ TestSettingsWindowUsesGlobalApplyAction() {
 }
 
 TestSettingsWindowPreservesCanceledClose() {
-    local window := RabbitSettingsWindow(0, true, RabbitAppearancePreview, (*) => "Cancel")
+    local window := RabbitSettingsWindow(0, RabbitAppearancePreview, (*) => "Cancel")
     try {
         window.appearance_page.dirty := true
         AssertTrue(window.OnClose(), "The settings window did not handle a canceled close.")
@@ -923,7 +917,6 @@ TestSettingsWindowSavesAllSettingsOnClose() {
     local workflow := RabbitSettingsCombinedWorkflowProbe(calls)
     local window := RabbitSettingsWindow(
         workflow,
-        true,
         RabbitAppearancePreview,
         RabbitSettingsClosePrompt.Bind(calls, "Yes")
     )
@@ -955,7 +948,6 @@ TestSettingsWindowCompletesFirstInstallInPlace() {
     local calls := []
     local window := RabbitSettingsWindow(
         RabbitSettingsInstallWorkflowProbe(calls),
-        true,
         RabbitAppearancePreview,
         0,
         "input-schemes",
@@ -989,7 +981,6 @@ TestSettingsWindowDeploysFirstInstallWithoutSaving() {
     local calls := []
     local window := RabbitSettingsWindow(
         RabbitSettingsInstallWorkflowProbe(calls),
-        true,
         RabbitAppearancePreview,
         RabbitSettingsClosePrompt.Bind(calls, "Yes"),
         "input-schemes",
@@ -1012,7 +1003,6 @@ TestSettingsWindowKeepsFailedFirstInstallLocked() {
     local calls := []
     local window := RabbitSettingsWindow(
         RabbitSettingsInstallWorkflowProbe(calls, 1),
-        true,
         RabbitAppearancePreview,
         RabbitSettingsClosePrompt.Bind(calls, "No"),
         "input-schemes",
@@ -1057,10 +1047,6 @@ class RabbitSettingsWorkflowProbe {
         return 0
     }
 
-    DictManagement() {
-        this.calls.Push("dict")
-        return 0
-    }
 }
 
 class RabbitSettingsSwitcherWorkflowProbe {
@@ -1247,7 +1233,6 @@ class RabbitSettingsBehaviorModelProbe {
         this.send_by_clipboard_length := 8
         this.global_ascii := false
         this.fix_candidate_box := false
-        this.use_legacy_candidate_box := false
         this.bypass_password_fields := true
         this.good_old_caps_lock := true
         this.switch_key := Map(

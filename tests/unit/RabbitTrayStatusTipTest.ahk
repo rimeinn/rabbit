@@ -69,10 +69,6 @@ class RabbitTrayAboutProbe extends RabbitTrayController {
         super.__New(0, 0, 0, 0, 0, (*) => 0, (*) => 0)
     }
 
-    UseLegacySettings() {
-        return false
-    }
-
     CreateAboutDialog() {
         this.about_created := true
         return RabbitTrayAboutDialogProbe(this)

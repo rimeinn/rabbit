@@ -24,9 +24,6 @@ class RabbitDeployerContext {
         this.rime := rime_api
         this.mutex := mutex_instance ? mutex_instance : RabbitDeploymentMutex()
         this.traits := 0
-        this.command := ""
-        this.result := 0
-        this.maintenance_mode := RABBIT_NO_MAINTENANCE
         this.rime_initialized := false
         this.disposed := false
     }

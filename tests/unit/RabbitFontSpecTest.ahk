@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -21,7 +21,6 @@
 RunTest("font spec parses fallback order and ranges", TestFontSpecFallbackRanges.Bind())
 RunTest("font spec parses open Unicode ranges", TestFontSpecOpenRanges.Bind())
 RunTest("font spec parses weight and style", TestFontSpecWeightAndStyle.Bind())
-RunTest("font spec selects a legacy family", TestFontSpecLegacyFamily.Bind())
 RunTest("font spec serializes canonical fallback settings", TestFontSpecSerialization.Bind())
 RunTest("font spec rejects invalid settings", TestFontSpecValidation.Bind())
 
@@ -69,20 +68,6 @@ TestFontSpecWeightAndStyle() {
     AssertTrue(spec.has_style, "The explicit font style was not recorded.")
     AssertEqual(0x600, spec.entries[1].start_code_point, "An attribute displaced the range start.")
     AssertEqual(0x6ff, spec.entries[1].end_code_point, "An attribute displaced the range end.")
-}
-
-TestFontSpecLegacyFamily() {
-    local spec := RabbitFontSpec.Parse("Segoe UI Emoji:1f300:1faff, Microsoft YaHei UI, Segoe UI Emoji")
-    AssertEqual(
-        "Microsoft YaHei UI",
-        spec.legacy_family,
-        "Legacy degradation selected a scoped fallback instead of the primary family."
-    )
-    AssertEqual(
-        "Segoe UI Emoji",
-        RabbitFontSpec.Parse("Segoe UI Emoji:1f300:1faff").legacy_family,
-        "A fully scoped setting did not retain a usable legacy family."
-    )
 }
 
 TestFontSpecSerialization() {

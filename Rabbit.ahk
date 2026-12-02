@@ -44,4 +44,8 @@ global rabbit_application := rabbit_entry_options.is_worker
     : (rabbit_entry_options.is_deployer
         ? RabbitDeployerApplication(RimeApi(rabbit_rime_path))
         : RabbitApplication(RimeApi(rabbit_rime_path)))
-rabbit_application.Run(rabbit_entry_options.application_args)
+if rabbit_entry_options.is_deployer {
+    ExitApp(rabbit_application.Run(rabbit_entry_options.application_args))
+} else {
+    rabbit_application.Run(rabbit_entry_options.application_args)
+}

@@ -129,7 +129,6 @@ class RabbitSettingsWindow extends Gui {
 
     __New(
         workflow := 0,
-        old_windows := RabbitIsOldWindows(),
         preview_factory := RabbitAppearancePreview,
         close_prompt := 0,
         initial_page_id := "",
@@ -154,8 +153,6 @@ class RabbitSettingsWindow extends Gui {
         appearance_layout := RabbitSettingsWindow.CalculateAppearanceLayout(initial_dark_mode)
         super.__New("-MaximizeBox -MinimizeBox", RabbitI18n.Text("settings.title"), this)
         this.workflow := workflow
-        this.old_windows := old_windows
-        this.preview_factory := preview_factory
         this.close_prompt := close_prompt
         this.installing := installing
         this.appearance_page := 0
@@ -347,7 +344,6 @@ class RabbitSettingsWindow extends Gui {
         this.appearance_page := RabbitAppearanceSettingsPage(
             this,
             workflow,
-            old_windows,
             preview_factory
         )
         this.ApplyAppearanceConfigToolTips()
@@ -775,9 +771,6 @@ class RabbitSettingsWindow extends Gui {
         this.fix_candidate_box := this.AddCheckbox("x260 y352 w238 h24 Hidden",
             RabbitI18n.Text("controls.fixed_candidate"))
         this.fix_candidate_box.OnEvent("Click", (*) => this.OnBehaviorChanged())
-        this.use_legacy_candidate_box := this.AddCheckbox("x510 y352 w238 h24 Hidden",
-            RabbitI18n.Text("controls.legacy_candidates"))
-        this.use_legacy_candidate_box.OnEvent("Click", (*) => this.OnBehaviorChanged())
         this.bypass_password_fields := this.AddCheckbox("x510 y326 w256 h24 Hidden",
             RabbitI18n.Text("controls.password_bypass"))
         this.bypass_password_fields.OnEvent("Click", (*) => this.OnBehaviorChanged())
@@ -960,7 +953,6 @@ class RabbitSettingsWindow extends Gui {
             this.clipboard_length,
             this.global_ascii,
             this.fix_candidate_box,
-            this.use_legacy_candidate_box,
             this.bypass_password_fields,
             this.ascii_switch_group,
             this.good_old_caps_lock,
@@ -1000,7 +992,6 @@ class RabbitSettingsWindow extends Gui {
             this.clipboard_mode, this.clipboard_length_label, this.clipboard_length)
         RabbitConfigToolTip.Apply("rabbit", "global_ascii", this.global_ascii)
         RabbitConfigToolTip.Apply("rabbit", "fix_candidate_box", this.fix_candidate_box)
-        RabbitConfigToolTip.Apply("rabbit", "use_legacy_candidate_box", this.use_legacy_candidate_box)
         RabbitConfigToolTip.Apply("rabbit", "bypass_password_fields", this.bypass_password_fields)
         RabbitConfigToolTip.Apply("default", "ascii_composer/good_old_caps_lock", this.good_old_caps_lock)
         for key, controls in this.ascii_switch_controls {
@@ -2440,7 +2431,6 @@ class RabbitSettingsWindow extends Gui {
                 : 8
             this.global_ascii.Value := this.behavior_model.global_ascii
             this.fix_candidate_box.Value := this.behavior_model.fix_candidate_box
-            this.use_legacy_candidate_box.Value := this.behavior_model.use_legacy_candidate_box
             this.bypass_password_fields.Value := this.behavior_model.bypass_password_fields
             this.good_old_caps_lock.Value := this.behavior_model.good_old_caps_lock
             for key, controls in this.ascii_switch_controls {
@@ -2639,7 +2629,6 @@ class RabbitSettingsWindow extends Gui {
                 : this.clipboard_mode.Value = 2 ? 0 : Number(clipboard_length),
             global_ascii: !!this.global_ascii.Value,
             fix_candidate_box: !!this.fix_candidate_box.Value,
-            use_legacy_candidate_box: !!this.use_legacy_candidate_box.Value,
             bypass_password_fields: !!this.bypass_password_fields.Value,
             good_old_caps_lock: !!this.good_old_caps_lock.Value,
             switch_key: switch_key,
@@ -4137,22 +4126,6 @@ class RabbitSettingsWindow extends Gui {
             return true
         } catch as err {
             this.dictionary_status.Value := err.Message
-            return false
-        }
-    }
-
-    RunDictionaryManagement() {
-        if this.IsRimeDepotBusy() {
-            this.footer_status.Value := RabbitI18n.Text("depot.busy")
-            return false
-        }
-        if !this.workflow {
-            return false
-        }
-        try {
-            return this.workflow.DictManagement() = 0
-        } catch as err {
-            this.ShowMessage(RabbitI18n.Text("messages.dictionary_error", Map("reason", err.Message)), RabbitI18n.Text("about.message_title"), "Ok Iconx")
             return false
         }
     }

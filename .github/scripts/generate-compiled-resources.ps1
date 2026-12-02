@@ -189,16 +189,6 @@ if (!$manifest.resources) {
     throw "The compiled resource manifest has no resources: ${manifestPath}"
 }
 $files = Get-ManifestFiles $manifest $RepositoryRoot
-$legacyInstaller = $manifest.legacy_installer
-if (!$legacyInstaller.source -or !$legacyInstaller.destination) {
-    throw "The compiled resource manifest has no legacy installer entry."
-}
-$legacySource = Assert-RelativePath ([string]$legacyInstaller.source) "Legacy installer source"
-$legacyDestination = Assert-RelativePath ([string]$legacyInstaller.destination) "Legacy installer destination"
-$legacySourcePath = Join-Path $RepositoryRoot $legacySource
-if (!(Test-Path -LiteralPath $legacySourcePath -PathType Leaf)) {
-    throw "The legacy installer source was not found: ${legacySource}"
-}
 
 $expectedBits = if ($Architecture -eq "x86") { 32 } else { 64 }
 $actualBits = Get-PeBits $rimeDllPath
@@ -268,17 +258,9 @@ $lines.Add("            return")
 $lines.Add("        }")
 $lines.Add("        FileInstall " + (Quote-AhkString (Convert-ToRelativePath ([System.IO.Path]::GetRelativePath($RepositoryRoot, $rimeDllPath)))) + ", A_ScriptDir . " + (Quote-AhkString "\rime.dll") + ", 1")
 $lines.Add("    }")
-$lines.Add("")
-$lines.Add("    static InstallLegacyScript() {")
-$lines.Add("        if !A_IsCompiled {")
-$lines.Add("            return")
-$lines.Add("        }")
-$lines.Add("        FileInstall " + (Quote-AhkString $legacySource) + ", A_ScriptDir . " + (Quote-AhkString ("\" + $legacyDestination)) + ", 0")
-$lines.Add("    }")
 $lines.Add("}")
 $lines.Add("")
 $lines.Add('global rabbit_compiled_resource_extractor := ObjBindMethod(RabbitCompiledResourceInstaller, "Extract")')
-$lines.Add('global rabbit_compiled_legacy_installer := ObjBindMethod(RabbitCompiledResourceInstaller, "InstallLegacyScript")')
 $lines.Add('global rabbit_compiled_rime_installer := ObjBindMethod(RabbitCompiledResourceInstaller, "InstallRimeDll")')
 
 $outputDirectory = [System.IO.Path]::GetDirectoryName($outputPath)

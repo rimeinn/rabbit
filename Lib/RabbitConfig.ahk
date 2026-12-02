@@ -75,9 +75,6 @@ class RabbitConfigLoader {
             if rime_api.config_test_get_bool(config, "fix_candidate_box", &result) {
                 values["fix_candidate_box"] := !!result
             }
-            if rime_api.config_test_get_bool(config, "use_legacy_candidate_box", &result) {
-                values["use_legacy_candidate_box"] := !!result
-            }
             if rime_api.config_test_get_bool(config, "use_caret_hook", &result) {
                 values["use_caret_hook"] := !!result
             }

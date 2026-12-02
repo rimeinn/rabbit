@@ -43,7 +43,7 @@ AutoHotkey.exe /ErrorStdOut tests\RabbitTestMain.ahk --suite unit --junit tests\
 候选窗测试的参数场景仍然可以直接运行：
 
 ```powershell
-AutoHotkey.exe /ErrorStdOut tests\component\RabbitCandidateBoxTest.ahk factory-modern
+AutoHotkey.exe /ErrorStdOut tests\component\RabbitCandidateBoxTest.ahk modern-preedit-style
 AutoHotkey.exe /ErrorStdOut tests\component\RabbitCandidateBoxTest.ahk floating-preedit-placement
 ```
 
@@ -69,7 +69,7 @@ AutoHotkey.exe /ErrorStdOut tests\RabbitTestMain.ahk --suite packaging `
     --architecture x64
 ```
 
-它会临时生成编译资源、编译探针并检查共享资源、旧版安装脚本、DLL 选择和错误路径；结束后会恢复生成的 Rabbit include 和环境变量，隔离的编译产物位于 `dist/`。
+它会临时生成编译资源、编译探针并检查共享资源、DLL 选择和错误路径；结束后会恢复生成的 Rabbit include 和环境变量，隔离的编译产物位于 `dist/`。
 
 ## 按改动选择测试
 
@@ -88,4 +88,4 @@ AutoHotkey.exe /ErrorStdOut tests\RabbitTestMain.ahk --suite packaging `
 
 新增单元测试时，按现有测试文件的方式使用测试运行器 `RunTest`，并根据终端中的失败用例和错误信息定位问题。单元测试与集成测试分别运行，集成测试需要额外准备匹配的 Rime DLL、本地数据和窗口环境。
 
-启动 `Rabbit.ahk` 或已编译程序进行人工验证时，按普通应用行为检查输入、托盘、候选窗、设置和部署流程。至少覆盖普通启动、托盘打开设置、重新部署、同步、方案切换和退出；如果改动候选窗，还要分别检查现代后端和配置／系统触发的旧版后端。自动化测试应使用测试脚本已有的隔离和清理逻辑，不要为了测试改动发布入口脚本面向用户的默认异常行为。
+启动 `Rabbit.ahk` 或已编译程序进行人工验证时，按普通应用行为检查输入、托盘、候选窗、设置和部署流程。至少覆盖普通启动、托盘打开设置、重新部署、同步、方案切换和退出；如果改动候选窗，还要检查候选布局、定位和提交。自动化测试应使用测试脚本已有的隔离和清理逻辑，不要为了测试改动发布入口脚本面向用户的默认异常行为。

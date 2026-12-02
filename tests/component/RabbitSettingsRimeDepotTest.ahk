@@ -43,7 +43,6 @@ RabbitSettingsRimeDepotTestMain() {
 RabbitSettingsRimeDepotNewWindow(workflow, factory := 0) {
     return RabbitSettingsWindow(
         workflow,
-        false,
         RabbitAppearancePreview,
         0,
         "input-schemes",

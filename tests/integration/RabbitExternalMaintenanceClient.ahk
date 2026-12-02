@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -25,7 +25,7 @@ try {
     application := RabbitDeployerApplication(
         RimeApi(A_ScriptDir . "\..\..\Lib\librime-ahk\rime.dll")
     )
-    application.Run(["deploy"])
+    ExitApp(application.Run(["deploy"]))
 } catch as err {
     FileAppend(
         "Uncaught exception: " . err.Message . "`n  at " . err.What . "`n  " . err.Line

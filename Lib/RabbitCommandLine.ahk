@@ -150,78 +150,18 @@ class RabbitApplicationOptions {
     }
 }
 
-class RabbitDeployerOptions {
-    __New() {
-        this.command := "settings"
-        this.target := ""
-        this.installing := false
-        this.return_to_rabbit := false
+RabbitParseDeployerCommand(args) {
+    if !args.Length {
+        throw ValueError(RabbitI18n.Text("frontend.cli_missing", Map("value", "--deployer")))
     }
-
-    static Parse(args) {
-        local argument, index, options, positionals, seen
-        options := RabbitDeployerOptions()
-        positionals := []
-        seen := Map()
-        index := 1
-        while index <= args.Length {
-            argument := args[index]
-            switch argument {
-                case "--install":
-                    RabbitRequireUniqueOption(seen, argument)
-                    options.installing := true
-                case "--return-to-rabbit":
-                    RabbitRequireUniqueOption(seen, argument)
-                    options.return_to_rabbit := true
-                default:
-                    if SubStr(argument, 1, 2) = "--" {
-                        throw ValueError(RabbitI18n.Text("frontend.cli_deployer", Map("value", argument)))
-                    }
-                    positionals.Push(argument)
-            }
-            index++
-        }
-
-        if positionals.Length > 2 {
-            throw ValueError(RabbitI18n.Text("frontend.cli_too_many"))
-        }
-        if positionals.Length >= 1 {
-            options.command := positionals[1]
-        }
-        if positionals.Length >= 2 {
-            options.target := positionals[2]
-        }
-        options.Validate()
-        return options
+    local command := args[1]
+    if command != "deploy" && command != "sync" {
+        throw ValueError(RabbitI18n.Text("frontend.cli_command", Map("value", command)))
     }
-
-    Validate() {
-        switch this.command {
-            case "settings":
-            case "legacy-settings":
-                if this.target && this.target != "dictionary" {
-                    throw ValueError(RabbitI18n.Text("frontend.cli_dictionary_only"))
-                }
-            case "deploy", "sync":
-                if this.target {
-                    throw ValueError(RabbitI18n.Text("frontend.cli_target", Map("value", this.command)))
-                }
-            default:
-                throw ValueError(RabbitI18n.Text("frontend.cli_command", Map("value", this.command)))
-        }
-
-        if this.installing {
-            if this.command = "settings" && this.target != "input-schemes" {
-                throw ValueError(RabbitI18n.Text("frontend.cli_install_page"))
-            }
-            if this.command = "legacy-settings" && this.target {
-                throw ValueError(RabbitI18n.Text("frontend.cli_legacy_install"))
-            }
-            if this.command != "settings" && this.command != "legacy-settings" {
-                throw ValueError(RabbitI18n.Text("frontend.cli_install_only"))
-            }
-        }
+    if args.Length != 1 {
+        throw ValueError(RabbitI18n.Text("frontend.cli_target", Map("value", command)))
     }
+    return command
 }
 
 RabbitRequireUniqueOption(seen, option) {
@@ -249,19 +189,6 @@ RabbitParseMaintenanceMode(value) {
             return RABBIT_FULL_MAINTENANCE
         default:
             throw ValueError(RabbitI18n.Text("frontend.cli_maintenance", Map("value", value)))
-    }
-}
-
-RabbitMaintenanceModeName(value) {
-    switch value {
-        case RABBIT_NO_MAINTENANCE:
-            return "none"
-        case RABBIT_PARTIAL_MAINTENANCE:
-            return "partial"
-        case RABBIT_FULL_MAINTENANCE:
-            return "full"
-        default:
-            throw ValueError(RabbitI18n.Text("frontend.cli_invalid_maintenance", Map("value", value)))
     }
 }
 

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -15,9 +15,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#Include RabbitAppearancePreview.ahk
+#Include RabbitDeploymentPlan.ahk
 #Include RabbitI18n.ahk
 #Include RabbitSettingsWorkflow.ahk
 #Include RabbitSettingsWindow.ahk
+#Include RabbitWindowTheme.ahk
 
 class RabbitSettingsController {
     __New(rime_api, maintenance_callback, language_callback := 0) {
@@ -36,7 +39,6 @@ class RabbitSettingsController {
     CreateWindow(page_id := "", installing := false) {
         return RabbitSettingsWindow(
             this.workflow,
-            false,
             RabbitAppearancePreview,
             0,
             page_id,
@@ -156,9 +158,6 @@ class RabbitSettingsController {
     }
 }
 
-; Stage 1 keeps the existing process-handoff maintenance behavior while the
-; settings GUI moves to the frontend. The workflow split in stage 2 removes
-; this compatibility adapter.
 class RabbitSettingsControllerWorkflow extends RabbitSettingsWorkflow {
     __New(rime_api, maintenance_callback) {
         super.__New(rime_api)
@@ -199,10 +198,5 @@ class RabbitSettingsControllerWorkflow extends RabbitSettingsWorkflow {
             path,
             completion_callback
         )
-    }
-
-    DictManagement() {
-        this.maintenance_callback.Call("legacy-settings", "dictionary")
-        return 0
     }
 }

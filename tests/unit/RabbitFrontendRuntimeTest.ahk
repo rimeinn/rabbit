@@ -41,6 +41,8 @@ TestFrontendRuntimeReplacement() {
     AssertEqual(2, CountRuntimeCalls(calls, "unbind"), "The persistent tray retained a stopped runtime.")
     AssertEqual(2, CountRuntimeCalls(calls, "register_hotkeys"), "Hotkeys were not registered exactly once per runtime.")
     AssertEqual(2, CountRuntimeCalls(calls, "input_dispose"), "Input owners were not disposed exactly once.")
+    AssertEqual(2, CountRuntimeCalls(calls, "candidate_dispose"), "Each runtime must dispose its candidate window.")
+    AssertEqual(2, CountRuntimeCalls(calls, "status_dispose"), "Each runtime must dispose its status tip.")
     AssertEqual(2, CountRuntimeCalls(calls, "timer_start"), "Runtime timers were not recreated.")
     AssertEqual(2, CountRuntimeCalls(calls, "state_dispose"), "Runtime timers were not disposed.")
 }
@@ -105,7 +107,7 @@ class RabbitFrontendRuntimeProbe extends RabbitFrontendRuntime {
 
     LoadConfig() {
         return {
-            config: {use_legacy_candidate_box: false},
+            config: {},
             style: 0,
             dark_mode: false
         }

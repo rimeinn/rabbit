@@ -18,7 +18,6 @@
 
 #Include ..\support\RabbitTestCommon.ahk
 #Include ..\..\Lib\RabbitI18n.ahk
-#Include ..\..\Lib\RabbitDeployerWorkflow.ahk
 #Include ..\..\Lib\RabbitSettingsWindow.ahk
 #Include ..\..\Lib\RabbitColorScheme.ahk
 #Include ..\..\Lib\RabbitColorSchemeDialog.ahk

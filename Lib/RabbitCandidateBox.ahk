@@ -19,7 +19,6 @@
 
 #Include RabbitCommon.ahk
 #Include RabbitUIStyleSnapshot.ahk
-#Include RabbitCandidateBoxCommon.ahk
 #Include RabbitCandidatePresentation.ahk
 #Include RabbitFloatingPreedit.ahk
 #Include RabbitLayeredWindow.ahk

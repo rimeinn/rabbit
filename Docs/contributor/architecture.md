@@ -8,7 +8,7 @@
 ## 入口与模式分流
 
 `Rabbit.ahk` 是唯一的顶层启动脚本。它不直接实现输入或界面，而是依次完成参数解析、编译资源释放、Rime 动态库
-准备，再选择常驻前端、兼容部署器或隔离维护 worker：
+准备，再选择常驻前端、部署器或隔离维护 worker：
 
 ```text
 Rabbit.ahk
@@ -22,7 +22,7 @@ Rabbit.ahk
 ```
 
 `RabbitEntryOptions` 只识别首个参数中的 `--deployer` 和 `--deployer-worker`，并把其余参数交给对应应用解析。
-普通模式持有现代设置和输入运行时；`--deployer` 保留旧版设置及外部 `deploy`／`sync` 入口；
+普通模式持有现代设置和输入运行时；`--deployer` 提供外部 `deploy`／`sync` 入口；
 `--deployer-worker` 只由 `RabbitDeploymentCoordinator` 启动，不是公开命令行界面。三个模式共享启动入口，
 但使用各自的应用对象和参数模型。
 
@@ -40,7 +40,7 @@ Rabbit.ahk
        -> RabbitFrontendRuntime
             -> RabbitCreateTraits / Rime.setup / initialize
             -> RabbitConfigLoader.Load
-            -> RabbitCandidateBoxFactory.Create
+            -> CandidateBox
             -> RabbitInputController
             -> RabbitRuntimeState
             -> RabbitAppearanceController
@@ -51,8 +51,8 @@ Rabbit.ahk
 并组装候选窗、输入控制器、运行时状态和外观控制器。设置窗口、托盘和部署协调器属于常驻应用，输入运行时则可在
 维护前停止、完成后以新配置重建。
 
-首次运行时，现代 Windows 直接由 `RabbitSettingsController.ShowInstallation()` 在常驻进程中打开安装页面；
-旧版 Windows 才交给 `--deployer legacy-settings` 兼容流程。托盘中的现代设置、词典和同步入口都打开常驻设置窗口。
+首次运行时，由 `RabbitSettingsController.ShowInstallation()` 在常驻进程中打开安装页面。
+托盘中的设置、词典和同步入口也打开常驻设置窗口。
 设置保存、重新部署、同步和现代词典操作交给 `RabbitDeploymentCoordinator`，不退出顶层窗口。
 
 `RabbitAppContext` 保存一次输入运行时的资源。停止运行时时，它依次释放输入热键、定时器、外观消息、候选窗、
@@ -61,8 +61,6 @@ Rabbit.ahk
 
 ## 候选窗
 
-`RabbitCandidateBoxFactory` 根据系统版本和 `use_legacy_candidate_box` 配置选择后端：`RabbitIsOldWindows()` 为真或配置要求旧版时使用 `LegacyCandidateBox`，否则使用现代的 `CandidateBox`。新功能默认只加入现代后端；旧版后端需要保持原有行为并补充回归测试。
-
 候选展示链路可按职责分为：
 
 | 层次 | 主要模块 | 职责 |
@@ -70,9 +68,8 @@ Rabbit.ahk
 | 输入与数据 | `RabbitInput.ahk`、`RabbitCandidatePresentation.ahk` | 从 Rime 获取预编辑、候选、注释和选中状态，并处理提交、翻页和焦点变化 |
 | 视口与布局 | `RabbitCandidateViewport.ahk`、`RabbitCandidateBox.ahk` | 计算页范围、“纵向堆叠”／“横向流式”／“竖排文字”布局、浮动预编辑和动画 |
 | 绘制与窗口 | `RabbitDirect2D.ahk`、`RabbitLayeredWindow.ahk`、`RabbitShadowSurface.ahk` | 创建字体和绘制资源，合成位图并更新不激活的分层窗口 |
-| 兼容后端 | `RabbitLegacyCandidateBox.ahk`、`RabbitLegacyCandidateLayout.ahk` | 为旧版 Windows 保留独立的候选窗和布局路径 |
 
-输入模块只产生候选展示所需的数据，候选后端负责布局、绘制、定位和命中测试。修改候选窗时，应先确认现代后端的布局和资源契约，再用旧版构建、定位和提交路径做回归。
+输入模块只产生候选展示所需的数据，候选后端负责布局、绘制、定位和命中测试。
 
 ## 配置与状态
 
@@ -88,7 +85,7 @@ Rabbit.ahk
 现代设置窗口由 `RabbitApplication` 中的 `RabbitSettingsController` 持有。重复打开时会激活同一个窗口并切换页面；
 维护期间窗口保留 HWND 和草稿，但暂时释放 Rime／Levers 后端模型，运行时恢复后重新绑定。
 
-维护和兼容路径如下：
+维护入口如下：
 
 | 入口 | 工作流 |
 | --- | --- |
@@ -97,12 +94,11 @@ Rabbit.ahk
 | `--deployer-worker sync` | 在隔离 Rime 生命周期中同步用户资料 |
 | `--deployer-worker dictionary` | 执行备份、恢复、导入或导出词典 |
 | `--deployer deploy`／`sync` | 通过 IPC 优先委托常驻前端；没有常驻端点时独立执行维护 |
-| `--deployer legacy-settings [dictionary]` | 使用旧版 Windows 的兼容设置或词典管理流程 |
 
 worker 由 `RabbitDeployerWorkerApplication` 和 `RabbitMaintenanceWorkflow` 执行，不创建现代设置 GUI 或普通托盘。
 协调器通过进程句柄轮询完成状态；worker 退出后，无论操作成功与否都尝试恢复输入运行时。外部 `deploy`／`sync`
 使用带请求 ID、随机令牌和发送者 PID 校验的 `RabbitMaintenanceIpcServer`，避免与活动前端并发初始化 Rime。
-`RabbitDeployerApplication` 只保留兼容流程和无常驻前端时的独立维护回退；`settings` 命令已不再有效。
+没有常驻前端时，`RabbitDeployerApplication` 独立执行部署或同步。
 
 ## 模块边界与扩展方式
 

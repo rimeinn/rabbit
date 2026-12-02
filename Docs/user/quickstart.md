@@ -2,7 +2,7 @@
 
 ## 下载
 
-玉兔毫可以直接解压运行，不要求管理员权限，也不会安装系统范围的输入法。若你拥有管理员权限并希望获得 Windows 上更完整的 Rime 集成体验，可以比较[小狼毫](https://github.com/rime/weasel)。
+玉兔毫支持 Windows 10 及以上版本，可以直接解压运行，不要求管理员权限，也不会安装系统范围的输入法。若你拥有管理员权限并希望获得 Windows 上更完整的 Rime 集成体验，可以比较[小狼毫](https://github.com/rime/weasel)。
 
 在 [Releases](https://github.com/rimeinn/rabbit/releases/latest) 中选择一种发行包：
 
@@ -30,6 +30,8 @@ scoop install siku/rabbit
 ![首次安装时的设置窗口](../images/settings/first-run-installation.png)
 
 部署完成后，玉兔毫会在通知区域运行。右键托盘图标可以打开设置、用户词典、用户资料同步、用户文件夹和日志文件夹。
+
+需要安装其他方案时，打开“输入方案与选单 → 获取更多方案”，使用内置的 RimeDepot 下载器。
 
 ![玉兔毫托盘右键菜单](../images/settings/tray-menu.png)
 

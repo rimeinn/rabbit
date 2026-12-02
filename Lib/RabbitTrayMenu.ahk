@@ -18,7 +18,6 @@
 
 #Include RabbitCommon.ahk
 #Include RabbitI18n.ahk
-#Include RabbitCommandLine.ahk
 #Include RabbitConfigSnapshot.ahk
 #Include RabbitInputSuspension.ahk
 #Include RabbitAbout.ahk
@@ -36,24 +35,6 @@ RabbitUpdateMaintenanceTrayIcon() {
     } else if FileExist("Lib\rabbit-alt.ico") {
         TraySetIcon("Lib\rabbit-alt.ico", , true)
     }
-}
-
-RabbitLaunchDeployer(command, args*) {
-    local argument
-    local command_line := []
-    if A_IsCompiled {
-        command_line.Push(A_ScriptFullPath)
-    } else {
-        command_line.Push(A_AhkPath, A_ScriptFullPath)
-    }
-    command_line.Push("--deployer")
-    if command {
-        command_line.Push(command)
-    }
-    for argument in args {
-        command_line.Push(argument)
-    }
-    Run(RabbitBuildCommandLine(command_line))
 }
 
 class RabbitTrayController {
@@ -177,7 +158,7 @@ class RabbitTrayController {
         A_TrayMenu.Add(RabbitI18n.Text("tray.updates"), (*) => this.CheckNewVersion())
         A_TrayMenu.Add(
             RabbitI18n.Text("tray.deploy"),
-            (*) => this.StartDeployer("deploy")
+            (*) => this.maintenance_callback.Call("deploy")
         )
         A_TrayMenu.Add()
         A_TrayMenu.Add(
@@ -185,10 +166,6 @@ class RabbitTrayController {
             (*) => this.ToggleSuspend()
         )
         A_TrayMenu.Add(RabbitI18n.Text("tray.exit"), (*) => ExitApp())
-    }
-
-    UseLegacySettings() {
-        return RabbitIsOldWindows()
     }
 
     StartAbout() {
@@ -213,26 +190,10 @@ class RabbitTrayController {
     }
 
     StartSettings(page_id := "") {
-        if this.UseLegacySettings() {
-            if page_id = "dictionary" {
-                return this.StartDeployer("legacy-settings", "dictionary")
-            }
-            if page_id = "maintenance" {
-                return this.StartDeployer("sync")
-            }
-            return this.StartDeployer("legacy-settings")
-        }
         if page_id {
             return this.settings_callback.Call(page_id)
         }
         return this.settings_callback.Call()
-    }
-
-    StartDeployer(command, args*) {
-        if command != "deploy" && command != "sync" {
-            args.Push("--return-to-rabbit")
-        }
-        return this.maintenance_callback.Call(command, args*)
     }
 
     ToggleSuspend() {
