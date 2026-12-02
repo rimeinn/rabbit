@@ -31,7 +31,7 @@ class RabbitFrontendRuntime {
         this.rime := rime_api
         this.tray := tray
         this.notification_callback := notification_callback
-        this.context := RabbitAppContext(rime_api, 0)
+        this.context := RabbitAppContext(rime_api)
         this.started := false
         this.stopped := false
     }

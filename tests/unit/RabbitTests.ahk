@@ -38,7 +38,6 @@
 #Include RabbitInputControllerTest.ahk
 #Include RabbitInputTargetTest.ahk
 #Include RabbitPopupPlacementTest.ahk
-#Include RabbitShutdownTest.ahk
 #Include RabbitShadowTest.ahk
 #Include RabbitSwitcherSettingsModelTest.ahk
 #Include RabbitTestCommonTest.ahk

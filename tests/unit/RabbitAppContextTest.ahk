@@ -19,27 +19,31 @@
 #Include ..\support\RabbitTestCommon.ahk
 #Include ..\..\Lib\RabbitAppContext.ahk
 
-RunTest("application context disposal order", TestAppContextDisposalOrder.Bind())
+RunTest("application context disposal order", TestAppContextDisposalOrder.Bind(""))
 RunTest("partial application context disposal", TestPartialAppContextDisposal.Bind())
-RunTest("application context cleanup after owner failure", TestAppContextOwnerFailure.Bind())
+RunTest("application context cleanup after input disposal failure", TestAppContextDisposalOrder.Bind("input"))
+RunTest("application context cleanup after candidate disposal failure", TestAppContextDisposalOrder.Bind("candidate"))
+RunTest("application context cleanup after session destruction failure", TestAppContextDisposalOrder.Bind("destroy:42"))
 
-TestAppContextDisposalOrder() {
+TestAppContextDisposalOrder(failure) {
     local calls := []
-    local context := RabbitAppContext(
-        RabbitAppContextRimeProbe(calls),
-        RabbitAppContextDisposableProbe(calls, "close")
-    )
+    local context := RabbitAppContext(RabbitAppContextRimeProbe(calls, failure))
     context.rime_initialized := true
     context.session_id := 42
-    context.candidate_box := RabbitAppContextDisposableProbe(calls, "candidate")
-    context.input := RabbitAppContextDisposableProbe(calls, "input")
-    context.runtime_state := RabbitAppContextDisposableProbe(calls, "runtime")
-    context.appearance := RabbitAppContextDisposableProbe(calls, "appearance")
+    context.input := RabbitAppContextDisposableProbe(calls, "input", failure)
+    context.runtime_state := RabbitAppContextDisposableProbe(calls, "runtime", failure)
+    context.appearance := RabbitAppContextDisposableProbe(calls, "appearance", failure)
+    context.candidate_box := RabbitAppContextDisposableProbe(calls, "candidate", failure)
+    context.status_tip := RabbitAppContextDisposableProbe(calls, "tip", failure)
 
-    context.Dispose()
+    if failure {
+        AssertThrows(context.Dispose.Bind(context), "The context swallowed the " . failure . " failure.")
+    } else {
+        context.Dispose()
+    }
     context.Dispose()
     AssertEqual(
-        "input,runtime,appearance,candidate,destroy:42,finalize,close",
+        "input,runtime,appearance,candidate,tip,destroy:42,finalize",
         JoinAppContextCalls(calls),
         "The application context disposed resources out of order."
     )
@@ -47,42 +51,14 @@ TestAppContextDisposalOrder() {
 
 TestPartialAppContextDisposal() {
     local calls := []
-    local context := RabbitAppContext(
-        RabbitAppContextRimeProbe(calls),
-        RabbitAppContextDisposableProbe(calls, "close")
-    )
+    local context := RabbitAppContext(RabbitAppContextRimeProbe(calls))
+    context.candidate_box := {}
+    context.status_tip := {}
     context.Dispose()
     AssertEqual(
-        "close",
+        "",
         JoinAppContextCalls(calls),
         "A partial application context finalized resources it did not initialize."
-    )
-}
-
-TestAppContextOwnerFailure() {
-    local calls := []
-    local context := RabbitAppContext(
-        RabbitAppContextRimeProbe(calls),
-        RabbitAppContextDisposableProbe(calls, "close")
-    )
-    context.rime_initialized := true
-    context.session_id := 42
-    context.candidate_box := RabbitAppContextDisposableProbe(calls, "candidate")
-    context.input := RabbitAppContextFailingProbe(calls, "input")
-    context.runtime_state := RabbitAppContextDisposableProbe(calls, "runtime")
-    context.appearance := RabbitAppContextDisposableProbe(calls, "appearance")
-
-    local failed := false
-    try {
-        context.Dispose()
-    } catch {
-        failed := true
-    }
-    AssertTrue(failed, "The application context swallowed an owner disposal failure.")
-    AssertEqual(
-        "input,runtime,appearance,candidate,destroy:42,finalize,close",
-        JoinAppContextCalls(calls),
-        "An owner disposal failure skipped downstream application cleanup."
     )
 }
 
@@ -95,34 +71,31 @@ JoinAppContextCalls(calls) {
 }
 
 class RabbitAppContextDisposableProbe {
-    __New(calls, label) {
+    __New(calls, label, failure) {
         this.calls := calls
         this.label := label
+        this.failure := failure
     }
 
     Dispose() {
         this.calls.Push(this.label)
-    }
-
-    Close() {
-        this.calls.Push(this.label)
-    }
-}
-
-class RabbitAppContextFailingProbe extends RabbitAppContextDisposableProbe {
-    Dispose() {
-        this.calls.Push(this.label)
-        throw Error("Injected owner disposal failure.")
+        if this.failure = this.label {
+            throw Error("Injected " . this.label . " disposal failure.")
+        }
     }
 }
 
 class RabbitAppContextRimeProbe {
-    __New(calls) {
+    __New(calls, failure := "") {
         this.calls := calls
+        this.failure := failure
     }
 
     destroy_session(session) {
         this.calls.Push("destroy:" . session)
+        if this.failure = "destroy:" . session {
+            throw Error("Injected session destruction failure.")
+        }
     }
 
     finalize() {

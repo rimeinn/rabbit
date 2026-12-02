@@ -17,12 +17,10 @@
  */
 
 #Include RabbitCommon.ahk
-#Include RabbitShutdown.ahk
 
 class RabbitAppContext {
-    __New(rime_api, mutex_instance) {
+    __New(rime_api) {
         this.rime := rime_api
-        this.mutex := mutex_instance
         this.traits := 0
         this.session_id := 0
         this.candidate_box := 0
@@ -36,6 +34,7 @@ class RabbitAppContext {
     }
 
     Dispose() {
+        local owners, owner, window, cleanup_error
         if this.disposed {
             return
         }
@@ -53,31 +52,34 @@ class RabbitAppContext {
             ),
             Format("RabbitAppContext.ahk:{}", A_LineNumber)
         )
+        ; Release every initialized owner before destroying its Rime session, including on partial startup.
+        owners := [this.input, this.runtime_state, this.appearance]
+        for window in [this.candidate_box, this.status_tip] {
+            if window && HasMethod(window, "Dispose") {
+                owners.Push(window)
+            }
+        }
+        for owner in owners {
+            if !owner {
+                continue
+            }
+            try {
+                owner.Dispose()
+            } catch Any as err {
+                cleanup_error := err
+            }
+        }
         try {
-            if this.input {
-                this.input.Dispose()
+            if this.session_id {
+                this.rime.destroy_session(this.session_id)
             }
         } finally {
-            try {
-                if this.runtime_state {
-                    this.runtime_state.Dispose()
-                }
-            } finally {
-                try {
-                    if this.appearance {
-                        this.appearance.Dispose()
-                    }
-                } finally {
-                    RabbitShutdownRuntime(
-                        this.candidate_box,
-                        this.rime,
-                        this.session_id,
-                        this.mutex,
-                        this.rime_initialized,
-                        this.status_tip
-                    )
-                }
+            if this.rime_initialized {
+                this.rime.finalize()
             }
+        }
+        if IsSet(cleanup_error) {
+            throw cleanup_error
         }
     }
 }
