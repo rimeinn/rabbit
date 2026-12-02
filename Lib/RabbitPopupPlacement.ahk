@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -16,6 +16,7 @@
  *
  */
 
+#Include RabbitCaret.ahk
 #Include RabbitMonitors.ahk
 
 class RabbitPopupPlacement {
@@ -76,6 +77,26 @@ class RabbitPopupPlacement {
             monitor_info: monitor_info,
             usable: this.IsUsableAnchorRect(anchor_rect, monitor_info)
         }
+    }
+
+    static GetActiveStartMenuAnchor(use_caret_hook, find_caret := RabbitGetCaretPos) {
+        local info := this.GetActiveStartMenuInfo()
+        local x, y, w, h, caret := 0
+        if !info {
+            return 0
+        }
+        if !info.usable {
+            return {
+                mode: "top_left",
+                x: info.monitor_info.work.left + this.GAP,
+                y: info.monitor_info.work.top + this.GAP,
+                monitor_info: info.monitor_info
+            }
+        }
+        if find_caret.Call(&x, &y, &w, &h, use_caret_hook) {
+            caret := { x: x, y: y, w: w, h: h }
+        }
+        return { mode: "start_menu", anchor_rect: info.anchor_rect, caret: caret, monitor_info: info.monitor_info }
     }
 
     static IsUsableAnchorRect(anchor, monitor_info) {

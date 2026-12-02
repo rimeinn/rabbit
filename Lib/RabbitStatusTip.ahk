@@ -193,34 +193,9 @@ class RabbitStatusTip {
 
     GetAnchor() {
         local caret_x, caret_y, caret_w, caret_h, mouse_x, mouse_y
-        local mouse_coord_mode, monitor_info, start_menu_info, start_menu_caret
-        start_menu_info := RabbitPopupPlacement.GetActiveStartMenuInfo()
-        if start_menu_info {
-            monitor_info := start_menu_info.monitor_info
-            if start_menu_info.usable {
-                start_menu_caret := 0
-                if RabbitGetCaretPos(
-                    &caret_x,
-                    &caret_y,
-                    &caret_w,
-                    &caret_h,
-                    this.config.use_caret_hook
-                ) {
-                    start_menu_caret := { x: caret_x, y: caret_y, w: caret_w, h: caret_h }
-                }
-                return {
-                    mode: "start_menu",
-                    anchor_rect: start_menu_info.anchor_rect,
-                    caret: start_menu_caret,
-                    monitor_info: monitor_info
-                }
-            }
-            return {
-                mode: "top_left",
-                x: monitor_info.work.left + RabbitPopupPlacement.GAP,
-                y: monitor_info.work.top + RabbitPopupPlacement.GAP,
-                monitor_info: monitor_info
-            }
+        local mouse_coord_mode, monitor_info, start_menu_anchor
+        if (start_menu_anchor := RabbitPopupPlacement.GetActiveStartMenuAnchor(this.config.use_caret_hook)) {
+            return start_menu_anchor
         }
         if RabbitGetCaretPos(
             &caret_x,

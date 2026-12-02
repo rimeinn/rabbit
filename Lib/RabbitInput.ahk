@@ -936,7 +936,7 @@ class RabbitInputController {
 
     UpdateCandidate(context, has_content, candidate_revision, hide_candidate, editor := 0) {
         local info, caret_x, caret_y, caret_w, caret_h
-        local backup_mouse_ref, mouse_x, mouse_y, placement, start_menu_info, start_menu_caret
+        local backup_mouse_ref, mouse_x, mouse_y, placement, start_menu_anchor
         local editor_bounds := 0
         if !has_content {
             placement := { mode: "hide" }
@@ -944,34 +944,8 @@ class RabbitInputController {
             if editor && this.candidate_box.style.floating_preedit {
                 editor_bounds := RabbitGetEditorBounds(editor)
             }
-            start_menu_info := RabbitPopupPlacement.GetActiveStartMenuInfo()
-            if start_menu_info {
-                info := start_menu_info.monitor_info
-                if start_menu_info.usable {
-                    start_menu_caret := 0
-                    if RabbitGetCaretPos(
-                        &caret_x,
-                        &caret_y,
-                        &caret_w,
-                        &caret_h,
-                        this.config.use_caret_hook
-                    ) {
-                        start_menu_caret := { x: caret_x, y: caret_y, w: caret_w, h: caret_h }
-                    }
-                    placement := {
-                        mode: "start_menu",
-                        anchor_rect: start_menu_info.anchor_rect,
-                        caret: start_menu_caret,
-                        monitor_info: info
-                    }
-                } else {
-                    placement := {
-                        mode: "top_left",
-                        x: info.work.left + RabbitPopupPlacement.GAP,
-                        y: info.work.top + RabbitPopupPlacement.GAP,
-                        monitor_info: info
-                    }
-                }
+            if (start_menu_anchor := RabbitPopupPlacement.GetActiveStartMenuAnchor(this.config.use_caret_hook)) {
+                placement := start_menu_anchor
             } else if RabbitGetCaretPos(
                 &caret_x,
                 &caret_y,

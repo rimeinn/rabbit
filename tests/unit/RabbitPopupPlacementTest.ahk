@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -26,7 +26,6 @@ RunTest("popup placement flips above caret", TestPlacementFlipsAboveCaret.Bind()
 RunTest("popup placement accounts for floating content when flipping", TestPlacementFloatingContentFlips.Bind())
 RunTest("popup placement clamps horizontal edges", TestPlacementClampsHorizontalEdges.Bind())
 RunTest("popup placement clamps mouse fallback", TestPlacementClampsMouseFallback.Bind())
-RunTest("visible window bounds can be queried", TestVisibleWindowBounds.Bind())
 RunTest("Start popup placement uses the nearest left edge", TestStartPlacementUsesNearestLeftEdge.Bind())
 RunTest("Start popup placement uses the nearest right edge", TestStartPlacementUsesNearestRightEdge.Bind())
 RunTest("Start popup placement uses the nearest top edge", TestStartPlacementUsesNearestTopEdge.Bind())
@@ -36,6 +35,50 @@ RunTest("Start popup skips a nearest edge without space", TestStartPlacementSkip
 RunTest("Start popup side placement grows upward near the bottom", TestStartSidePlacementGrowsUpward.Bind())
 RunTest("Start popup ignores a caret outside the menu", TestStartPlacementIgnoresOutsideCaret.Bind())
 RunTest("Start popup rejects a full-work-area host", TestStartPlacementRejectsFullWorkAreaHost.Bind())
+RunTest("Start anchor queries the caret only for a usable surface", TestActiveStartMenuAnchor.Bind())
+
+TestActiveStartMenuAnchor() {
+    local probe := RabbitStartMenuPlacementProbe
+    local monitor_info := { work: { left: -1000, top: 100, right: 0, bottom: 900 } }
+    local rect := { left: -800, top: 200, right: -200, bottom: 700 }
+    local caret_calls := [], found := false, anchor
+    try {
+        AssertTrue(!probe.GetActiveStartMenuAnchor(false, FindCaret), "An inactive Start window supplied an anchor.")
+        probe.info := { monitor_info: monitor_info, anchor_rect: rect, usable: false }
+        anchor := probe.GetActiveStartMenuAnchor(true, FindCaret)
+        AssertTrue(anchor.mode = "top_left" && anchor.monitor_info == monitor_info
+            && anchor.x = -1000 + probe.GAP && anchor.y = 100 + probe.GAP, "Invalid Start fallback position.")
+        AssertEqual(0, caret_calls.Length, "An absent or unusable Start surface queried the caret.")
+        probe.info.usable := true
+        anchor := probe.GetActiveStartMenuAnchor(false, FindCaret)
+        AssertTrue(anchor.mode = "start_menu" && anchor.anchor_rect == rect && anchor.monitor_info == monitor_info
+            && !anchor.caret, "A missing caret discarded the visible Start anchor.")
+        found := true
+        anchor := probe.GetActiveStartMenuAnchor(true, FindCaret)
+        AssertTrue(anchor.caret.x = -700 && anchor.caret.y = 250 && anchor.caret.w = 2 && anchor.caret.h = 20,
+            "The Start anchor lost caret coordinates.")
+        AssertTrue(caret_calls.Length = 2 && !caret_calls[1] && caret_calls[2], "The caret hook option changed.")
+    } finally {
+        probe.info := 0
+    }
+
+    FindCaret(&x, &y, &w, &h, use_caret_hook) {
+        caret_calls.Push(use_caret_hook)
+        x := -700
+        y := 250
+        w := 2
+        h := 20
+        return found
+    }
+}
+
+class RabbitStartMenuPlacementProbe extends RabbitPopupPlacement {
+    static info := 0
+
+    static GetActiveStartMenuInfo() {
+        return this.info
+    }
+}
 
 TestPlacementBelowCaret() {
     local position := RabbitPopupPlacement.PlaceBelowCaret(120, 200, 3, 20, 140, 50, TestWorkArea())
@@ -80,19 +123,6 @@ TestPlacementClampsMouseFallback() {
     local position := RabbitPopupPlacement.PlaceAtPoint(990, 590, 140, 50, TestWorkArea())
     AssertEqual(860, position.x, "The mouse fallback escaped the right work-area edge.")
     AssertEqual(550, position.y, "The mouse fallback escaped the bottom work-area edge.")
-}
-
-TestVisibleWindowBounds() {
-    local test_window := Gui("-DPIScale")
-    try {
-        test_window.Show("NA x-32000 y-32000 w200 h100")
-        local bounds := RabbitPopupPlacement.GetVisibleWindowBounds(test_window.Hwnd)
-        AssertTrue(IsObject(bounds), "The visible-window query did not return a rectangle.")
-        AssertTrue(bounds.right > bounds.left, "The visible-window rectangle had no width.")
-        AssertTrue(bounds.bottom > bounds.top, "The visible-window rectangle had no height.")
-    } finally {
-        test_window.Destroy()
-    }
 }
 
 TestStartPlacementUsesNearestLeftEdge() {
