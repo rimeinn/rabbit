@@ -84,8 +84,8 @@ class RabbitBehaviorSettingsModel {
         )
         this.switch_key := this.LoadSwitchKeys(default_config)
         this.page_size := this.GetInt(default_config, RabbitMenuSettings.PAGE_SIZE_PATH, 5)
-        this.alternative_select_labels := this.LoadStringList(
-            default_config,
+        this.alternative_select_labels := RabbitConfigValue.ReadStringList(
+            this.rime, default_config,
             RabbitMenuSettings.ALTERNATIVE_SELECT_LABELS_PATH
         )
         this.alternative_select_keys := this.GetString(
@@ -150,28 +150,6 @@ class RabbitBehaviorSettingsModel {
                 action := RabbitBehaviorSettingsModel.SWITCH_KEY_DEFAULTS[key]
             }
             result[key] := action
-        }
-        return result
-    }
-
-    LoadStringList(config, path) {
-        return RabbitBehaviorSettingsModel.ReadStringList(this.rime, config, path)
-    }
-
-    static ReadStringList(rime_api, config, path) {
-        local iter, value
-        local result := []
-        if !(iter := rime_api.config_begin_list(config, path)) {
-            return result
-        }
-        try {
-            while rime_api.config_next(iter) {
-                if rime_api.config_test_get_string(config, iter.path, &value) {
-                    result.Push(value)
-                }
-            }
-        } finally {
-            rime_api.config_end(iter)
         }
         return result
     }

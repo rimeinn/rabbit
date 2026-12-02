@@ -73,6 +73,24 @@ class RabbitConfigValue {
         return false
     }
 
+    static ReadStringList(rime_api, config, path) {
+        local iter, value
+        local result := []
+        if !(iter := rime_api.config_begin_list(config, path)) {
+            return result
+        }
+        try {
+            while rime_api.config_next(iter) {
+                if rime_api.config_test_get_string(config, iter.path, &value) {
+                    result.Push(value)
+                }
+            }
+        } finally {
+            rime_api.config_end(iter)
+        }
+        return result
+    }
+
     static Clone(value) {
         local copy, item, key
         if value is Map {

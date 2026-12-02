@@ -105,7 +105,7 @@ class RabbitSwitcherSettingsModel {
             }
             this.hotkeys := this.api.get_hotkeys(this.settings)
             this.caption := this.GetString(config, "switcher/caption", ":-)")
-            this.save_options := this.ReadStringList(config, "switcher/save_options")
+            this.save_options := RabbitConfigValue.ReadStringList(this.rime, config, "switcher/save_options")
             this.fold_options := this.GetBool(config, "switcher/fold_options", false)
             this.abbreviate_options := this.GetBool(config, "switcher/abbreviate_options", false)
             this.option_list_prefix := this.GetString(config, "switcher/option_list_prefix", "")
@@ -154,24 +154,6 @@ class RabbitSwitcherSettingsModel {
     GetString(config, key, fallback) {
         local value
         return this.rime.config_test_get_string(config, key, &value) ? value : fallback
-    }
-
-    ReadStringList(config, path) {
-        local iter, value
-        local result := []
-        if !(iter := this.rime.config_begin_list(config, path)) {
-            return result
-        }
-        try {
-            while this.rime.config_next(iter) {
-                if this.rime.config_test_get_string(config, iter.path, &value) {
-                    result.Push(value)
-                }
-            }
-        } finally {
-            this.rime.config_end(iter)
-        }
-        return result
     }
 
     GetCurrentValues() {
@@ -247,7 +229,7 @@ class RabbitSwitcherSettingsModel {
                         this.AddDiscoveredOption(name, schema_name, discovered, result)
                         continue
                     }
-                    options := this.ReadStringList(config, iter.path . "/options")
+                    options := RabbitConfigValue.ReadStringList(this.rime, config, iter.path . "/options")
                     for name in options {
                         this.AddDiscoveredOption(name, schema_name, discovered, result)
                     }

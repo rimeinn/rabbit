@@ -155,9 +155,11 @@ TestWorkflowReadsCandidateLabels() {
     local calls := []
     local workflow := RabbitCandidateLabelWorkflowProbe(RabbitCandidateLabelRimeProbe(calls), calls)
     local labels := workflow.ReadCandidateLabels()
-    AssertEqual(2, labels.Length, "The workflow loaded the wrong candidate label count.")
+    AssertEqual(3, labels.Length, "The workflow loaded the wrong candidate label count.")
     AssertEqual("①", labels[1], "The workflow loaded the wrong first candidate label.")
-    AssertEqual("②", labels[2], "The workflow loaded the wrong second candidate label.")
+    AssertEqual("", labels[2], "The workflow dropped an empty candidate label.")
+    AssertTrue(labels[3] == " 01 ", "The workflow modified a candidate label's spacing or digits.")
+    AssertTrue(WorkflowCallsHave(calls, "end"), "The workflow did not release the candidate label iterator.")
     AssertTrue(WorkflowCallsHave(calls, "destroy:default"), "The workflow leaked its candidate label settings.")
 }
 
@@ -230,7 +232,7 @@ class RabbitCandidateLabelLeversProbe {
 class RabbitCandidateLabelRimeProbe {
     __New(calls) {
         this.calls := calls
-        this.labels := ["①", "②"]
+        this.labels := ["①", "", Map(), " 01 "]
     }
 
     config_begin_list(config, path) {
@@ -249,6 +251,9 @@ class RabbitCandidateLabelRimeProbe {
 
     config_test_get_string(config, path, &value) {
         local index := Integer(SubStr(path, InStr(path, "@") + 1)) + 1
+        if Type(this.labels[index]) != "String" {
+            return false
+        }
         value := this.labels[index]
         return true
     }

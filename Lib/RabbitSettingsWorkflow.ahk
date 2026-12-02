@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -18,8 +18,10 @@
 #Include RabbitApplicationSettingsModel.ahk
 #Include RabbitBehaviorSettingsModel.ahk
 #Include RabbitCommon.ahk
+#Include RabbitConfigValue.ahk
 #Include RabbitDictionarySettingsModel.ahk
 #Include RabbitI18n.ahk
+#Include RabbitMenuSettings.ahk
 #Include RabbitRimeDepotSettings.ahk
 #Include RabbitSchemaSettingsModel.ahk
 #Include RabbitSwitcherSettingsModel.ahk
@@ -81,11 +83,7 @@ class RabbitSettingsWorkflow {
             if !(config := api.settings_get_config(settings)) {
                 throw Error(RabbitI18n.Text("frontend.labels_read"))
             }
-            return RabbitBehaviorSettingsModel.ReadStringList(
-                this.rime,
-                config,
-                "menu/alternative_select_labels"
-            )
+            return RabbitConfigValue.ReadStringList(this.rime, config, RabbitMenuSettings.ALTERNATIVE_SELECT_LABELS_PATH)
         } finally {
             if settings {
                 api.custom_settings_destroy(settings)
