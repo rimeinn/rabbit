@@ -21,12 +21,14 @@ NON_CODE = re.compile(r'''(?m)"(?:\x60.|[^"\n])*"|'(?:\x60.|[^'\n])*'|(?:^|(?<=\
 
 def read_modules(root):
     entry = root / "Rabbit.ahk"
-    files = [entry, *sorted((root / "Lib").glob("Rabbit*.ahk"))]
+    files = [entry, *sorted((root / "Lib").glob("*.ahk"))]
     files = [p for p in files if p.name != "RabbitCompiledResources.ahk"]
     edges, references, owners = {}, {}, {}
     errors = []
     for path in files:
         name = path.relative_to(root).as_posix()
+        if not path.name.startswith("Rabbit"):
+            errors.append(f"{name}: first-party module names must start with Rabbit")
         source = BLOCK_COMMENT.sub("", path.read_text(encoding="utf-8-sig"))
         edges[name] = set()
         for argument in INCLUDE.findall(source):
