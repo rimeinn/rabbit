@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -51,14 +51,14 @@ TestRunnerParsesOptions() {
 
 TestRunnerDiscoversClassifiedSuites() {
     local entries := RabbitTestPlan.Discover(A_ScriptDir . "\..\..")
-    local unit := 0, component := 0, integration := 0, packaging := 0, manual := 0, external := 0
+    local unit := 0, component := 0, integration := Map(), packaging := 0, manual := 0, external := 0
     for entry in entries {
         if entry.suite = "unit" {
             unit += 1
         } else if entry.suite = "component" {
             component += 1
         } else if entry.suite = "integration" {
-            integration += 1
+            integration[entry.name] := true
         } else if entry.suite = "packaging" {
             packaging += 1
         } else if entry.suite = "manual" {
@@ -68,7 +68,13 @@ TestRunnerDiscoversClassifiedSuites() {
     }
     AssertTrue(unit > 20, "The runner discovered too few unit entries.")
     AssertTrue(component > 15, "The runner discovered too few component entries.")
-    AssertTrue(integration >= 3, "The runner did not discover the integration suite.")
+    AssertTrue(integration.Count >= 3, "The runner did not discover the integration suite.")
+    for name in ["RabbitRuntimeMaintenanceTests", "RabbitWorkerRecoveryTests"] {
+        AssertTrue(integration.Has(name), "The runner lost the owning maintenance integration test: " . name)
+    }
+    for name in ["RabbitExternalMaintenanceClient", "RabbitOrphanWorkerLauncher"] {
+        AssertTrue(!integration.Has(name), "The runner selected a child-process helper as a test: " . name)
+    }
     AssertEqual(1, packaging, "The compiled-resource packaging entry was not discovered.")
     AssertTrue(manual >= 6, "The runner did not discover manual probes and previews.")
     AssertEqual(0, external, "The migrated plan still contains an external test entry.")

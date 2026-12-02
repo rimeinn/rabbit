@@ -15,7 +15,7 @@ Rabbit 现在使用一个轻量的仓库内测试入口。测试文件按资源�
 | `tests/support/` | `RabbitTestPlan`、`RabbitTestRunner` 和兼容的 `RabbitTestCommon` | 测试基础设施 |
 | `Lib/*/tests/` | 子模块自己的测试 | 保持子模块边界，由 Rabbit 入口提供可发现的适配项 |
 
-`tests/unit/RabbitTests.ahk` 仍然是旧的聚合入口，供现有脚本和用户兼容使用；新的统一入口不会再依赖它的 include 列表。新增测试只需放入最合适的目录并使用 `RunTest` 注册，不需要修改聚合文件。
+`tests/unit/RabbitTests.ahk` 仍然是旧的聚合入口，供现有脚本和用户兼容使用；新的统一入口不会再依赖它的 include 列表。新增测试只需放入最合适的目录并使用 `RunTest` 注册，不需要修改聚合文件。集成套件只发现文件名以 `Test.ahk` 或 `Tests.ahk` 结尾的入口。同目录的子进程辅助脚本由所属集成测试启动。
 
 ## 统一入口
 

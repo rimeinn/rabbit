@@ -73,6 +73,10 @@ class RabbitTestPlan {
             return
         }
         Loop Files, directory . "\*.ahk", "F" {
+            ; Child processes share this directory with their parent for A_ScriptDir and portable-mode paths.
+            if suite = "integration" && !RegExMatch(A_LoopFileName, "i)Tests?\.ahk$") {
+                continue
+            }
             if suite = "unit" && A_LoopFileName = "RabbitTests.ahk" {
                 ; The legacy aggregate remains available as a compatibility
                 ; entry point, but the new runner executes suites per file.
