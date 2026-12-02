@@ -24,6 +24,7 @@
 #Include RabbitLayeredWindow.ahk
 #Include RabbitDirect2D.ahk
 #Include RabbitShadowSurface.ahk
+#Include RabbitShadowRenderer.ahk
 
 class CandidateBox {
     shadow_surface := 0

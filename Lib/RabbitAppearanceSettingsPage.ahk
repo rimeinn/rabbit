@@ -25,6 +25,7 @@
 #Include RabbitUIStyleSnapshot.ahk
 
 #Include RabbitI18n.ahk
+#Include RabbitColorScheme.ahk
 
 class RabbitAppearanceSettingsPage {
     preview_error := ""

@@ -19,6 +19,7 @@
 #Include RabbitWindowTheme.ahk
 
 #Include RabbitI18n.ahk
+#Include RabbitUIStyle.ahk
 
 class RabbitStringListItemDialog extends Gui {
     __New(

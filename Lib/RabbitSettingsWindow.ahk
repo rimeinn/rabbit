@@ -33,6 +33,11 @@
 #Include RabbitSchemaSettingsDialog.ahk
 #Include RabbitStringListItemDialog.ahk
 #Include RabbitWindowTheme.ahk
+#Include RabbitAppearancePreview.ahk
+#Include RabbitDialogPlacement.ahk
+#Include RabbitPopupPlacement.ahk
+#Include RabbitPunctuatorMap.ahk
+#Include RabbitRecognizerPatterns.ahk
 
 class RabbitSettingsWindow extends Gui {
     language_reload_callback := 0

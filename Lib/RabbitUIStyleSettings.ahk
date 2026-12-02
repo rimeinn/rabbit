@@ -20,6 +20,7 @@
 #Include RabbitColorScheme.ahk
 #Include RabbitConfigValue.ahk
 #Include RabbitUIStyleSnapshot.ahk
+#Include RabbitI18n.ahk
 
 class UIStyleSettings {
     rime := 0

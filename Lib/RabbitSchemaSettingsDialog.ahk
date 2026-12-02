@@ -29,6 +29,14 @@
 #Include RabbitWindowTheme.ahk
 
 #Include RabbitI18n.ahk
+#Include RabbitCommon.ahk
+#Include RabbitConfigValue.ahk
+#Include RabbitEngineLists.ahk
+#Include RabbitMonitors.ahk
+#Include RabbitPunctuatorMap.ahk
+#Include RabbitRecognizerPatterns.ahk
+#Include RabbitSchemaSettingsManifest.ahk
+#Include RabbitUIStyle.ahk
 
 class RabbitSchemaSettingsDialog extends Gui {
     static CONTENT_SCROLL_LINE := 32

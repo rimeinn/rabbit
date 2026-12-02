@@ -20,6 +20,8 @@
 #Include RabbitWindowTheme.ahk
 
 #Include RabbitI18n.ahk
+#Include RabbitFontSpec.ahk
+#Include RabbitUIStyle.ahk
 
 class RabbitAdvancedFontSettingsDialog extends Gui {
     static FONT_WEIGHTS => [

@@ -21,6 +21,7 @@
 #Include RabbitWindowTheme.ahk
 
 #Include RabbitI18n.ahk
+#Include RabbitUIStyle.ahk
 
 class RabbitColorSchemeDialog extends Gui {
     __New(

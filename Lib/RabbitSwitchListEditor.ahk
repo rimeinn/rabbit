@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -19,6 +19,7 @@
 #Include RabbitWindowTheme.ahk
 #Include RabbitI18n.ahk
 #Include RabbitConfigToolTip.ahk
+#Include RabbitConfigValue.ahk
 
 ; An in-page editor hosted by RabbitSchemaSettingsDialog's scrollable content panel.
 ; It deliberately keeps entry selection and entry editing in one surface so a switch

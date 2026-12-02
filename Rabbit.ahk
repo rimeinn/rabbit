@@ -29,6 +29,7 @@
 #Include <RabbitDeployerApplication>
 #Include <RabbitDeployerWorkerApplication>
 #Include <RabbitRimeBootstrap>
+#Include <RabbitCompiledResourcePolicy>
 /*@Ahk2Exe-Keep
 #Include Lib\RabbitCompiledResources.ahk
 */

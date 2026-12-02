@@ -267,6 +267,13 @@ jobs:
           name: Icon
           path: Lib
 
+      - name: Check first-party module dependencies
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests -p test_architecture.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/check_architecture.py
+
       - name: Run Rabbit unit tests
         shell: pwsh
         run: |

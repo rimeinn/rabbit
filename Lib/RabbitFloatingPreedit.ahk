@@ -21,6 +21,7 @@
 #Include RabbitDirect2D.ahk
 #Include RabbitShadowSurface.ahk
 #Include RabbitLayeredWindow.ahk
+#Include RabbitShadowRenderer.ahk
 
 class RabbitFloatingPreedit {
     shadow_surface := 0

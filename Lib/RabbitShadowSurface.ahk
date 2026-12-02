@@ -5,6 +5,8 @@
 
 #Include RabbitDirect2D.ahk
 #Include RabbitLayeredWindow.ahk
+#Include RabbitCommon.ahk
+#Include RabbitShadowRenderer.ahk
 
 ; Keep the input/placement HWND unchanged. A separate WS_EX_TRANSPARENT layered
 ; window carries only exterior pixels, so clicks pass through across processes.
