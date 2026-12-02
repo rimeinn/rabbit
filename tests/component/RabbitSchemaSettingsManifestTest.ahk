@@ -806,6 +806,8 @@ TestSchemaSettingsListPersistence() {
     ), [
         "engine/processors/+",
         "engine/processors/@after recognizer",
+        "engine/processors/other",
+        "engine/processors_extra/+",
         "key_binder/bindings/-",
         "key_binder/bindings/@5",
     ], calls)
@@ -827,6 +829,10 @@ TestSchemaSettingsListPersistence() {
     values := RabbitConfigValue.Clone(model.values)
     values["processors"].InsertAt(1, values["processors"].RemoveAt(3))
     AssertTrue(model.Save(values), "The model failed to replace a string list.")
+    AssertTrue(!SchemaSettingsCallsHave(calls, "reset:engine/processors/other"),
+        "Replacing a list cleared a child outside the list operation syntax.")
+    AssertTrue(!SchemaSettingsCallsHave(calls, "reset:engine/processors_extra/+"),
+        "Replacing a list cleared an operation on a sibling path.")
     AssertTrue(
         SchemaSettingsCallsHave(calls, "reset:engine/processors/+"),
         "Replacing a list did not clear an appended patch."
@@ -1318,7 +1324,7 @@ TestSchemaSettingsPunctuatorMapPersistence() {
             ")", "）",
             ",", ["，", ","]
         )
-    ), ["punctuator/full_shape/@legacy"], calls)
+    ), ["punctuator/full_shape/@legacy", "punctuator/full_shape/nested/key", "punctuator/full_shape_extra/k"], calls)
     model := RabbitSchemaSettingsModelProbe(
         rime,
         RabbitSchemaSettingsListLeversProbe(calls),
@@ -1333,6 +1339,10 @@ TestSchemaSettingsPunctuatorMapPersistence() {
     values := RabbitConfigValue.Clone(model.values)
     values["full_shape"]["("]["pair"][1] := "【"
     AssertTrue(model.Save(values), "The schema settings model failed to save a punctuation map.")
+    AssertTrue(SchemaSettingsCallsHave(calls, "reset:punctuator/full_shape/nested/key"),
+        "Replacing a map kept a nested customization.")
+    AssertTrue(!SchemaSettingsCallsHave(calls, "reset:punctuator/full_shape_extra/k"),
+        "Replacing a map cleared a sibling customization.")
     AssertTrue(
         SchemaSettingsCallsHave(calls, "reset:punctuator/full_shape/@legacy"),
         "Replacing a punctuation map did not clear a nested patch."

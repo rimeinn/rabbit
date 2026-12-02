@@ -321,6 +321,12 @@ TestBehaviorRecognizerPatterns() {
         plan := model.GetDeploymentPlan(values)
         AssertTrue(plan.full_workspace_required, "A recognizer setting did not request workspace deployment.")
         calls.Length := 0
+        model.api.rejected_reset := "recognizer/patterns/@legacy"
+        AssertTrue(!model.Save(values), "A failed nested reset was ignored.")
+        AssertTrue(!BehaviorCallsHave(calls, "save:default"), "A partially cleared patch was persisted.")
+        AssertTrue(model.GetDeploymentPlan(values).full_workspace_required, "The failed edit lost its retry state.")
+        model.api.rejected_reset := ""
+        calls.Length := 0
         AssertTrue(model.Save(values), "The behavior model failed to save recognizer settings.")
         AssertTrue(
             BehaviorCallsHave(calls, "set_bool:default:recognizer/use_space:1"),
@@ -415,6 +421,9 @@ class RabbitBehaviorLeversProbe {
     customize_item(settings, key, value) {
         if !value {
             this.calls.Push("reset:" . settings . ":" . key)
+            if HasProp(this, "rejected_reset") && this.rejected_reset = key {
+                return false
+            }
         } else {
             this.calls.Push("item:" . settings . ":" . key . ":" . value.yaml)
         }

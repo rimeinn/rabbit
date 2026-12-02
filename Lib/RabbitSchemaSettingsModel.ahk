@@ -16,6 +16,7 @@
  */
 
 #Include RabbitCommon.ahk
+#Include RabbitConfigPatch.ahk
 #Include RabbitConfigValue.ahk
 #Include RabbitEngineLists.ahk
 #Include RabbitFileField.ahk
@@ -36,6 +37,7 @@ class RabbitSchemaSettingsModel {
         this.rime := rime_api
         this.api := levers_api
         this.schema_id := schema_id
+        this.patch := RabbitConfigPatch(rime_api, levers_api, schema_id . ".custom")
         this.manifest := manifest ? manifest : RabbitSchemaSettingsManifest.Load(schema_id)
         this.values := Map()
         this.last_save_changed := false
@@ -372,24 +374,15 @@ class RabbitSchemaSettingsModel {
             case "boolean": return !!this.api.customize_bool(settings, field.path, value)
             case "integer": return !!this.api.customize_int(settings, field.path, value)
             case "number": return !!this.api.customize_double(settings, field.path, value)
-            case "list", "key_binding_list": return this.CustomizeListField(settings, field, value)
-            case "punctuator_map": return this.CustomizePunctuatorMapField(settings, field, value)
-            case "recognizer_patterns": return this.CustomizeRecognizerPatternsField(settings, field, value)
-            case "switch_list": return this.CustomizeListField(settings, field, value)
+            case "list", "key_binding_list", "switch_list":
+                return this.patch.ClearListOperations(settings, field.path)
+                    && this.CustomizeYamlItem(settings, field.path, value)
+            case "punctuator_map", "recognizer_patterns":
+                return this.patch.ClearSubtree(settings, field.path)
+                    && this.CustomizeYamlItem(settings, field.path, value)
             case "engine_lists": return this.CustomizeEngineListsField(settings, value)
             default: return !!this.api.customize_string(settings, field.path, value)
         }
-    }
-
-    CustomizeListField(settings, field, value) {
-        if !this.ClearListPatchOperations(settings, field.path) {
-            return false
-        }
-        return this.CustomizeYamlItem(settings, field.path, value)
-    }
-
-    ResetListField(settings, field) {
-        return this.ClearListPatchOperations(settings, field.path, true)
     }
 
     CustomizeEngineListsField(settings, value) {
@@ -404,7 +397,7 @@ class RabbitSchemaSettingsModel {
 
     CustomizeEngineListField(settings, name, value) {
         local path := RabbitEngineLists.ListPath(name)
-        return this.ClearListPatchOperations(settings, path) && this.CustomizeYamlItem(settings, path, value)
+        return this.patch.ClearListOperations(settings, path) && this.CustomizeYamlItem(settings, path, value)
     }
 
     ResetEngineListsField(settings, reset_lists := 0) {
@@ -413,7 +406,7 @@ class RabbitSchemaSettingsModel {
             if reset_lists is Map && !reset_lists.Has(name) {
                 continue
             }
-            if !this.ClearListPatchOperations(settings, RabbitEngineLists.ListPath(name), true) {
+            if !this.patch.ClearListOperations(settings, RabbitEngineLists.ListPath(name), true) {
                 return false
             }
         }
@@ -425,7 +418,7 @@ class RabbitSchemaSettingsModel {
         local name
         for name in RabbitEngineLists.NAMES {
             if reset_lists is Map && reset_lists.Has(name) {
-                if !this.ClearListPatchOperations(settings, RabbitEngineLists.ListPath(name), true) {
+                if !this.patch.ClearListOperations(settings, RabbitEngineLists.ListPath(name), true) {
                     return false
                 }
             } else if !current || !RabbitConfigValue.ValuesEqual(value[name], current[name]) {
@@ -438,76 +431,11 @@ class RabbitSchemaSettingsModel {
     }
 
     ResetField(settings, field) {
-        return field.type = "punctuator_map" ? this.ResetPunctuatorMapField(settings, field)
-            : field.type = "recognizer_patterns" ? this.ResetRecognizerPatternsField(settings, field)
-            : field.type = "engine_lists" ? this.ResetEngineListsField(settings)
-            : this.ResetListField(settings, field)
-    }
-
-    CustomizePunctuatorMapField(settings, field, value) {
-        if !this.ClearPunctuatorMapPatchOperations(settings, field.path) {
-            return false
+        switch field.type {
+            case "punctuator_map", "recognizer_patterns": return this.patch.ClearSubtree(settings, field.path)
+            case "engine_lists": return this.ResetEngineListsField(settings)
+            default: return this.patch.ClearListOperations(settings, field.path, true)
         }
-        return this.CustomizeYamlItem(settings, field.path, value)
-    }
-
-    ResetPunctuatorMapField(settings, field) {
-        return this.ClearPunctuatorMapPatchOperations(settings, field.path, true)
-    }
-
-    CustomizeRecognizerPatternsField(settings, field, value) {
-        if !this.ClearRecognizerPatternsPatchOperations(settings, field.path) {
-            return false
-        }
-        return this.CustomizeYamlItem(settings, field.path, value)
-    }
-
-    ResetRecognizerPatternsField(settings, field) {
-        return this.ClearRecognizerPatternsPatchOperations(settings, field.path, true)
-    }
-
-    ClearRecognizerPatternsPatchOperations(settings, path, reset_value := false) {
-        local key, keys := Map(path, true)
-        if !reset_value {
-            ; Writing the whole map still owns the exact path and all nested patches.
-            keys[path] := true
-        }
-        for key in this.GetExistingRecognizerPatternsPatchOperations(path) {
-            keys[key] := true
-        }
-        for key in keys {
-            if !this.api.customize_item(settings, key, 0) {
-                return false
-            }
-        }
-        return true
-    }
-
-    GetExistingRecognizerPatternsPatchOperations(path) {
-        local config := 0, iter := 0, key
-        local result := []
-        if !HasMethod(this.rime, "user_config_open")
-            || !(config := this.rime.user_config_open(this.schema_id . ".custom")) {
-            return result
-        }
-        try {
-            if !(iter := this.rime.config_begin_map(config, "patch")) {
-                return result
-            }
-            try {
-                while this.rime.config_next(iter) {
-                    key := iter.key
-                    if key = path || SubStr(key, 1, StrLen(path) + 1) = path . "/" {
-                        result.Push(key)
-                    }
-                }
-            } finally {
-                this.rime.config_end(iter)
-            }
-        } finally {
-            this.rime.config_close(config)
-        }
-        return result
     }
 
     ReadEngineLists(config) {
@@ -524,102 +452,6 @@ class RabbitSchemaSettingsModel {
             result[name] := this.ReadListField(config, field)
         }
         return RabbitEngineLists.Validate(result)
-    }
-
-    ClearPunctuatorMapPatchOperations(settings, path, reset_value := false) {
-        local key, keys := Map(path, true)
-        if !reset_value {
-            ; Writing the whole map still owns the exact path and all nested patches.
-            keys[path] := true
-        }
-        for key in this.GetExistingPunctuatorMapPatchOperations(path) {
-            keys[key] := true
-        }
-        for key in keys {
-            if !this.api.customize_item(settings, key, 0) {
-                return false
-            }
-        }
-        return true
-    }
-
-    GetExistingPunctuatorMapPatchOperations(path) {
-        local config := 0, iter := 0, key
-        local result := []
-        if !HasMethod(this.rime, "user_config_open")
-            || !(config := this.rime.user_config_open(this.schema_id . ".custom")) {
-            return result
-        }
-        try {
-            if !(iter := this.rime.config_begin_map(config, "patch")) {
-                return result
-            }
-            try {
-                while this.rime.config_next(iter) {
-                    key := iter.key
-                    if key = path || SubStr(key, 1, StrLen(path) + 1) = path . "/" {
-                        result.Push(key)
-                    }
-                }
-            } finally {
-                this.rime.config_end(iter)
-            }
-        } finally {
-            this.rime.config_close(config)
-        }
-        return result
-    }
-
-    ClearListPatchOperations(settings, path, reset_value := false) {
-        local key, keys := Map(path . "/+", true, path . "/-", true)
-        if reset_value {
-            keys[path] := true
-        }
-        for key in this.GetExistingListPatchOperations(path) {
-            keys[key] := true
-        }
-        for key in keys {
-            if !this.api.customize_item(settings, key, 0) {
-                return false
-            }
-        }
-        return true
-    }
-
-    GetExistingListPatchOperations(path) {
-        local config := 0, iter := 0, key
-        local result := []
-        if !HasMethod(this.rime, "user_config_open")
-            || !(config := this.rime.user_config_open(this.schema_id . ".custom")) {
-            return result
-        }
-        try {
-            if !(iter := this.rime.config_begin_map(config, "patch")) {
-                return result
-            }
-            try {
-                while this.rime.config_next(iter) {
-                    key := iter.key
-                    if this.IsListPatchOperation(key, path) {
-                        result.Push(key)
-                    }
-                }
-            } finally {
-                this.rime.config_end(iter)
-            }
-        } finally {
-            this.rime.config_close(config)
-        }
-        return result
-    }
-
-    IsListPatchOperation(key, path) {
-        local operation
-        if SubStr(key, 1, StrLen(path) + 1) != path . "/" {
-            return false
-        }
-        operation := SubStr(key, StrLen(path) + 2)
-        return operation = "+" || operation = "-" || SubStr(operation, 1, 1) = "@"
     }
 
     CustomizeYamlItem(settings, key, value) {

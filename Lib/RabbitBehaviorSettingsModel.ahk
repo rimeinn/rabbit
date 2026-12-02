@@ -17,6 +17,7 @@
  */
 
 #Include RabbitCommon.ahk
+#Include RabbitConfigPatch.ahk
 #Include RabbitConfigValue.ahk
 #Include RabbitDeploymentPlan.ahk
 #Include RabbitMenuSettings.ahk
@@ -41,6 +42,7 @@ class RabbitBehaviorSettingsModel {
         this.rime := rime_api
         this.settings := 0
         this.default_settings := 0
+        this.default_patch := RabbitConfigPatch(rime_api, levers_api, "default.custom")
         this.disposed := false
 
         try {
@@ -498,6 +500,7 @@ class RabbitBehaviorSettingsModel {
     SaveDefaultSettings(values) {
         local key
         local original := this.original_values
+        local labels_path := RabbitMenuSettings.ALTERNATIVE_SELECT_LABELS_PATH
         if !this.api.load_settings(this.default_settings) {
             return false
         }
@@ -524,13 +527,13 @@ class RabbitBehaviorSettingsModel {
             return false
         }
         if HasProp(values, "alternative_select_labels_reset") && values.alternative_select_labels_reset {
-            if !this.ClearAlternativeSelectLabelsPatch() {
+            if !this.default_patch.ClearSubtree(this.default_settings, labels_path) {
                 return false
             }
         } else if !RabbitConfigValue.ValuesEqual(
                 values.alternative_select_labels,
                 original.alternative_select_labels
-            ) && !this.CustomizeAlternativeSelectLabels(values.alternative_select_labels) {
+            ) && !this.ReplaceDefaultSubtree(labels_path, values.alternative_select_labels) {
             return false
         }
         if values.alternative_select_keys != original.alternative_select_keys
@@ -580,13 +583,13 @@ class RabbitBehaviorSettingsModel {
         if HasProp(values, "punctuator_maps") && this.HasPunctuatorChanges(values) {
             for path in RabbitPunctuatorMap.PATHS {
                 if HasProp(values, "punctuator_reset_fields") && values.punctuator_reset_fields.Has(path) {
-                    if !this.ClearPunctuatorMapPatch(path) {
+                    if !this.default_patch.ClearSubtree(this.default_settings, path) {
                         return false
                     }
                 } else if !RabbitConfigValue.ValuesEqual(
                     values.punctuator_maps[path],
                     original.punctuator_maps[path]
-                ) && !this.CustomizePunctuatorMap(path, values.punctuator_maps[path]) {
+                ) && !this.ReplaceDefaultSubtree(path, values.punctuator_maps[path]) {
                     return false
                 }
             }
@@ -603,163 +606,22 @@ class RabbitBehaviorSettingsModel {
             if HasProp(values, "recognizer_reset_fields") && values.recognizer_reset_fields.Has(
                 RabbitRecognizerPatterns.PATH
             ) {
-                if !this.ClearRecognizerPatternsPatch() {
+                if !this.default_patch.ClearSubtree(this.default_settings, RabbitRecognizerPatterns.PATH) {
                     return false
                 }
             } else if !RabbitConfigValue.ValuesEqual(
                 values.recognizer_patterns,
                 original.recognizer_patterns
-            ) && !this.CustomizeRecognizerPatterns(values.recognizer_patterns) {
+            ) && !this.ReplaceDefaultSubtree(RabbitRecognizerPatterns.PATH, values.recognizer_patterns) {
                 return false
             }
         }
         return !!this.api.save_settings(this.default_settings)
     }
 
-    CustomizePunctuatorMap(path, value) {
-        if !this.ClearPunctuatorMapPatch(path) {
-            return false
-        }
-        return this.CustomizeYamlItem(this.default_settings, path, value)
-    }
-
-    CustomizeAlternativeSelectLabels(value) {
-        if !this.ClearAlternativeSelectLabelsPatch() {
-            return false
-        }
-        return this.CustomizeYamlItem(
-            this.default_settings,
-            RabbitMenuSettings.ALTERNATIVE_SELECT_LABELS_PATH,
-            value
-        )
-    }
-
-    ClearAlternativeSelectLabelsPatch() {
-        local key, keys := Map(RabbitMenuSettings.ALTERNATIVE_SELECT_LABELS_PATH, true)
-        for key in this.GetExistingAlternativeSelectLabelsPatchKeys() {
-            keys[key] := true
-        }
-        for key in keys {
-            if !this.api.customize_item(this.default_settings, key, 0) {
-                return false
-            }
-        }
-        return true
-    }
-
-    GetExistingAlternativeSelectLabelsPatchKeys() {
-        local config := 0, iter := 0, key, result := []
-        if !HasMethod(this.rime, "user_config_open")
-            || !(config := this.rime.user_config_open("default.custom")) {
-            return result
-        }
-        try {
-            if !(iter := this.rime.config_begin_map(config, "patch")) {
-                return result
-            }
-            try {
-                while this.rime.config_next(iter) {
-                    key := iter.key
-                    if key = RabbitMenuSettings.ALTERNATIVE_SELECT_LABELS_PATH
-                        || SubStr(key, 1, StrLen(RabbitMenuSettings.ALTERNATIVE_SELECT_LABELS_PATH) + 1)
-                            = RabbitMenuSettings.ALTERNATIVE_SELECT_LABELS_PATH . "/" {
-                        result.Push(key)
-                    }
-                }
-            } finally {
-                this.rime.config_end(iter)
-            }
-        } finally {
-            this.rime.config_close(config)
-        }
-        return result
-    }
-
-    ClearPunctuatorMapPatch(path) {
-        local key, keys := Map(path, true)
-        for key in this.GetExistingPunctuatorMapPatchKeys(path) {
-            keys[key] := true
-        }
-        for key in keys {
-            if !this.api.customize_item(this.default_settings, key, 0) {
-                return false
-            }
-        }
-        return true
-    }
-
-    GetExistingPunctuatorMapPatchKeys(path) {
-        local config := 0, iter := 0, key, result := []
-        if !HasMethod(this.rime, "user_config_open")
-            || !(config := this.rime.user_config_open("default.custom")) {
-            return result
-        }
-        try {
-            if !(iter := this.rime.config_begin_map(config, "patch")) {
-                return result
-            }
-            try {
-                while this.rime.config_next(iter) {
-                    key := iter.key
-                    if key = path || SubStr(key, 1, StrLen(path) + 1) = path . "/" {
-                        result.Push(key)
-                    }
-                }
-            } finally {
-                this.rime.config_end(iter)
-            }
-        } finally {
-            this.rime.config_close(config)
-        }
-        return result
-    }
-
-    CustomizeRecognizerPatterns(value) {
-        if !this.ClearRecognizerPatternsPatch() {
-            return false
-        }
-        return this.CustomizeYamlItem(this.default_settings, RabbitRecognizerPatterns.PATH, value)
-    }
-
-    ClearRecognizerPatternsPatch() {
-        local key, keys := Map(RabbitRecognizerPatterns.PATH, true)
-        for key in this.GetExistingRecognizerPatternsPatchKeys() {
-            keys[key] := true
-        }
-        for key in keys {
-            if !this.api.customize_item(this.default_settings, key, 0) {
-                return false
-            }
-        }
-        return true
-    }
-
-    GetExistingRecognizerPatternsPatchKeys() {
-        local config := 0, iter := 0, key, result := []
-        if !HasMethod(this.rime, "user_config_open")
-            || !(config := this.rime.user_config_open("default.custom")) {
-            return result
-        }
-        try {
-            if !(iter := this.rime.config_begin_map(config, "patch")) {
-                return result
-            }
-            try {
-                while this.rime.config_next(iter) {
-                    key := iter.key
-                    if key = RabbitRecognizerPatterns.PATH
-                        || SubStr(key, 1, StrLen(RabbitRecognizerPatterns.PATH) + 1)
-                            = RabbitRecognizerPatterns.PATH . "/" {
-                        result.Push(key)
-                    }
-                }
-            } finally {
-                this.rime.config_end(iter)
-            }
-        } finally {
-            this.rime.config_close(config)
-        }
-        return result
+    ReplaceDefaultSubtree(path, value) {
+        return this.default_patch.ClearSubtree(this.default_settings, path)
+            && this.CustomizeYamlItem(this.default_settings, path, value)
     }
 
     CustomizeBindings(bindings, original_length) {
