@@ -32,16 +32,8 @@ class RabbitConfigSnapshot {
         this._schema_icon := this.CopyMap(this.GetValue(values, "schema_icon", Map()))
     }
 
-    GetPresetProcessAscii() {
-        return this.CopyMap(this._preset_process_ascii)
-    }
-
-    TryGetPresetProcessAscii(process_name, &ascii_mode) {
-        if !this._preset_process_ascii.Has(process_name) {
-            return false
-        }
-        ascii_mode := this._preset_process_ascii[process_name]
-        return true
+    GetPresetProcessAscii(process_name) {
+        return this._preset_process_ascii.Get(process_name, false)
     }
 
     TryGetSchemaIcon(schema_id, &icon_path) {

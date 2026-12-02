@@ -42,7 +42,7 @@ TestConfigSnapshotCollections() {
         "The config snapshot retained its scalar source."
     )
     AssertTrue(
-        config.TryGetPresetProcessAscii("code.exe", &ascii_mode) && ascii_mode,
+        config.GetPresetProcessAscii("code.exe"),
         "The config snapshot retained its process-mode Map."
     )
     AssertTrue(
@@ -50,11 +50,9 @@ TestConfigSnapshotCollections() {
         "The config snapshot retained its schema-icon Map."
     )
 
-    local returned_modes := config.GetPresetProcessAscii()
-    returned_modes["code.exe"] := false
     AssertTrue(
-        config.TryGetPresetProcessAscii("code.exe", &ascii_mode) && ascii_mode,
-        "The config snapshot exposed its process-mode Map."
+        !config.GetPresetProcessAscii(""),
+        "An unconfigured process did not default to Chinese input."
     )
 }
 

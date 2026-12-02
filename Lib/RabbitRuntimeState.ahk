@@ -28,7 +28,7 @@ class RabbitRuntimeState {
         this.config := config
         this.input_suspension := input_suspension ? input_suspension : RabbitInputSuspension()
         this.tray := 0
-        this.process_ascii := config.GetPresetProcessAscii()
+        this.process_ascii := Map()
         this.on_tray_icon_click := false
         this.tray_click_window := 0
         this.tray_click_process := ""
@@ -169,19 +169,11 @@ class RabbitRuntimeState {
         current := !!this.rime.get_option(this.session_id, "ascii_mode")
         if use_target {
             this.process_ascii[proc_name] := !!target
-        } else if this.process_ascii.Has(proc_name) {
-            target := this.process_ascii[proc_name]
-            if current !== target {
-                this.rime.set_option(this.session_id, "ascii_mode", target)
-            }
-        } else if this.config.TryGetPresetProcessAscii(proc_name, &target) {
-            this.process_ascii[proc_name] := !!target
-            if current !== target {
-                this.rime.set_option(this.session_id, "ascii_mode", target)
-            }
         } else {
-            target := false
-            this.process_ascii[proc_name] := !!target
+            if !this.process_ascii.Has(proc_name) {
+                this.process_ascii[proc_name] := this.config.GetPresetProcessAscii(proc_name)
+            }
+            target := this.process_ascii[proc_name]
             if current !== target {
                 this.rime.set_option(this.session_id, "ascii_mode", target)
             }
