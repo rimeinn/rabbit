@@ -18,6 +18,7 @@
 
 #Include ..\support\RabbitTestCommon.ahk
 #Include ..\..\Lib\RabbitI18n.ahk
+#Include ..\..\Lib\RabbitLocaleCatalog.ahk
 #Include ..\..\Lib\RabbitLocaleFallback.ahk
 
 RunTest("translation catalogs and fallback", TestRabbitI18n.Bind())
@@ -70,7 +71,6 @@ TestRabbitI18nValidation() {
         AssertEqual("B: {second} {second}",
             RabbitI18n.Text("test.message", Map("first", "{second}", "second", "B")),
             "Substitution changed placeholder-looking user data.")
-        AssertEqual("line`nnext\n", RabbitI18n.Decode("line\nnext\\n"), "Escapes were decoded incorrectly.")
         AssertEqual(4, RabbitI18n.Validate(Map("a", "{name}", "b", "text"),
             Map("a", "{other}", "extra", "text")).Length, "Catalog errors were not detected.")
     } finally {
@@ -80,7 +80,12 @@ TestRabbitI18nValidation() {
 
 TestRabbitI18nParser() {
     local path := A_Temp . "\rabbit-i18n-" . DllCall("GetCurrentProcessId") . ".ini"
-    local catalog, rejected, content
+    local catalog, rejected, content, source_order := []
+    catalog := RabbitLocaleCatalog.Parse("[test]`nz=line\nnext\\n`nZ=capital", path, source_order)
+    AssertEqual("line`nnext\n", catalog["test.z"], "Escapes were decoded incorrectly.")
+    AssertEqual("capital", catalog["test.Z"], "The catalog lost case-sensitive keys.")
+    AssertEqual("test.z", source_order[1], "The fallback generator lost the first key's source order.")
+    AssertEqual("test.Z", source_order[2], "The fallback generator lost the second key's source order.")
     try {
         FileAppend("[test]`nmessage=你好=a;b\nnext`n", path, "UTF-8-RAW")
         catalog := RabbitI18n.ReadCatalog(path)

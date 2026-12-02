@@ -17,6 +17,7 @@
  */
 
 #Include RabbitCommon.ahk
+#Include RabbitLocaleCatalog.ahk
 #Include RabbitLocaleFallback.ahk
 
 class RabbitI18n {
@@ -213,49 +214,9 @@ class RabbitI18n {
     }
 
     static ReadCatalog(path) {
-        local result := Map(), section := "", line, match, key
-        result.CaseSense := "On"
-        if !FileExist(path) {
-            return result
-        }
-        ; Read UTF-8 explicitly: Windows profile APIs assume ANSI for BOM-less INI files.
-        for line in StrSplit(FileRead(path, "UTF-8"), "`n", "`r") {
-            line := Trim(line)
-            if !line || SubStr(line, 1, 1) = ";" {
-                continue
-            }
-            if RegExMatch(line, "^\[([a-zA-Z0-9_]+)\]$", &match) {
-                section := match[1]
-            } else if section && RegExMatch(line, "^([a-zA-Z0-9_]+)=(.*)$", &match) {
-                key := section . "." . match[1]
-                if result.Has(key) {
-                    throw Error("Duplicate translation key: " . key, , path)
-                }
-                result[key] := this.Decode(match[2])
-            } else {
-                throw Error("Invalid translation line: " . line, , path)
-            }
-        }
-        return result
-    }
-
-    static Decode(value) {
-        local result := "", index := 1, char, escaped
-        while index <= StrLen(value) {
-            char := SubStr(value, index++, 1)
-            if char = "\" && index <= StrLen(value) {
-                escaped := SubStr(value, index++, 1)
-                switch escaped {
-                    case "n": result .= "`n"
-                    case "r": result .= "`r"
-                    case "\": result .= "\"
-                    default: throw Error("Unknown translation escape: \" . escaped)
-                }
-            } else {
-                result .= char
-            }
-        }
-        return result
+        ; Windows profile APIs assume ANSI for BOM-less INI files.
+        local source := FileExist(path) ? FileRead(path, "UTF-8") : ""
+        return RabbitLocaleCatalog.Parse(source, path)
     }
 
     static Text(key, values := 0) {
