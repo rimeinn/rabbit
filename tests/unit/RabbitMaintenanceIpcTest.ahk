@@ -20,6 +20,7 @@
 
 RunTest("maintenance IPC validates and deduplicates requests", TestMaintenanceIpcValidation.Bind())
 RunTest("maintenance IPC reports busy requests", TestMaintenanceIpcBusy.Bind())
+RunTest("maintenance IPC replays the last 128 distinct requests", TestMaintenanceIpcReplayWindow.Bind())
 RunTest("maintenance IPC creates unpredictable request tokens", TestMaintenanceIpcToken.Bind())
 
 TestMaintenanceIpcValidation() {
@@ -78,6 +79,30 @@ TestMaintenanceIpcBusy() {
     )
 }
 
+TestMaintenanceIpcReplayWindow() {
+    local token := "00112233445566778899aabbccddeeff", calls := []
+    local server := RabbitMaintenanceIpcServerProbe(token, (*) => (calls.Push(true), calls.Length > 1))
+    local oldest := "ffffffffffffffffffffffffffffffff", newest := "00000000000000000000000000000000"
+    local invalid := "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+
+    Send(id, operation := "sync", body := "v1") {
+        return server.HandleRequest(RabbitMaintenanceIpcClient.BuildPayload(42, id, token, operation, body), 42)
+    }
+
+    AssertEqual(RabbitMaintenanceIpcServer.BUSY, Send(oldest), "The first response was not recorded as busy.")
+    AssertEqual(RabbitMaintenanceIpcServer.INVALID, Send(invalid, "deploy", "bad"), "A bad plan was accepted.")
+    Loop 126 {
+        Send(Format("{:032x}", A_Index))
+    }
+    AssertEqual(RabbitMaintenanceIpcServer.BUSY, Send(StrUpper(oldest)), "A retry changed its busy response.")
+    AssertEqual(RabbitMaintenanceIpcServer.INVALID, Send(invalid), "A retry changed its invalid response.")
+    AssertEqual(RabbitMaintenanceIpcServer.ACCEPTED, Send(newest), "A new request was not accepted.")
+    AssertEqual(RabbitMaintenanceIpcServer.ACCEPTED, Send(newest), "A retry changed its accepted response.")
+    AssertEqual(128, calls.Length, "The newest request was submitted again at the cache limit.")
+    AssertEqual(RabbitMaintenanceIpcServer.ACCEPTED, Send(oldest), "Retrying a cached request changed its age.")
+    AssertEqual(129, calls.Length, "The oldest distinct request stayed cached after the limit.")
+}
+
 TestMaintenanceIpcToken() {
     local first_token := RabbitCreateIpcToken()
     local second_token := RabbitCreateIpcToken()
@@ -90,7 +115,6 @@ class RabbitMaintenanceIpcServerProbe extends RabbitMaintenanceIpcServer {
     __New(token, submit_callback) {
         this.token := token
         this.submit_callback := submit_callback
-        this.requests := Map()
         this.disposed := false
     }
 }

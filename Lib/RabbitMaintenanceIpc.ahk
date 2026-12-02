@@ -24,11 +24,13 @@ class RabbitMaintenanceIpcServer {
     static ACCEPTED := 1
     static BUSY := 2
     static INVALID := 3
+    static REQUEST_HISTORY_LIMIT := 128
+
+    recent_requests := []
 
     __New(submit_callback) {
         this.submit_callback := submit_callback
         this.token := RabbitCreateIpcToken()
-        this.requests := Map()
         this.message_callback := this.OnCopyData.Bind(this)
         this.window := Gui("+ToolWindow -Caption", RabbitMaintenanceIpcServer.TITLE_PREFIX . this.token)
         this.window.Show("Hide")
@@ -57,9 +59,11 @@ class RabbitMaintenanceIpcServer {
             || fields[4] != this.token || !RegExMatch(fields[3], "^[0-9A-Fa-f]{32}$") {
             return RabbitMaintenanceIpcServer.INVALID
         }
-        local request_id := StrLower(fields[3])
-        if this.requests.Has(request_id) {
-            return this.requests[request_id]
+        local request_id := StrLower(fields[3]), request
+        for request in this.recent_requests {
+            if StrCompare(request.id, request_id, true) = 0 {
+                return request.result
+            }
         }
         local result := RabbitMaintenanceIpcServer.INVALID
         try {
@@ -78,13 +82,10 @@ class RabbitMaintenanceIpcServer {
                         : RabbitMaintenanceIpcServer.BUSY
             }
         }
-        this.requests[request_id] := result
-        if this.requests.Count > 128 {
-            for oldest_id in this.requests {
-                this.requests.Delete(oldest_id)
-                break
-            }
+        if this.recent_requests.Length = RabbitMaintenanceIpcServer.REQUEST_HISTORY_LIMIT {
+            this.recent_requests.RemoveAt(1)
         }
+        this.recent_requests.Push({id: request_id, result: result})
         return result
     }
 
