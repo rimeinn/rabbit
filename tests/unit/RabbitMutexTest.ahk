@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -19,25 +19,39 @@
 #Include ..\..\Lib\RabbitCommon.ahk
 
 RunTest("application and deployment mutexes are independent", TestIndependentMutexes.Bind())
+RunTest("a non-mutex name collision reports acquisition failure", TestInvalidMutexObject.Bind())
 
 TestIndependentMutexes() {
-    local application := RabbitApplicationMutex()
-    local duplicate_application := RabbitApplicationMutex()
-    local deployment := RabbitDeploymentMutex()
+    local suffix := "-test-" . ProcessExist()
+    local application := RabbitNamedMutex(RabbitApplicationMutex().name . suffix)
+    local duplicate_application := RabbitNamedMutex(application.name)
+    local deployment := RabbitNamedMutex(RabbitDeploymentMutex().name . suffix)
     try {
-        AssertTrue(application.Create(), "The application mutex could not be created.")
-        AssertEqual(0, application.lasterr, "The application mutex already existed before the test.")
-        AssertTrue(deployment.Create(), "The deployment mutex could not be created beside the application mutex.")
-        AssertEqual(0, deployment.lasterr, "The application mutex blocked the deployment mutex.")
-        AssertTrue(duplicate_application.Create(), "The duplicate application mutex did not return a handle.")
-        AssertEqual(
-            ERROR_ALREADY_EXISTS,
-            duplicate_application.lasterr,
-            "A second application mutex was not reported as an existing instance."
-        )
+        AssertTrue(application.TryAcquire(), "The application gate could not be acquired.")
+        AssertTrue(deployment.TryAcquire(), "The application gate blocked the independent deployment gate.")
+        AssertTrue(!duplicate_application.TryAcquire(), "A second process could enter the same application gate.")
+        AssertTrue(duplicate_application.busy, "An existing application gate was not reported as busy.")
+        AssertEqual(0, duplicate_application.handle, "The busy gate retained a duplicate kernel handle.")
+        application.Close()
+        AssertTrue(duplicate_application.TryAcquire(), "The application gate could not be acquired after release.")
+        AssertTrue(!duplicate_application.busy, "The successful retry retained the previous busy result.")
     } finally {
         duplicate_application.Close()
         deployment.Close()
         application.Close()
+    }
+}
+
+TestInvalidMutexObject() {
+    local mutex := RabbitNamedMutex("Rabbit-test-event-" . ProcessExist())
+    local event := DllCall("CreateEvent", "Ptr", 0, "Int", false, "Int", false, "Str", mutex.name, "Ptr")
+    AssertTrue(event, "The test event could not be created.")
+    try {
+        AssertTrue(!mutex.TryAcquire(), "The mutex acquired the name of a different kernel object.")
+        AssertTrue(!mutex.busy, "A creation failure was confused with a busy maintenance gate.")
+        AssertEqual(0, mutex.handle, "The failed acquisition retained a handle.")
+    } finally {
+        mutex.Close()
+        DllCall("CloseHandle", "Ptr", event)
     }
 }

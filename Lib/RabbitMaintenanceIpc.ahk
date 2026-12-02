@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -170,15 +170,6 @@ class RabbitMaintenanceIpcClient {
         }
         return 0
     }
-}
-
-RabbitAcquireApplicationStartupGate() {
-    local mutex := RabbitApplicationMutex()
-    if !mutex.Create() || mutex.lasterr == ERROR_ALREADY_EXISTS {
-        mutex.Close()
-        return 0
-    }
-    return mutex
 }
 
 RabbitCreateIpcToken() {

@@ -32,8 +32,7 @@ class RabbitDeployerContext {
         if this.rime_initialized {
             return
         }
-        if !this.mutex.Create() || this.mutex.lasterr == ERROR_ALREADY_EXISTS {
-            this.mutex.Close()
+        if !this.mutex.TryAcquire() {
             throw Error(RabbitI18n.Text("frontend.deploy_busy"))
         }
         try {

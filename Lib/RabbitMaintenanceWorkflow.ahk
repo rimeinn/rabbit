@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -45,20 +45,17 @@ class RabbitMaintenanceWorkflow {
             return this.DeployUnlocked(plan)
         }
         local mutex := this.CreateMutex()
-        if !mutex.Create() {
+        if !mutex.TryAcquire() {
+            if mutex.busy && report_errors {
+                MsgBox(
+                    RabbitI18n.Text("frontend.deploy_busy_deferred"),
+                    RabbitI18n.Text("about.message_title"),
+                    "Ok Iconi"
+                )
+            }
             return 1
         }
         try {
-            if mutex.lasterr == ERROR_ALREADY_EXISTS {
-                if report_errors {
-                    MsgBox(
-                        RabbitI18n.Text("frontend.deploy_busy_deferred"),
-                        RabbitI18n.Text("about.message_title"),
-                        "Ok Iconi"
-                    )
-                }
-                return 1
-            }
             return this.DeployUnlocked(plan)
         } finally {
             mutex.Close()
@@ -91,14 +88,13 @@ class RabbitMaintenanceWorkflow {
             return this.SyncUserDataUnlocked()
         }
         local mutex := this.CreateMutex()
-        if !mutex.Create() {
+        if !mutex.TryAcquire() {
+            if mutex.busy {
+                MsgBox(RabbitI18n.Text("frontend.deploy_busy"), RabbitI18n.Text("about.message_title"), "Ok Iconi")
+            }
             return 1
         }
         try {
-            if mutex.lasterr == ERROR_ALREADY_EXISTS {
-                MsgBox(RabbitI18n.Text("frontend.deploy_busy"), RabbitI18n.Text("about.message_title"), "Ok Iconi")
-                return 1
-            }
             return this.SyncUserDataUnlocked()
         } finally {
             mutex.Close()
@@ -138,21 +134,8 @@ class RabbitMaintenanceWorkflow {
     }
 
     CreateDictionarySettingsModel() {
-        return RabbitDictionarySettingsModel(
-            this.rime,
-            RimeLeversApi(this.rime),
-            (*) => RabbitMaintenanceOwnedMutex()
-        )
-    }
-}
-
-class RabbitMaintenanceOwnedMutex {
-    lasterr := 0
-
-    Create() {
-        return true
-    }
-
-    Close() {
+        ; An externally locked workflow borrows the deployment mutex from its deployer context.
+        local mutex_factory := this.lock_operations ? this.CreateMutex.Bind(this) : 0
+        return RabbitDictionarySettingsModel(this.rime, RimeLeversApi(this.rime), mutex_factory)
     }
 }

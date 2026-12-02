@@ -155,7 +155,7 @@ TestFrontendStartupWaitsForDeploymentOwnership() {
 
     AssertTrue(application.StartFrontendRuntime(), "The frontend runtime did not start.")
     AssertEqual(
-        "gate_create:busy,gate_close:busy,wait,gate_create:free,runtime_create,runtime_start,gate_close:free",
+        "gate_create:busy,wait,gate_create:free,runtime_create,runtime_start,gate_close:free",
         JoinApplicationCalls(calls),
         "The frontend initialized while a deployment worker still owned Rime."
     )
@@ -198,13 +198,11 @@ class RabbitApplicationDeploymentGateProbe {
     __New(calls, busy) {
         this.calls := calls
         this.busy := busy
-        this.lasterr := 0
     }
 
-    Create() {
-        this.lasterr := this.busy ? ERROR_ALREADY_EXISTS : 0
+    TryAcquire() {
         this.calls.Push("gate_create:" . (this.busy ? "busy" : "free"))
-        return true
+        return !this.busy
     }
 
     Close() {

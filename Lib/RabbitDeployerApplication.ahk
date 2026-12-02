@@ -28,7 +28,7 @@
 class RabbitDeployerApplication {
     __New(rime_api) {
         this.context := RabbitDeployerContext(rime_api)
-        this.application_gate := 0
+        this.application_gate := RabbitApplicationMutex()
         this.exit_callback := this.OnExit.Bind(this)
         this.shutting_down := false
     }
@@ -44,8 +44,7 @@ class RabbitDeployerApplication {
         if ipc_result.found {
             return ipc_result.result = RabbitMaintenanceIpcServer.ACCEPTED ? 0 : 1
         }
-        this.application_gate := RabbitAcquireApplicationStartupGate()
-        if !this.application_gate {
+        if !this.application_gate.TryAcquire() {
             return 1
         }
 

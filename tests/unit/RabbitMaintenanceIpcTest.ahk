@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -20,7 +20,6 @@
 
 RunTest("maintenance IPC validates and deduplicates requests", TestMaintenanceIpcValidation.Bind())
 RunTest("maintenance IPC reports busy requests", TestMaintenanceIpcBusy.Bind())
-RunTest("maintenance IPC guards standalone deployment from application startup", TestApplicationStartupGate.Bind())
 RunTest("maintenance IPC creates unpredictable request tokens", TestMaintenanceIpcToken.Bind())
 
 TestMaintenanceIpcValidation() {
@@ -77,23 +76,6 @@ TestMaintenanceIpcBusy() {
         server.HandleRequest(payload, 42),
         "The IPC server did not report a busy coordinator."
     )
-}
-
-TestApplicationStartupGate() {
-    local application_mutex := RabbitApplicationMutex()
-    try {
-        AssertTrue(application_mutex.Create(), "The application mutex could not be created.")
-        AssertEqual(
-            0,
-            RabbitAcquireApplicationStartupGate(),
-            "Standalone deployment acquired the startup gate beside a resident application."
-        )
-    } finally {
-        application_mutex.Close()
-    }
-    local startup_gate := RabbitAcquireApplicationStartupGate()
-    AssertTrue(startup_gate is RabbitApplicationMutex, "Standalone deployment could not acquire the startup gate.")
-    startup_gate.Close()
 }
 
 TestMaintenanceIpcToken() {

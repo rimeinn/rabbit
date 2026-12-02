@@ -179,14 +179,13 @@ WorkflowCallsHave(calls, expected) {
 }
 
 class RabbitDeployerWorkflowProbe extends RabbitMaintenanceWorkflow {
-    __New(rime_api, calls, lock_operations := true, mutex_lasterr := 0) {
+    __New(rime_api, calls, lock_operations := true) {
         this.calls := calls
-        this.mutex_lasterr := mutex_lasterr
         super.__New(rime_api, lock_operations)
     }
 
     CreateMutex() {
-        return RabbitDeployerWorkflowMutexProbe(this.calls, this.mutex_lasterr)
+        return RabbitDeployerWorkflowMutexProbe(this.calls)
     }
 }
 
@@ -260,12 +259,11 @@ class RabbitCandidateLabelRimeProbe {
 }
 
 class RabbitDeployerWorkflowMutexProbe {
-    __New(calls, lasterr := 0) {
+    __New(calls) {
         this.calls := calls
-        this.lasterr := lasterr
     }
 
-    Create() {
+    TryAcquire() {
         this.calls.Push("mutex_create")
         return true
     }

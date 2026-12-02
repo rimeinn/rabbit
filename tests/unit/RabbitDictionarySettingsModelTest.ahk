@@ -20,6 +20,23 @@
 #Include ..\..\Lib\RabbitDictionarySettingsModel.ahk
 
 RunTest("dictionary settings model operations", TestDictionarySettingsModelOperations.Bind())
+RunTest("dictionary worker borrows the context's deployment lock", TestDictionaryBorrowedLock.Bind())
+
+TestDictionaryBorrowedLock() {
+    local calls := []
+    local model := RabbitDictionarySettingsModel(RabbitDictionarySettingsRimeProbe(calls),
+        RabbitDictionarySettingsLeversProbe(calls), 0)
+    try {
+        AssertTrue(model.Restore("snapshot"), "The worker could not restore a dictionary under its context lock.")
+        AssertEqual(
+            "task,iter,next:rabbit,next:luna,iter_destroy,restore:snapshot",
+            JoinDictionarySettingsCalls(calls),
+            "The worker did not use its context lock for both enumeration and restoration."
+        )
+    } finally {
+        model.Dispose()
+    }
+}
 
 TestDictionarySettingsModelOperations() {
     local calls := []
@@ -124,10 +141,9 @@ class RabbitDictionarySettingsLeversProbe {
 class RabbitDictionarySettingsMutexProbe {
     __New(calls) {
         this.calls := calls
-        this.lasterr := 0
     }
 
-    Create() {
+    TryAcquire() {
         this.calls.Push("mutex_create")
         return true
     }

@@ -76,14 +76,14 @@ class RabbitDictionarySettingsModel {
     }
 
     RunLocked(action) {
+        if !this.mutex_factory {
+            return action.Call()
+        }
         local mutex := this.mutex_factory.Call()
-        if !mutex.Create() {
-            throw Error(RabbitI18n.Text("models.dictionary_start"))
+        if !mutex.TryAcquire() {
+            throw Error(RabbitI18n.Text(mutex.busy ? "models.maintenance_busy" : "models.dictionary_start"))
         }
         try {
-            if mutex.lasterr == ERROR_ALREADY_EXISTS {
-                throw Error(RabbitI18n.Text("models.maintenance_busy"))
-            }
             return action.Call()
         } finally {
             mutex.Close()

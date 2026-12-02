@@ -123,11 +123,10 @@ class RabbitDeployerRimeProbe {
 class RabbitDeployerMutexProbe {
     __New(calls) {
         this.calls := calls
-        this.lasterr := 0
         this.created := false
     }
 
-    Create() {
+    TryAcquire() {
         this.created := true
         this.calls.Push("mutex_create")
         return true

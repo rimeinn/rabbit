@@ -49,24 +49,28 @@ global RABBIT_FULL_MAINTENANCE := "2"
 
 global STATUS_TOOLTIP := 2
 
-global ERROR_ALREADY_EXISTS := 183 ; https://learn.microsoft.com/windows/win32/debug/system-error-codes--0-499-
-
 class RabbitNamedMutex {
+    static ERROR_ALREADY_EXISTS := 183 ; https://learn.microsoft.com/windows/win32/debug/system-error-codes--0-499-
     handle := 0
-    lasterr := 0
+    busy := false
 
     __New(name) {
         this.name := name
     }
 
-    Create() {
-        this.lasterr := 0
-        this.handle := DllCall("CreateMutex", "Ptr", 0, "Int", true, "Str", this.name)
-        if A_LastError == ERROR_ALREADY_EXISTS {
-            this.lasterr := ERROR_ALREADY_EXISTS
+    TryAcquire() {
+        if this.handle {
+            return true
         }
-        return this.handle
+        this.handle := DllCall("CreateMutex", "Ptr", 0, "Int", true, "Str", this.name, "Ptr")
+        this.busy := this.handle && A_LastError == RabbitNamedMutex.ERROR_ALREADY_EXISTS
+        if this.busy {
+            ; CreateMutex opens an existing object even when the caller did not acquire ownership.
+            this.Close()
+        }
+        return !!this.handle
     }
+
     Close() {
         if this.handle {
             DllCall("CloseHandle", "Ptr", this.handle)

@@ -51,9 +51,7 @@ class RabbitApplication {
         this.exit_registered := true
 
         local fail_count := 0
-        while !this.application_mutex.Create()
-            || this.application_mutex.lasterr == ERROR_ALREADY_EXISTS {
-            this.application_mutex.Close()
+        while !this.application_mutex.TryAcquire() {
             fail_count += 1
             if fail_count > 500 {
                 TrayTip()
@@ -131,10 +129,9 @@ class RabbitApplication {
         local mutex
         loop {
             mutex := this.CreateDeploymentStartupGate()
-            if mutex.Create() && mutex.lasterr != ERROR_ALREADY_EXISTS {
+            if mutex.TryAcquire() {
                 return mutex
             }
-            mutex.Close()
             this.WaitForDeploymentStartupGate()
         }
     }
