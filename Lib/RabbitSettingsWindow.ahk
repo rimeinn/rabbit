@@ -2437,7 +2437,7 @@ class RabbitSettingsWindow extends Gui {
                 this.SelectAsciiSwitchAction(controls, this.behavior_model.switch_key[key])
             }
             this.menu_page_size.Value := this.behavior_model.page_size
-            this.menu_labels_values := RabbitBehaviorSettingsModel.CloneValue(
+            this.menu_labels_values := RabbitConfigValue.Clone(
                 this.behavior_model.alternative_select_labels
             )
             this.menu_labels_reset := false
@@ -2633,21 +2633,21 @@ class RabbitSettingsWindow extends Gui {
             good_old_caps_lock: !!this.good_old_caps_lock.Value,
             switch_key: switch_key,
             page_size: Number(page_size),
-            alternative_select_labels: RabbitBehaviorSettingsModel.CloneValue(this.menu_labels_values),
+            alternative_select_labels: RabbitConfigValue.Clone(this.menu_labels_values),
             alternative_select_labels_reset: this.menu_labels_reset,
             alternative_select_keys: alternative_select_keys,
             page_down_cycle: !!this.menu_page_down_cycle.Value,
-            bindings: RabbitBehaviorSettingsModel.CloneValue(this.bindings),
-            punctuator_maps: RabbitBehaviorSettingsModel.CloneValue(this.punctuator_maps),
-            punctuator_reset_fields: RabbitBehaviorSettingsModel.CloneValue(this.punctuator_reset_fields),
+            bindings: RabbitConfigValue.Clone(this.bindings),
+            punctuator_maps: RabbitConfigValue.Clone(this.punctuator_maps),
+            punctuator_reset_fields: RabbitConfigValue.Clone(this.punctuator_reset_fields),
             punctuator_use_space: !!this.punctuator_use_space.Value,
             punctuator_digit_separators: digit_separators,
             punctuator_digit_separator_action: RabbitPunctuatorMap.DIGIT_SEPARATOR_ACTIONS[
                 this.punctuator_digit_separator_action.Value
             ],
             recognizer_use_space: !!this.recognizer_use_space.Value,
-            recognizer_patterns: RabbitBehaviorSettingsModel.CloneValue(this.recognizer_patterns),
-            recognizer_reset_fields: RabbitBehaviorSettingsModel.CloneValue(this.recognizer_reset_fields),
+            recognizer_patterns: RabbitConfigValue.Clone(this.recognizer_patterns),
+            recognizer_reset_fields: RabbitConfigValue.Clone(this.recognizer_reset_fields),
         }
     }
 

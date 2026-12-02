@@ -207,6 +207,15 @@ TestBehaviorSettingsModelBindings() {
     try {
         calls.Length := 0
         local values := model.GetCurrentValues()
+        values.bindings[1]["custom_field"] := ["5", 5, "a`nb"]
+        AssertEqual("kept", model.GetBindings()[1]["custom_field"], "A draft mutated the saved binding.")
+        AssertTrue(model.GetDeploymentPlan(values).full_workspace_required, "A nested binding edit was ignored.")
+        AssertTrue(model.Save(values), "The model failed to save nested binding data.")
+        AssertTrue(BehaviorCallsContain(calls, "item:default:key_binder/bindings:", '["5", 5, "a\nb"]'),
+            "Nested binding data lost its scalar types or line break.")
+        values.bindings[1]["custom_field"][1] := 5
+        AssertTrue(model.GetDeploymentPlan(values).full_workspace_required, "A scalar type change was ignored.")
+        values.bindings[1]["custom_field"] := "kept"
         values.bindings[1]["send"] := "Down"
         AssertTrue(model.Save(values), "The model failed to replace the effective binding list.")
         AssertTrue(

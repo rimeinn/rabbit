@@ -289,31 +289,31 @@ class RabbitBehaviorSettingsModel {
             fix_candidate_box: this.fix_candidate_box,
             bypass_password_fields: this.bypass_password_fields,
             good_old_caps_lock: this.good_old_caps_lock,
-            switch_key: RabbitBehaviorSettingsModel.CloneValue(this.switch_key),
+            switch_key: RabbitConfigValue.Clone(this.switch_key),
             page_size: this.page_size,
-            alternative_select_labels: RabbitBehaviorSettingsModel.CloneValue(this.alternative_select_labels),
+            alternative_select_labels: RabbitConfigValue.Clone(this.alternative_select_labels),
             alternative_select_keys: this.alternative_select_keys,
             page_down_cycle: this.page_down_cycle,
-            bindings: RabbitBehaviorSettingsModel.CloneValue(this.bindings),
-            punctuator_maps: RabbitBehaviorSettingsModel.CloneValue(this.punctuator_maps),
+            bindings: RabbitConfigValue.Clone(this.bindings),
+            punctuator_maps: RabbitConfigValue.Clone(this.punctuator_maps),
             punctuator_use_space: this.punctuator_use_space,
             punctuator_digit_separators: this.punctuator_digit_separators,
             punctuator_digit_separator_action: this.punctuator_digit_separator_action,
             recognizer_use_space: this.recognizer_use_space,
-            recognizer_patterns: RabbitBehaviorSettingsModel.CloneValue(this.recognizer_patterns),
+            recognizer_patterns: RabbitConfigValue.Clone(this.recognizer_patterns),
         }
     }
 
     GetBindings() {
-        return RabbitBehaviorSettingsModel.CloneValue(this.bindings)
+        return RabbitConfigValue.Clone(this.bindings)
     }
 
     GetPunctuatorMaps() {
-        return RabbitBehaviorSettingsModel.CloneValue(this.punctuator_maps)
+        return RabbitConfigValue.Clone(this.punctuator_maps)
     }
 
     GetRecognizerPatterns() {
-        return RabbitBehaviorSettingsModel.CloneValue(this.recognizer_patterns)
+        return RabbitConfigValue.Clone(this.recognizer_patterns)
     }
 
     Save(values) {
@@ -368,7 +368,7 @@ class RabbitBehaviorSettingsModel {
 
     HasAsciiComposerChanges(values) {
         local original := this.original_values
-        return !RabbitBehaviorSettingsModel.ValuesEqual(values.switch_key, original.switch_key)
+        return !RabbitConfigValue.ValuesEqual(values.switch_key, original.switch_key)
             || values.good_old_caps_lock != original.good_old_caps_lock
     }
 
@@ -376,13 +376,13 @@ class RabbitBehaviorSettingsModel {
         local original := this.original_values
         return values.page_size != original.page_size
             || HasProp(values, "alternative_select_labels_reset") && values.alternative_select_labels_reset
-            || !RabbitBehaviorSettingsModel.ValuesEqual(
+            || !RabbitConfigValue.ValuesEqual(
                 values.alternative_select_labels,
                 original.alternative_select_labels
             )
             || values.alternative_select_keys != original.alternative_select_keys
             || values.page_down_cycle != original.page_down_cycle
-            || !RabbitBehaviorSettingsModel.ValuesEqual(values.bindings, original.bindings)
+            || !RabbitConfigValue.ValuesEqual(values.bindings, original.bindings)
             || this.HasPunctuatorChanges(values)
             || this.HasRecognizerChanges(values)
     }
@@ -405,7 +405,7 @@ class RabbitBehaviorSettingsModel {
             return true
         }
         for path in RabbitPunctuatorMap.PATHS {
-            if !maps.Has(path) || !RabbitBehaviorSettingsModel.ValuesEqual(
+            if !maps.Has(path) || !RabbitConfigValue.ValuesEqual(
                 maps[path],
                 this.original_values.punctuator_maps[path]
             ) {
@@ -428,7 +428,7 @@ class RabbitBehaviorSettingsModel {
         if HasProp(values, "recognizer_reset_fields") && values.recognizer_reset_fields.Count {
             return true
         }
-        return !RabbitBehaviorSettingsModel.ValuesEqual(
+        return !RabbitConfigValue.ValuesEqual(
             values.recognizer_patterns,
             this.original_values.recognizer_patterns
         )
@@ -527,7 +527,7 @@ class RabbitBehaviorSettingsModel {
             if !this.ClearAlternativeSelectLabelsPatch() {
                 return false
             }
-        } else if !RabbitBehaviorSettingsModel.ValuesEqual(
+        } else if !RabbitConfigValue.ValuesEqual(
                 values.alternative_select_labels,
                 original.alternative_select_labels
             ) && !this.CustomizeAlternativeSelectLabels(values.alternative_select_labels) {
@@ -549,7 +549,7 @@ class RabbitBehaviorSettingsModel {
             ) {
             return false
         }
-        if !RabbitBehaviorSettingsModel.ValuesEqual(values.bindings, original.bindings)
+        if !RabbitConfigValue.ValuesEqual(values.bindings, original.bindings)
             && !this.CustomizeBindings(values.bindings, original.bindings.Length) {
             return false
         }
@@ -583,7 +583,7 @@ class RabbitBehaviorSettingsModel {
                     if !this.ClearPunctuatorMapPatch(path) {
                         return false
                     }
-                } else if !RabbitBehaviorSettingsModel.ValuesEqual(
+                } else if !RabbitConfigValue.ValuesEqual(
                     values.punctuator_maps[path],
                     original.punctuator_maps[path]
                 ) && !this.CustomizePunctuatorMap(path, values.punctuator_maps[path]) {
@@ -606,7 +606,7 @@ class RabbitBehaviorSettingsModel {
                 if !this.ClearRecognizerPatternsPatch() {
                     return false
                 }
-            } else if !RabbitBehaviorSettingsModel.ValuesEqual(
+            } else if !RabbitConfigValue.ValuesEqual(
                 values.recognizer_patterns,
                 original.recognizer_patterns
             ) && !this.CustomizeRecognizerPatterns(values.recognizer_patterns) {
@@ -777,7 +777,7 @@ class RabbitBehaviorSettingsModel {
 
     CustomizeYamlItem(settings, key, value) {
         local config := 0
-        if !(config := this.rime.config_load_string(RabbitBehaviorSettingsModel.ToYaml(value))) {
+        if !(config := this.rime.config_load_string(RabbitConfigValue.ToYaml(value))) {
             return false
         }
         try {
@@ -797,106 +797,22 @@ class RabbitBehaviorSettingsModel {
         this.fix_candidate_box := values.fix_candidate_box
         this.bypass_password_fields := values.bypass_password_fields
         this.good_old_caps_lock := values.good_old_caps_lock
-        this.switch_key := RabbitBehaviorSettingsModel.CloneValue(values.switch_key)
+        this.switch_key := RabbitConfigValue.Clone(values.switch_key)
         this.page_size := values.page_size
-        this.alternative_select_labels := RabbitBehaviorSettingsModel.CloneValue(values.alternative_select_labels)
+        this.alternative_select_labels := RabbitConfigValue.Clone(values.alternative_select_labels)
         this.alternative_select_keys := values.alternative_select_keys
         this.page_down_cycle := values.page_down_cycle
-        this.bindings := RabbitBehaviorSettingsModel.CloneValue(values.bindings)
+        this.bindings := RabbitConfigValue.Clone(values.bindings)
         if HasProp(values, "punctuator_maps") {
-            this.punctuator_maps := RabbitBehaviorSettingsModel.CloneValue(values.punctuator_maps)
+            this.punctuator_maps := RabbitConfigValue.Clone(values.punctuator_maps)
         }
         this.punctuator_use_space := values.punctuator_use_space
         this.punctuator_digit_separators := values.punctuator_digit_separators
         this.punctuator_digit_separator_action := values.punctuator_digit_separator_action
         this.recognizer_use_space := values.recognizer_use_space
         if HasProp(values, "recognizer_patterns") {
-            this.recognizer_patterns := RabbitBehaviorSettingsModel.CloneValue(values.recognizer_patterns)
+            this.recognizer_patterns := RabbitConfigValue.Clone(values.recognizer_patterns)
         }
-    }
-
-    static CloneValue(value) {
-        local copy, item, key
-        if value is Map {
-            copy := Map()
-            for key, item in value {
-                copy[key] := RabbitBehaviorSettingsModel.CloneValue(item)
-            }
-            return copy
-        }
-        if value is Array {
-            copy := []
-            for item in value {
-                copy.Push(RabbitBehaviorSettingsModel.CloneValue(item))
-            }
-            return copy
-        }
-        return value
-    }
-
-    static ValuesEqual(left, right) {
-        local key, value
-        if left is Map {
-            if !(right is Map) || left.Count != right.Count {
-                return false
-            }
-            for key, value in left {
-                if !right.Has(key) || !RabbitBehaviorSettingsModel.ValuesEqual(value, right[key]) {
-                    return false
-                }
-            }
-            return true
-        }
-        if left is Array {
-            if !(right is Array) || left.Length != right.Length {
-                return false
-            }
-            Loop left.Length {
-                if !RabbitBehaviorSettingsModel.ValuesEqual(left[A_Index], right[A_Index]) {
-                    return false
-                }
-            }
-            return true
-        }
-        return !(right is Map) && !(right is Array) && left == right && Type(left) = Type(right)
-    }
-
-    static ToYaml(value) {
-        local parts, item, key
-        if value is Map {
-            parts := []
-            for key, item in value {
-                parts.Push(RabbitBehaviorSettingsModel.QuoteYaml(key) . ": " . RabbitBehaviorSettingsModel.ToYaml(item))
-            }
-            return "{" . RabbitBehaviorSettingsModel.Join(parts, ", ") . "}"
-        }
-        if value is Array {
-            parts := []
-            for item in value {
-                parts.Push(RabbitBehaviorSettingsModel.ToYaml(item))
-            }
-            return "[" . RabbitBehaviorSettingsModel.Join(parts, ", ") . "]"
-        }
-        if Type(value) = "Integer" || Type(value) = "Float" {
-            return String(value)
-        }
-        return RabbitBehaviorSettingsModel.QuoteYaml(value)
-    }
-
-    static QuoteYaml(value) {
-        local escaped := StrReplace(String(value), "\", "\\")
-        escaped := StrReplace(escaped, '"', '\"')
-        escaped := StrReplace(escaped, "`r", "\r")
-        escaped := StrReplace(escaped, "`n", "\n")
-        return '"' . escaped . '"'
-    }
-
-    static Join(items, separator) {
-        local result := ""
-        for item in items {
-            result .= (result ? separator : "") . item
-        }
-        return result
     }
 
     Dispose() {

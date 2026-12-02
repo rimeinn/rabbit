@@ -17,6 +17,7 @@
  */
 
 #Include ..\support\RabbitTestCommon.ahk
+#Include ..\..\Lib\RabbitConfigValue.ahk
 #Include ..\..\Lib\RabbitSettingsWindow.ahk
 
 RunTest("settings window navigation", TestSettingsWindowNavigation.Bind())
@@ -1261,15 +1262,15 @@ class RabbitSettingsBehaviorModelProbe {
     }
 
     GetBindings() {
-        return RabbitBehaviorSettingsModel.CloneValue(this.bindings)
+        return RabbitConfigValue.Clone(this.bindings)
     }
 
     GetPunctuatorMaps() {
-        return RabbitBehaviorSettingsModel.CloneValue(this.punctuator_maps)
+        return RabbitConfigValue.Clone(this.punctuator_maps)
     }
 
     GetRecognizerPatterns() {
-        return RabbitBehaviorSettingsModel.CloneValue(this.recognizer_patterns)
+        return RabbitConfigValue.Clone(this.recognizer_patterns)
     }
 
     GetDeploymentPlan(values) {

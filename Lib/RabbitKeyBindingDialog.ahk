@@ -16,8 +16,9 @@
  *
  */
 
-#Include RabbitBehaviorSettingsModel.ahk
+#Include RabbitConfigValue.ahk
 #Include RabbitDialogPlacement.ahk
+#Include RabbitUIStyle.ahk
 #Include RabbitWindowTheme.ahk
 
 #Include RabbitI18n.ahk
@@ -49,7 +50,7 @@ class RabbitKeyBindingDialog extends Gui {
         )
         this.owner_window := owner
         this.binding := binding
-            ? RabbitBehaviorSettingsModel.CloneValue(binding)
+            ? RabbitConfigValue.Clone(binding)
             : Map()
         this.original_action_key := RabbitKeyBindingDialog.FindAction(this.binding, &action_value)
         action_key := this.original_action_key ? this.original_action_key : "send"
