@@ -376,10 +376,10 @@ class RabbitSchemaSettingsModel {
             case "number": return !!this.api.customize_double(settings, field.path, value)
             case "list", "key_binding_list", "switch_list":
                 return this.patch.ClearListOperations(settings, field.path)
-                    && this.CustomizeYamlItem(settings, field.path, value)
+                    && RabbitConfigValue.Customize(this.rime, this.api, settings, field.path, value)
             case "punctuator_map", "recognizer_patterns":
                 return this.patch.ClearSubtree(settings, field.path)
-                    && this.CustomizeYamlItem(settings, field.path, value)
+                    && RabbitConfigValue.Customize(this.rime, this.api, settings, field.path, value)
             case "engine_lists": return this.CustomizeEngineListsField(settings, value)
             default: return !!this.api.customize_string(settings, field.path, value)
         }
@@ -397,7 +397,8 @@ class RabbitSchemaSettingsModel {
 
     CustomizeEngineListField(settings, name, value) {
         local path := RabbitEngineLists.ListPath(name)
-        return this.patch.ClearListOperations(settings, path) && this.CustomizeYamlItem(settings, path, value)
+        return this.patch.ClearListOperations(settings, path)
+            && RabbitConfigValue.Customize(this.rime, this.api, settings, path, value)
     }
 
     ResetEngineListsField(settings, reset_lists := 0) {
@@ -452,18 +453,6 @@ class RabbitSchemaSettingsModel {
             result[name] := this.ReadListField(config, field)
         }
         return RabbitEngineLists.Validate(result)
-    }
-
-    CustomizeYamlItem(settings, key, value) {
-        local config := 0
-        if !(config := this.rime.config_load_string(RabbitConfigValue.ToYaml(value))) {
-            return false
-        }
-        try {
-            return !!this.api.customize_item(settings, key, config)
-        } finally {
-            this.rime.config_close(config)
-        }
     }
 
     EnsureCustomFile() {

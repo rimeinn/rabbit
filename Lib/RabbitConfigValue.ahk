@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -117,6 +117,22 @@ class RabbitConfigValue {
             return true
         }
         return !(right is Map) && !(right is Array) && left == right && Type(left) = Type(right)
+    }
+
+    static Customize(rime_api, levers_api, settings, path, value) {
+        return this.CustomizeYaml(rime_api, levers_api, settings, path, this.ToYaml(value))
+    }
+
+    static CustomizeYaml(rime_api, levers_api, settings, path, yaml) {
+        local item := rime_api.config_load_string(yaml)
+        if !item {
+            return false
+        }
+        try {
+            return !!levers_api.customize_item(settings, path, item)
+        } finally {
+            rime_api.config_close(item)
+        }
     }
 
     static ToYaml(value) {

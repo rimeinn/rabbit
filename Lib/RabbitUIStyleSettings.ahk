@@ -386,7 +386,7 @@ class UIStyleSettings {
     }
 
     CustomizeColorSchemes() {
-        local color_scheme, config, path
+        local color_scheme, color_scheme_id, path
         for color_scheme_id, color_scheme in this.color_scheme_changes {
             path := "preset_color_schemes/" . color_scheme_id
             if !color_scheme {
@@ -395,16 +395,8 @@ class UIStyleSettings {
                 }
                 continue
             }
-            config := this.rime.config_load_string(RabbitConfigValue.ToYaml(color_scheme.values))
-            if !config {
+            if !RabbitConfigValue.Customize(this.rime, this.api, this.settings, path, color_scheme.values) {
                 return false
-            }
-            try {
-                if !this.api.customize_item(this.settings, path, config) {
-                    return false
-                }
-            } finally {
-                this.rime.config_close(config)
             }
         }
         return true

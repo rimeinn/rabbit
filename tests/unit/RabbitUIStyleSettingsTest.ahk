@@ -88,11 +88,17 @@ TestUIStyleSettingsSaveTypographyAndLayout() {
 TestUIStyleSettingsPatchColorSchemes() {
     local calls := []
     local rime := RabbitUIStyleSettingsRimeProbe(calls)
-    local settings := UIStyleSettings(rime, RabbitUIStyleSettingsLeversProbe(calls))
+    local levers := RabbitUIStyleSettingsLeversProbe(calls)
+    local settings := UIStyleSettings(rime, levers)
     try {
         settings.SelectColorScheme("aqua")
         settings.UpsertColorScheme(RabbitColorScheme.CreateDefault("custom_blue", "Custom Blue"))
         settings.DeleteColorScheme("old_custom")
+        levers.throw_item := true
+        AssertThrows(settings.Save.Bind(settings), "The native customization error did not reach the caller.")
+        AssertEqual("close:73", calls[calls.Length], "The failed write retained its temporary config handle.")
+        AssertEqual(2, settings.color_scheme_changes.Count, "The failed write discarded the pending edits.")
+        levers.throw_item := false
         AssertTrue(settings.Save(), "The settings model failed to save color-scheme changes.")
     } finally {
         settings.Dispose()
@@ -247,6 +253,9 @@ class RabbitUIStyleSettingsLeversProbe {
 
     customize_item(settings, key, value) {
         this.calls.Push("item:" . key . ":" . value)
+        if value && HasProp(this, "throw_item") && this.throw_item {
+            throw Error("Injected item customization failure.")
+        }
         return true
     }
 }

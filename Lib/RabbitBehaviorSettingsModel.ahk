@@ -621,7 +621,7 @@ class RabbitBehaviorSettingsModel {
 
     ReplaceDefaultSubtree(path, value) {
         return this.default_patch.ClearSubtree(this.default_settings, path)
-            && this.CustomizeYamlItem(this.default_settings, path, value)
+            && RabbitConfigValue.Customize(this.rime, this.api, this.default_settings, path, value)
     }
 
     CustomizeBindings(bindings, original_length) {
@@ -634,19 +634,7 @@ class RabbitBehaviorSettingsModel {
             index := A_Index - 1
             this.api.customize_item(this.default_settings, "key_binder/bindings/@" . index, 0)
         }
-        return this.CustomizeYamlItem(this.default_settings, "key_binder/bindings", bindings)
-    }
-
-    CustomizeYamlItem(settings, key, value) {
-        local config := 0
-        if !(config := this.rime.config_load_string(RabbitConfigValue.ToYaml(value))) {
-            return false
-        }
-        try {
-            return !!this.api.customize_item(settings, key, config)
-        } finally {
-            this.rime.config_close(config)
-        }
+        return RabbitConfigValue.Customize(this.rime, this.api, this.default_settings, "key_binder/bindings", bindings)
     }
 
     SetCurrentValues(values) {

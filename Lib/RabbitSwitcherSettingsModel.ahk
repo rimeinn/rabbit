@@ -17,6 +17,7 @@
  */
 
 #Include RabbitCommon.ahk
+#Include RabbitConfigValue.ahk
 #Include RabbitDeploymentPlan.ahk
 
 #Include RabbitI18n.ahk
@@ -375,19 +376,8 @@ class RabbitSwitcherSettingsModel {
             index := A_Index - 1
             this.api.customize_item(this.settings, path . "/@" . index, 0)
         }
-        return this.CustomizeYamlItem(path, values)
-    }
-
-    CustomizeYamlItem(path, values) {
-        local config := 0
-        if !(config := this.rime.config_load_string(RabbitSwitcherSettingsModel.ToYamlStringList(values))) {
-            return false
-        }
-        try {
-            return !!this.api.customize_item(this.settings, path, config)
-        } finally {
-            this.rime.config_close(config)
-        }
+        return RabbitConfigValue.CustomizeYaml(
+            this.rime, this.api, this.settings, path, RabbitSwitcherSettingsModel.ToYamlStringList(values))
     }
 
     SetCurrentValues(values) {
