@@ -39,6 +39,7 @@ nav:
       - 架构概览: contributor/architecture.md
       - 设计记录:
           - 架构治理与任务池: design/architecture-governance.md
+          - 性能基线与治理: design/performance-governance.md
           - 控制面板与部署运行时重构: design/control-panel-runtime-refactoring.md
           - 运行时架构重构: design/runtime-architecture-refactoring.md
           - 阴影支持: design/weasel-style-shadows.md

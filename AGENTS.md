@@ -59,6 +59,8 @@ Keep entry scripts readable as startup outlines: directives, direct includes, to
 The [architecture map and decision log](Docs/design/architecture-governance.md) identifies owners for parallel changes.
 Run `python scripts/check_architecture.py` from the repository root after changing module boundaries.
 Use `--dot` to inspect the current include graph.
+The [performance guide](Docs/design/performance-governance.md) documents the private-desktop probes in
+`scripts/measure_performance.py` and the limits of each measurement.
 
 Run commands from PowerShell on Windows:
 
