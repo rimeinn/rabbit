@@ -176,16 +176,10 @@ class RabbitFrontendRuntime {
     }
 
     RefreshTrayStatus() {
-        local status
-        if (status := this.rime.get_status(this.context.session_id)) {
-            local schema_id := status.schema_id
-            local schema_name := status.schema_name
-            local ascii_mode := status.is_ascii_mode
-            local full_shape := status.is_full_shape
-            local ascii_punct := status.is_ascii_punct
-            this.rime.free_status(status)
-            this.tray.UpdateTip(schema_name, ascii_mode, full_shape, ascii_punct)
-            this.tray.UpdateSchemaIcon(schema_id)
+        local status := RabbitReadSessionStatus(this.rime, this.context.session_id)
+        if status {
+            this.tray.UpdateTip(status.schema_name, status.ascii_mode, status.full_shape, status.ascii_punct)
+            this.tray.UpdateSchemaIcon(status.schema_id)
         }
     }
 

@@ -62,6 +62,8 @@ RunTest("long MyGo editor commit uses SendText", TestLongMyGoCommitUsesSendText.
 RunTest("long editable commit uses clipboard", TestLongEditableCommitUsesClipboard.Bind())
 RunTest("switcher temporary schema preserves mode baseline", TestSwitcherTemporarySchemaPreservesModeBaseline.Bind())
 RunTest("switcher ASCII selection shows mode status", TestSwitcherAsciiSelectionShowsModeStatus.Bind())
+RunTest("missing input status preserves key handling and commits", TestMissingInputStatus.Bind())
+RunTest("failed status copy still releases the native status", TestFailedStatusCopy.Bind())
 
 TestInputHotkeyOwnership() {
     local input := RabbitHotKeyRegistrationProbe(RabbitConfigSnapshot(Map("suspend_hotkey", "Control+Alt+Space")))
@@ -366,42 +368,37 @@ TestCapsLockAsciiSwitchRegistration() {
 }
 
 TestCapsLockRimeMask() {
-    local input := RabbitInputController(
-        {},
-        1,
-        {},
-        RabbitConfigSnapshot(),
-        {},
-        {}
-    )
+    local hotkeys := RabbitInputHotkeys()
+    hotkeys.AddConfig(RabbitInputHotkeysConfigProbe(Map("Caps_Lock", "commit_code"), true), {}, "legacy")
+    local input := RabbitInputController({}, 1, {}, RabbitConfigSnapshot(Map("input_hotkeys", hotkeys)), {}, {})
     local lock := KeyDef.mask["Lock"]
     local up := KeyDef.mask["Up"]
+    local previous := {schema_id: "modern", ascii_mode: false}
 
     AssertEqual(
         0,
-        input.BuildRimeMask("CapsLock", 0, false, false, false),
+        input.BuildRimeMask("CapsLock", 0, false, previous),
         "The Chinese-to-ASCII Caps Lock press did not forward an unlocked state."
     )
+    previous.ascii_mode := true
     AssertEqual(
         lock,
-        input.BuildRimeMask("CapsLock", 0, false, true, false),
+        input.BuildRimeMask("CapsLock", 0, false, previous),
         "The ASCII-to-Chinese Caps Lock press did not forward a locked state."
     )
     AssertEqual(
-        0,
-        input.BuildRimeMask("CapsLock", 0, false, true, true),
-        "Good-old Caps Lock did not forward the physical pre-press state."
-    )
-    AssertEqual(
         up,
-        input.BuildRimeMask("CapsLock", up, false, true, false),
+        input.BuildRimeMask("CapsLock", up, false, previous),
         "The Caps Lock key-up event did not preserve the physical lock state."
     )
+    previous.schema_id := "legacy"
     AssertEqual(
-        lock,
-        input.BuildRimeMask("a", 0, true, false, false),
-        "An ordinary key did not forward the current Caps Lock state."
+        0,
+        input.BuildRimeMask("CapsLock", 0, false, previous),
+        "Good-old Caps Lock did not forward the physical pre-press state."
     )
+    AssertEqual(lock, input.BuildRimeMask("CapsLock", 0, true, 0), "A missing status lost the physical lock state.")
+    AssertEqual(lock, input.BuildRimeMask("a", 0, true, previous), "An ordinary key lost the current Caps Lock state.")
 }
 
 TestInputKeyCodes() {
@@ -927,25 +924,20 @@ TestLongEditableCommitUsesClipboard() {
 }
 
 TestSwitcherTemporarySchemaPreservesModeBaseline() {
-    local input := RabbitInputController(
-        {},
-        1,
-        {},
-        RabbitConfigSnapshot(),
-        {},
-        {}
+    local real := RabbitSwitcherStatus("xmjd6", "星猫键道", true)
+    local menu := RabbitSwitcherStatus(".default", ".default", false)
+    local rime := RabbitSwitcherStatusRimeProbe([real, menu, menu, menu, menu, real])
+    local tray := RabbitSwitcherStatusTrayProbe()
+    local input := RabbitKeyReplayControllerProbe(
+        rime, RabbitInputCandidateProbe(), RabbitSwitcherStatusRuntimeProbe(), tray
     )
-    local entering := input.ResolveSwitcherStatus("xmjd6", false, false, false, ".default")
-    AssertTrue(entering.processing_switcher, "The switcher temporary schema was not recognized.")
+
+    input.ProcessKey("F4", 0)
     AssertEqual("xmjd6", input.switcher_state.schema_id, "The real schema was not cached for switcher selection.")
-
-    local expanding := input.ResolveSwitcherStatus(".default", false, false, false, ".default")
-    AssertTrue(expanding.processing_switcher, "The expanded switcher menu was treated as a real schema.")
-
-    local selected := input.ResolveSwitcherStatus(".default", false, false, false, "xmjd6")
-    AssertTrue(!selected.processing_switcher, "Returning from switcher did not restore normal status handling.")
-    AssertEqual("xmjd6", selected.schema_id, "The switcher selection did not use the real schema as its baseline.")
-    AssertEqual(false, selected.ascii_mode, "The switcher selection did not preserve the prior ASCII state.")
+    input.ProcessKey("2", 0)
+    AssertTrue(input.switcher_state.ascii_mode, "The expanded switcher menu replaced the real ASCII mode.")
+    input.ProcessKey("2", 0)
+    AssertEqual(0, tray.status_tips.Length, "Returning to the original schema and mode showed a spurious tip.")
     AssertEqual(0, input.switcher_state, "The completed switcher selection retained stale state.")
 }
 
@@ -978,6 +970,41 @@ TestSwitcherAsciiSelectionShowsModeStatus() {
     AssertEqual("西", tray.status_tips[1].text, "The switcher ASCII selection displayed the schema name instead of the mode label.")
     AssertTrue(tray.status_tips[1].show_icon, "The switcher ASCII selection did not show the mode icon.")
     AssertEqual(0, runtime_state.state_label_updates, "The switcher temporary schema refreshed real schema labels.")
+}
+
+TestMissingInputStatus() {
+    local status := RabbitSwitcherStatus("probe", "Probe", true)
+    local rime := RabbitMissingStatusRimeProbe([0, status, status, 0, 0, 0])
+    local tray := RabbitSwitcherStatusTrayProbe()
+    local input := RabbitKeyReplayControllerProbe(
+        rime, RabbitInputCandidateProbe(), RabbitSwitcherStatusRuntimeProbe(), tray
+    )
+    local critical_before := A_IsCritical
+
+    input.ProcessTextKey("a", 0)
+    AssertEqual(1, input.replayed_keys.Length, "The missing pre-key status swallowed an unhandled press.")
+    input.ProcessTextKey("a", KeyDef.mask["Up"])
+    AssertEqual(2, input.replayed_keys.Length, "The missing post-key status dropped the matching release.")
+    input.ProcessTextKey("b", 0)
+    AssertEqual(3, rime.process_count, "A missing status skipped process_key.")
+    AssertEqual(2, input.replayed_keys.Length, "A handled key was replayed after a failed status read.")
+    AssertEqual("committed", input.sent_text, "A missing status lost the commit.")
+    AssertEqual(1, rime.freed_commits, "The commit was not freed exactly once.")
+    AssertEqual(2, rime.freed_statuses, "Only acquired statuses should be freed.")
+    AssertEqual(3, rime.context_reads, "The context was skipped after a failed status read.")
+    AssertEqual(0, tray.status_tips.Length, "An unknown mode change produced a status tip.")
+    AssertEqual(critical_before, A_IsCritical, "Input handling changed the caller's critical state.")
+}
+
+TestFailedStatusCopy() {
+    local rime := RabbitMissingStatusRimeProbe([{schema_id: "bad"}])
+    local input := RabbitKeyReplayControllerProbe(
+        rime, RabbitInputCandidateProbe(), RabbitSwitcherStatusRuntimeProbe(), RabbitSwitcherStatusTrayProbe()
+    )
+    local critical_before := A_IsCritical
+    AssertThrows(input.ProcessTextKey.Bind(input, "a", 0), "A broken status was accepted.")
+    AssertEqual(1, rime.freed_statuses, "A failed status getter leaked the native status.")
+    AssertEqual(critical_before, A_IsCritical, "A failed status copy left input in a critical section.")
 }
 
 class RabbitInputRimeProbe {
@@ -1025,6 +1052,36 @@ class RabbitSwitcherStatusRimeProbe {
     }
 
     get_context(session_id) {
+        return 0
+    }
+}
+
+class RabbitMissingStatusRimeProbe extends RabbitSwitcherStatusRimeProbe {
+    process_count := 0
+    freed_statuses := 0
+    freed_commits := 0
+    context_reads := 0
+
+    process_key(*) {
+        this.process_count++
+        return this.process_count = 3
+    }
+
+    free_status(status) {
+        AssertTrue(status, "The input controller freed a null status.")
+        this.freed_statuses++
+    }
+
+    get_commit(*) {
+        return this.process_count = 3 ? {text: "committed"} : 0
+    }
+
+    free_commit(*) {
+        this.freed_commits++
+    }
+
+    get_context(*) {
+        this.context_reads++
         return 0
     }
 }
@@ -1418,6 +1475,10 @@ class RabbitKeyReplayControllerProbe extends RabbitInputController {
 
     CloseSystemImeForReplay(foreground_hwnd) {
         this.ime_close_requests.Push(foreground_hwnd)
+    }
+
+    SendCommittedText(text, *) {
+        this.sent_text := text
     }
 
     ReplayInput(key, mask, pass_through := false, single_event := false) {

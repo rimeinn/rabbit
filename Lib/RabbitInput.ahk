@@ -25,6 +25,27 @@
 #Include RabbitPopupPlacement.ahk
 #Include RabbitCandidateViewport.ahk
 
+RabbitReadSessionStatus(rime, session_id) {
+    local status := rime.get_status(session_id)
+    if !status {
+        return 0
+    }
+    ; Copy the native fields before releasing their backing storage.
+    try {
+        local schema_id := status.schema_id
+        return {
+            schema_id: schema_id,
+            schema_name: status.schema_name,
+            in_switcher: schema_id = ".default",
+            ascii_mode: status.is_ascii_mode,
+            full_shape: status.is_full_shape,
+            ascii_punct: status.is_ascii_punct
+        }
+    } finally {
+        rime.free_status(status)
+    }
+}
+
 class RabbitInputController {
     static FOCUS_POLL_INTERVAL := 50
     static PASSWORD_POLL_INTERVAL := 250
@@ -444,7 +465,7 @@ class RabbitInputController {
     }
 
     ProcessKey(key, mask, pass_through := false, this_hotkey := "", requires_text_target := false) {
-        local caps, status, processed, commit, context, good_old_caps_lock
+        local caps, previous, current, processed, commit, context
         local candidate_revision, foreground_hwnd, hide_candidate := false
         local input_target, editor := 0, force_direct := false
         local code := KeyDef.GetKeyCode(key)
@@ -518,90 +539,14 @@ class RabbitInputController {
                 }
             }
 
-            if (status := this.rime.get_status(this.session_id)) {
-                try {
-                    local old_schema_id := status.schema_id
-                    local old_ascii_mode := status.is_ascii_mode
-                    local old_full_shape := status.is_full_shape
-                    local old_ascii_punct := status.is_ascii_punct
-                } finally {
-                    this.rime.free_status(status)
-                }
+            previous := RabbitReadSessionStatus(this.rime, this.session_id)
+            if !previous {
+                RabbitWarn("get_status returned 0 before process_key", Format("RabbitInput.ahk:{}", A_LineNumber), 1)
             }
-
-            good_old_caps_lock := this.config.input_hotkeys
-                && this.config.input_hotkeys.UsesGoodOldCapsLock(old_schema_id)
-            rime_mask := this.BuildRimeMask(key, mask, caps, old_ascii_mode, good_old_caps_lock)
-
+            rime_mask := this.BuildRimeMask(key, mask, caps, previous)
             processed := this.rime.process_key(this.session_id, code, rime_mask)
-
-            status := this.rime.get_status(this.session_id)
-            if status {
-                try {
-                    local new_schema_id := status.schema_id
-                    local new_schema_name := status.schema_name
-                    local new_ascii_mode := status.is_ascii_mode
-                    local new_full_shape := status.is_full_shape
-                    local new_ascii_punct := status.is_ascii_punct
-                } finally {
-                    this.rime.free_status(status)
-                }
-            } else {
-                RabbitWarn(
-                    "get_status returned 0 after process_key",
-                    Format("RabbitInput.ahk:{}", A_LineNumber),
-                    1
-                )
-            }
-
-            local switcher_status := this.ResolveSwitcherStatus(
-                old_schema_id,
-                old_ascii_mode,
-                old_full_shape,
-                old_ascii_punct,
-                new_schema_id
-            )
-            local processing_switcher := switcher_status.processing_switcher
-            old_schema_id := switcher_status.schema_id
-            old_ascii_mode := switcher_status.ascii_mode
-            old_full_shape := switcher_status.full_shape
-            old_ascii_punct := switcher_status.ascii_punct
-            local schema_changed := !processing_switcher && old_schema_id !== new_schema_id
-            local status_text := ""
-            local status_changed := false
-            local ascii_changed := false
-            if !processing_switcher && schema_changed {
-                this.runtime_state.UpdateStateLabels()
-            }
-            if !processing_switcher {
-                this.tray.UpdateTip(new_schema_name, new_ascii_mode, new_full_shape, new_ascii_punct)
-                if schema_changed {
-                    this.tray.UpdateSchemaIcon(new_schema_id)
-                }
-            }
-            if !processing_switcher && old_ascii_mode != new_ascii_mode {
-                ascii_changed := true
-                this.runtime_state.UpdateWinAscii(new_ascii_mode, true)
-                status_text := new_ascii_mode
-                    ? this.runtime_state.ascii_mode_true_label_abbr
-                    : this.runtime_state.ascii_mode_false_label_abbr
-            } else if !processing_switcher && old_full_shape != new_full_shape {
-                status_changed := true
-                status_text := new_full_shape
-                    ? this.runtime_state.full_shape_true_label_abbr
-                    : this.runtime_state.full_shape_false_label_abbr
-            } else if !processing_switcher && old_ascii_punct != new_ascii_punct {
-                status_changed := true
-                status_text := new_ascii_punct
-                    ? this.runtime_state.ascii_punct_true_label_abbr
-                    : this.runtime_state.ascii_punct_false_label_abbr
-            }
-
-            if this.config.show_tips && schema_changed {
-                this.tray.ShowStatusTip(new_schema_name, true)
-            } else if this.config.show_tips && (status_changed || ascii_changed) {
-                this.tray.ShowStatusTip(status_text, ascii_changed)
-            }
+            current := RabbitReadSessionStatus(this.rime, this.session_id)
+            local ascii_changed := this.ApplySessionStatus(previous, current)
 
             if (commit := this.rime.get_commit(this.session_id)) {
                 try {
@@ -663,7 +608,7 @@ class RabbitInputController {
                 }
             } else {
                 this.replayed_down[key] := true
-                if !processing_switcher && new_ascii_mode && input_target != RabbitInputTarget.NO
+                if current && !current.in_switcher && current.ascii_mode && input_target != RabbitInputTarget.NO
                     && code >= 0x20 && code <= 0x7E
                     && !(mask & (KeyDef.mask["Ctrl"] | KeyDef.mask["Alt"] | KeyDef.mask["Win"])) {
                     this.CloseSystemImeForReplay(foreground_hwnd)
@@ -679,56 +624,69 @@ class RabbitInputController {
             && (mask = this.suspend_hotkey_mask)
     }
 
-    BuildRimeMask(key, mask, caps_lock_on, ascii_mode, good_old_caps_lock) {
-        local rime_mask := mask
-        local lock_on := caps_lock_on
-        if key = "CapsLock" && !(mask & KeyDef.mask["Up"]) && !good_old_caps_lock {
-            ; A suppressed AutoHotkey Caps Lock event does not change the Windows lock state.
-            ; Use Rime's current mode as the logical pre-press state so each press toggles it.
-            lock_on := ascii_mode
+    BuildRimeMask(key, mask, caps_lock_on, previous) {
+        if key = "CapsLock" && !(mask & KeyDef.mask["Up"]) && previous
+            && !(this.config.input_hotkeys && this.config.input_hotkeys.UsesGoodOldCapsLock(previous.schema_id)) {
+            ; A suppressed press does not change the physical LED. Use the logical mode
+            ; when available, otherwise the physical pre-press state is all we know.
+            caps_lock_on := previous.ascii_mode
         }
-        if lock_on {
-            rime_mask |= KeyDef.mask["Lock"]
-        }
-        return rime_mask
+        return caps_lock_on ? mask | KeyDef.mask["Lock"] : mask
     }
 
-    ResolveSwitcherStatus(old_schema_id, old_ascii_mode, old_full_shape, old_ascii_punct, new_schema_id) {
-        local state
-        if new_schema_id = ".default" {
-            if old_schema_id != ".default" {
-                this.switcher_state := {
-                    schema_id: old_schema_id,
-                    ascii_mode: old_ascii_mode,
-                    full_shape: old_full_shape,
-                    ascii_punct: old_ascii_punct
-                }
-            }
-            return {
-                processing_switcher: true,
-                schema_id: old_schema_id,
-                ascii_mode: old_ascii_mode,
-                full_shape: old_full_shape,
-                ascii_punct: old_ascii_punct
-            }
+    ApplySessionStatus(previous, current) {
+        if !current {
+            ; process_key already ran. Its result, commit and context are still authoritative.
+            RabbitWarn("get_status returned 0 after process_key", Format("RabbitInput.ahk:{}", A_LineNumber), 1)
+            return false
         }
-        if (state := this.switcher_state) {
+        if current.in_switcher {
+            if previous && !previous.in_switcher {
+                this.switcher_state := previous
+            }
+            return false
+        }
+        if this.switcher_state {
+            previous := this.switcher_state
             this.switcher_state := 0
-            return {
-                processing_switcher: false,
-                schema_id: state.schema_id,
-                ascii_mode: state.ascii_mode,
-                full_shape: state.full_shape,
-                ascii_punct: state.ascii_punct
-            }
         }
-        return {
-            processing_switcher: false,
-            schema_id: old_schema_id,
-            ascii_mode: old_ascii_mode,
-            full_shape: old_full_shape,
-            ascii_punct: old_ascii_punct
+
+        local schema_changed := !previous || previous.schema_id !== current.schema_id
+        if schema_changed {
+            this.runtime_state.UpdateStateLabels()
         }
+        this.tray.UpdateTip(current.schema_name, current.ascii_mode, current.full_shape, current.ascii_punct)
+        if schema_changed {
+            this.tray.UpdateSchemaIcon(current.schema_id)
+        }
+        if !previous {
+            ; Refresh known state without announcing a transition we could not observe.
+            return false
+        }
+
+        local ascii_changed := previous.ascii_mode != current.ascii_mode
+        local status_text
+        if ascii_changed {
+            this.runtime_state.UpdateWinAscii(current.ascii_mode, true)
+            status_text := current.ascii_mode
+                ? this.runtime_state.ascii_mode_true_label_abbr
+                : this.runtime_state.ascii_mode_false_label_abbr
+        } else if previous.full_shape != current.full_shape {
+            status_text := current.full_shape
+                ? this.runtime_state.full_shape_true_label_abbr
+                : this.runtime_state.full_shape_false_label_abbr
+        } else if previous.ascii_punct != current.ascii_punct {
+            status_text := current.ascii_punct
+                ? this.runtime_state.ascii_punct_true_label_abbr
+                : this.runtime_state.ascii_punct_false_label_abbr
+        }
+
+        if this.config.show_tips && schema_changed {
+            this.tray.ShowStatusTip(current.schema_name, true)
+        } else if this.config.show_tips && IsSet(status_text) {
+            this.tray.ShowStatusTip(status_text, ascii_changed)
+        }
+        return ascii_changed
     }
 
     ReplayBypassedInput(key, mask, pass_through, suspended := false) {
