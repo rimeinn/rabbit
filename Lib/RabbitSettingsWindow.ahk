@@ -120,7 +120,6 @@ class RabbitSettingsWindow extends Gui {
         this.parent_operation_busy := false
         this.parent_operation_restore_enabled := true
         this.pending_plan := RabbitDeploymentPlan()
-        this.maintenance_draft := 0
         this.disposed := false
         this.selected_page := 0
         this.window_shown := false
@@ -162,13 +161,10 @@ class RabbitSettingsWindow extends Gui {
         this.page_description := this.AddText("x230 y72 w570 h36 cGray", "")
         this.header_divider := this.AddText("x230 y112 w570 h1 +0x10")
 
-        this.appearance_page := RabbitAppearanceSettingsPage(this, workflow, preview_factory)
-
-        this.placeholder := this.AddGroupBox("x230 y136 w570 h290", RabbitI18n.Text("controls.page_content"))
-        this.placeholder_text := this.AddText(
-            "x254 y174 w520 h80",
-            RabbitI18n.Text("controls.placeholder")
-        )
+        this.appearance_page := RabbitAppearanceSettingsPage(this, preview_factory)
+        ; Model-backed pages follow navigation order. Maintenance and About have no model.
+        this.model_pages := [this.appearance_page, this.switcher_page, this.behavior_page,
+            this.application_page, this.dictionary_page]
         this.page_controls_created := Map(1, true)
 
         this.footer_status := this.AddText(
@@ -210,21 +206,14 @@ class RabbitSettingsWindow extends Gui {
         if this.page_controls_created.Has(index) {
             return false
         }
-        switch index {
-            case 2:
-                this.switcher_page.CreateControls()
-            case 3:
-                this.behavior_page.CreateControls()
-            case 4:
-                this.application_page.CreateControls()
-            case 5:
-                this.dictionary_page.CreateControls()
-            case 6:
-                this.CreateMaintenanceControls()
-            case 7:
-                this.CreateAboutControls()
-            default:
-                return false
+        if this.model_pages.Has(index) {
+            this.model_pages[index].CreateControls()
+        } else if index = 6 {
+            this.CreateMaintenanceControls()
+        } else if index = 7 {
+            this.about_page := RabbitAboutPage(this, 230, 136, 570, this.ShowMessage.Bind(this))
+        } else {
+            return false
         }
         this.page_controls_created[index] := true
         if HasProp(this, "window_theme") && this.window_theme {
@@ -245,22 +234,14 @@ class RabbitSettingsWindow extends Gui {
     }
 
     RegisterPageControlThemes(index) {
-        switch index {
-            case 1:
-                this.appearance_page.RegisterTheme(this.window_theme)
-            case 2:
-                this.switcher_page.RegisterTheme(this.window_theme)
-            case 3:
-                this.behavior_page.RegisterTheme(this.window_theme)
-            case 4:
-                this.application_page.RegisterTheme(this.window_theme)
-            case 7:
-                this.about_page.RegisterTheme(this.window_theme)
+        if this.model_pages.Has(index) {
+            local page := this.model_pages[index]
+            if HasMethod(page, "RegisterTheme") {
+                page.RegisterTheme(this.window_theme)
+            }
+        } else if index = 7 {
+            this.about_page.RegisterTheme(this.window_theme)
         }
-    }
-
-    CreateAboutControls() {
-        this.about_page := RabbitAboutPage(this, 230, 136, 570, this.ShowMessage.Bind(this))
     }
 
     CreateMaintenanceControls() {
@@ -310,36 +291,19 @@ class RabbitSettingsWindow extends Gui {
         page := RabbitSettingsWindow.pages[index]
         this.page_title.Value := page.title
         this.page_description.Value := page.description
-        this.SetPlaceholderVisible(
-            index != 1 && index != 2 && index != 3 && index != 4 && index != 5 && index != 6 && index != 7
-        )
-        this.appearance_page.SetVisible(index = 1)
-        if index = 2 {
-            this.EnsurePageControls(2)
+        this.EnsurePageControls(index)
+        local page_index, model_page
+        for page_index, model_page in this.model_pages {
+            if this.page_controls_created.Has(page_index) {
+                model_page.SetVisible(index = page_index)
+            }
         }
-        if this.page_controls_created.Has(2) {
-            this.switcher_page.SetVisible(index = 2)
+        if this.page_controls_created.Has(6) {
+            this.SetMaintenanceVisible(index = 6)
         }
-        if index = 3 {
-            this.EnsurePageControls(3)
+        if this.page_controls_created.Has(7) {
+            this.about_page.SetVisible(index = 7)
         }
-        if this.page_controls_created.Has(3) {
-            this.behavior_page.SetVisible(index = 3)
-        }
-        if index = 4 {
-            this.EnsurePageControls(4)
-        }
-        if this.page_controls_created.Has(4) {
-            this.application_page.SetVisible(index = 4)
-        }
-        if index = 5 {
-            this.EnsurePageControls(5)
-        }
-        if this.page_controls_created.Has(5) {
-            this.dictionary_page.SetVisible(index = 5)
-        }
-        this.SetMaintenanceVisible(index = 6)
-        this.SetAboutVisible(index = 7)
         this.ResizeForPage(index)
         if this.initial_page_load_pending && !this.window_shown {
             this.footer_status.Value := RabbitI18n.Text("settings.loading")
@@ -360,23 +324,13 @@ class RabbitSettingsWindow extends Gui {
     }
 
     LoadPageSettings(index) {
-        if index = 1 {
-            this.appearance_page.EnsureSettings()
-            if this.window_shown {
-                this.appearance_page.RenderPreview()
-            }
-        } else if index = 2 {
-            this.switcher_page.EnsureSettings()
-            if this.switcher_page.SelectedTab() = 3 {
-                this.depot_tab.EnsureSettings()
-            }
-        } else if index = 3 {
-            this.behavior_page.EnsureSettings()
-        } else if index = 4 {
-            this.application_page.EnsureSettings()
-        } else if index = 5 {
-            this.dictionary_page.EnsureSettings()
+        local loaded := this.model_pages.Has(index) && this.model_pages[index].EnsureSettings()
+        if index = 1 && this.window_shown && loaded {
+            this.appearance_page.RenderPreview()
+        } else if index = 2 && this.switcher_page.SelectedTab() = 3 {
+            this.depot_tab.EnsureSettings()
         }
+        return loaded
     }
 
     LoadInitialPage() {
@@ -447,33 +401,12 @@ class RabbitSettingsWindow extends Gui {
         }
     }
 
-    SetPlaceholderVisible(visible) {
-        this.placeholder.Visible := visible
-        this.placeholder_text.Visible := visible
-    }
-
     SetMaintenanceVisible(visible) {
-        if visible {
-            this.EnsurePageControls(6)
-        }
-        if !this.page_controls_created.Has(6) {
-            return
-        }
         this.maintenance_group.Visible := visible
         this.maintenance_text.Visible := visible
         this.deploy_button.Visible := visible
         this.sync_button.Visible := visible
         this.operation_status.Visible := visible
-    }
-
-    SetAboutVisible(visible) {
-        if visible {
-            this.EnsurePageControls(7)
-        }
-        if !this.page_controls_created.Has(7) {
-            return
-        }
-        this.about_page.SetVisible(visible)
     }
 
     RunOwnedDialog(callback) {
@@ -1329,18 +1262,10 @@ class RabbitSettingsWindow extends Gui {
         this.parent_operation_busy := true
         this.Opt("+Disabled")
         try {
-            this.maintenance_draft := {
-                appearance_dirty: this.appearance_page.dirty,
-                switcher_dirty: this.switcher_page.dirty,
-                behavior_dirty: this.behavior_page.dirty,
-                application_dirty: this.application_page.dirty,
-                rime_depot_dirty: this.depot_tab.dirty
+            local page
+            for page in this.model_pages {
+                page.DetachModel()
             }
-            this.appearance_page.DetachModel()
-            this.switcher_page.DetachModel()
-            this.behavior_page.DetachModel()
-            this.application_page.DetachModel()
-            this.dictionary_page.DetachModel()
             this.appearance_preview_labels_loaded := false
             return true
         } catch as err {
@@ -1360,32 +1285,26 @@ class RabbitSettingsWindow extends Gui {
         this.maintenance_active := false
         this.parent_operation_busy := false
         this.Opt("-Disabled")
-        local draft := this.maintenance_draft
-        this.maintenance_draft := 0
-        try {
-            this.appearance_page.Resume(workflow, draft && draft.appearance_dirty)
-            if draft && draft.switcher_dirty {
-                this.switcher_page.Resume()
+        local page, index, failure := ""
+        ; A downloader draft never owns the surrounding switcher model.
+        for index, page in this.model_pages {
+            if !page.dirty && index != this.selected_page {
+                continue
             }
-            if draft && draft.behavior_dirty {
-                this.behavior_page.Resume()
+            try {
+                local loaded := index = this.selected_page ? this.LoadPageSettings(index) : page.EnsureSettings()
+                if !loaded && !failure {
+                    failure := page.status.Value
+                }
+            } catch as err {
+                if !failure {
+                    failure := err.Message
+                }
             }
-            if draft && draft.application_dirty {
-                this.application_page.Resume()
-            }
-            local current_dirty := draft && (
-                (this.selected_page = 1 && draft.appearance_dirty)
-                || (this.selected_page = 2 && draft.switcher_dirty)
-                || (this.selected_page = 3 && draft.behavior_dirty)
-                || (this.selected_page = 4 && draft.application_dirty)
-                || (this.selected_page = 2 && draft.rime_depot_dirty)
-            )
-            if !current_dirty {
-                this.LoadPageSettings(this.selected_page)
-            }
-        } catch as err {
+        }
+        if failure {
             this.footer_status.Opt("cRed")
-            this.footer_status.Value := err.Message
+            this.footer_status.Value := failure
             this.UpdateApplyButton()
             return
         }
@@ -1426,26 +1345,22 @@ class RabbitSettingsWindow extends Gui {
     CaptureLanguageReloadState() {
         local x, y, tab := 0
         WinGetPos(&x, &y, , , "ahk_id " . this.Hwnd)
-        switch this.selected_page {
-            case 1: tab := this.appearance_page.SelectedTab()
-            case 2: tab := this.switcher_page.SelectedTab()
-            case 3: tab := this.behavior_page.SelectedTab()
+        if this.model_pages.Has(this.selected_page) {
+            local page := this.model_pages[this.selected_page]
+            if HasMethod(page, "SelectedTab") {
+                tab := page.SelectedTab()
+            }
         }
         return {page_id: RabbitSettingsWindow.pages[this.selected_page].id,
             installing: this.installing, x: x, y: y, tab: tab}
     }
 
     RestoreLanguageReloadState(state) {
-        if !state.tab {
-            return
-        }
-        switch this.selected_page {
-            case 1:
-                this.appearance_page.SelectTab(state.tab)
-            case 2:
-                this.switcher_page.SelectTab(state.tab)
-            case 3:
-                this.behavior_page.SelectTab(state.tab)
+        if state.tab && this.model_pages.Has(this.selected_page) {
+            local page := this.model_pages[this.selected_page]
+            if HasMethod(page, "SelectTab") {
+                page.SelectTab(state.tab)
+            }
         }
     }
 
@@ -1509,42 +1424,34 @@ class RabbitSettingsWindow extends Gui {
             try this.rime_depot_window.Dispose()
             this.rime_depot_window := 0
         }
-        try {
-            if this.window_theme {
-                this.window_theme.Dispose()
-                this.window_theme := 0
-            }
-        } finally {
+        local resource, failure
+        for resource in [this.window_theme, this.model_pages*] {
             try {
-                if this.appearance_page {
-                    this.appearance_page.Dispose()
-                    this.appearance_page := 0
-                }
-            } finally {
-                try {
-                    this.switcher_page.Dispose()
-                } finally {
-                    try {
-                        this.behavior_page.Dispose()
-                    } finally {
-                        try {
-                            this.application_page.Dispose()
-                        } finally {
-                            try {
-                                this.dictionary_page.Dispose()
-                            } finally {
-                                this.depot_tab := 0
-                                try this.Destroy()
-                                finally {
-                                    if this.closed_callback {
-                                        this.closed_callback.Call(this)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                resource.Dispose()
+            } catch Any as err {
+                if !IsSet(failure) {
+                    failure := err
                 }
             }
+        }
+        this.window_theme := 0
+        this.appearance_page := 0
+        this.model_pages := []
+        this.depot_tab := 0
+        this.initial_page_load_callback := 0
+        this.language_reload_timer := 0
+        this.language_reload_callback := 0
+        this.about_page := 0
+        local closed := this.closed_callback
+        this.closed_callback := 0
+        try this.Destroy()
+        finally {
+            if closed {
+                closed.Call(this)
+            }
+        }
+        if IsSet(failure) {
+            throw failure
         }
     }
 }

@@ -37,6 +37,7 @@ RabbitSettingsRimeDepotTestMain() {
     RunTest("sync failures dispose stale children and reopen safely", RabbitSettingsRimeDepotSyncFailureTest.Bind())
     RunTest("existing downloader activation failures recover safely", RabbitSettingsRimeDepotActivationFailureTest.Bind())
     RunTest("settings window blocks Depot transactions while busy", RabbitSettingsRimeDepotBusyTest.Bind())
+    RunTest("a dirty Depot tab allows switcher rebind", RabbitSettingsDepotRebindTest.Bind())
     RunTest("installed packages refresh schemes without creating unsaved state",
         RabbitSettingsRimeDepotRefreshTest.Bind())
     ExitApp(0)
@@ -465,6 +466,24 @@ RabbitSettingsRimeDepotBusyTest() {
         factory.child.SetBusy(false)
         AssertTrue(!window.rime_depot_busy && DllCall("IsWindowEnabled", "Ptr", window.Hwnd, "Int"),
             "The parent did not recover after the child operation ended.")
+    } finally {
+        window.Dispose()
+    }
+}
+
+RabbitSettingsDepotRebindTest() {
+    local workflow := RabbitSettingsRimeDepotRefreshWorkflowProbe()
+    local window := RabbitSettingsRimeDepotNewWindow(workflow)
+    local draft := RabbitSettingsRimeDepotDefaultValues()
+    try {
+        RabbitSettingsRimeDepotSelectTab(window)
+        RabbitSettingsRimeDepotSetDraft(window, draft)
+        AssertTrue(window.PrepareForMaintenance(), "Maintenance did not detach the switcher.")
+        window.ResumeAfterMaintenance(workflow, 0)
+        AssertTrue(window.switcher_page.model && window.switcher_page.list.GetCount() = 2,
+            "The downloader draft prevented the clean scheme list from reloading.")
+        AssertTrue(window.depot_tab.dirty && window.depot_tab.url_edit.Value = draft["rppi_url"],
+            "Reloading schemes overwrote the independent downloader draft.")
     } finally {
         window.Dispose()
     }

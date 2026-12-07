@@ -37,7 +37,7 @@ class RabbitModelSettingsPage {
             return false
         }
         try {
-            this.Resume()
+            this.model := workflow.%factory%()
             if !this.dirty {
                 this.PopulateSettings()
             }
@@ -47,11 +47,6 @@ class RabbitModelSettingsPage {
             this.status.Value := err.Message
             return false
         }
-    }
-
-    Resume() {
-        local factory := this.factory_method
-        this.model := this.owner.workflow.%factory%()
     }
 
     DetachModel() {

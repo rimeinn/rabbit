@@ -941,7 +941,10 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
     }
 
     CandidateLabels() {
-        return HasProp(this, "menu_labels_values") ? this.menu_labels_values.Clone() : 0
+        if (this.dirty || this.model) && HasProp(this, "menu_labels_values") {
+            return this.menu_labels_values.Clone()
+        }
+        return 0
     }
 
     PrepareSave(plan) {

@@ -38,6 +38,7 @@ RunTest("color scheme dialog previews pending typesetting", TestColorSchemeDialo
 RunTest("settings window restores dark scheme following", TestSettingsWindowRestoresDarkSchemeFollowing.Bind())
 RunTest("settings window contains appearance preview failures", TestSettingsWindowContainsPreviewFailures.Bind())
 RunTest("settings window defers its initial appearance preview", TestSettingsWindowDefersInitialPreview.Bind())
+RunTest("maintenance refreshes labels under a style draft", TestSettingsPreviewRebind.Bind())
 RunTest("settings window previews pending candidate labels", TestSettingsWindowPreviewsPendingLabels.Bind())
 RunTest("settings window saves switcher settings", TestSettingsWindowSavesSwitcherSettings.Bind())
 RunTest("settings window exposes settings for highlighted schema", TestSettingsWindowExposesSchemaSettings.Bind())
@@ -51,6 +52,7 @@ RunTest("settings window exposes recognizer pattern controls", TestSettingsWindo
 RunTest("key binding dialog preserves unknown fields", TestKeyBindingDialogPreservesUnknownFields.Bind())
 RunTest("key binding dialog supports librime actions and conditions", TestKeyBindingDialogSupportsLibrimeValues.Bind())
 RunTest("settings window saves application settings", TestSettingsWindowSavesApplicationSettings.Bind())
+RunTest("settings disposal releases all pages on error", TestSettingsDisposalFailure.Bind())
 RunTest("application draft survives a failed model rebind", TestApplicationDraftRebind.Bind())
 RunTest("failed dictionary population is retried", TestDictionaryModelRetry.Bind())
 RunTest("settings window embeds dictionary management", TestSettingsWindowEmbedsDictionaryManagement.Bind())
@@ -654,6 +656,28 @@ TestSettingsWindowDefersInitialPreview() {
     }
 }
 
+TestSettingsPreviewRebind() {
+    local workflow := RabbitSettingsCombinedWorkflowProbe([])
+    local window := RabbitSettingsWindow(workflow, RabbitSettingsCapturingAppearancePreview)
+    try {
+        window.SelectPage(3)
+        window.SelectPage(1)
+        window.window_shown := true
+        window.appearance_page.dirty := true
+        AssertTrue(window.PrepareForMaintenance(), "Maintenance preparation failed.")
+        RabbitSettingsCapturingAppearancePreview.last_labels := []
+        workflow.fresh_labels := true
+        window.ResumeAfterMaintenance(workflow, 0)
+        AssertTrue(window.appearance_page.dirty && !window.behavior_page.model,
+            "Refreshing the preview replaced the draft or eagerly created a behavior model.")
+        AssertEqual(1, RabbitSettingsCapturingAppearancePreview.last_labels.Length, "Maintenance skipped preview refresh.")
+        AssertEqual("fresh", RabbitSettingsCapturingAppearancePreview.last_labels[1],
+            "The preview reused labels from a detached model.")
+    } finally {
+        window.Dispose()
+    }
+}
+
 TestSettingsWindowPreviewsPendingLabels() {
     local calls := []
     local window := RabbitSettingsWindow(
@@ -847,6 +871,31 @@ TestSettingsWindowSavesApplicationSettings() {
         JoinSettingsWorkflowCalls(calls),
         "The application page did not save, deploy, reload, and dispose in order."
     )
+}
+
+TestSettingsDisposalFailure() {
+    local window := RabbitSettingsWindow()
+    local closed := [], message := ""
+    window.closed_callback := (sender) => closed.Push(sender.disposed)
+    window.behavior_page.model := RabbitFailingPageModelProbe()
+    try {
+        window.Dispose()
+    } catch as err {
+        message := err.Message
+    }
+    window.Dispose()
+    AssertEqual("dispose failed", message, "The original release failure was lost.")
+    AssertTrue(!window.behavior_page.owner && !window.dictionary_page.owner && !window.depot_tab,
+        "A model failure prevented the remaining pages from releasing their owner.")
+    AssertEqual(1, closed.Length, "The close callback was skipped or called twice.")
+    AssertTrue(!window.closed_callback && !window.initial_page_load_callback && !window.language_reload_timer,
+        "The closed window retained callbacks bound to itself.")
+}
+
+class RabbitFailingPageModelProbe {
+    Dispose() {
+        throw Error("dispose failed")
+    }
 }
 
 TestApplicationDraftRebind() {
@@ -1218,6 +1267,9 @@ class RabbitSettingsCombinedWorkflowProbe {
 
     ReadCandidateLabels() {
         this.calls.Push("read_labels")
+        if HasProp(this, "fresh_labels") {
+            return ["fresh"]
+        }
         return ["①", "②", "③", "④", "⑤"]
     }
 

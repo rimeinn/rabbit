@@ -36,9 +36,8 @@ class RabbitAppearanceSettingsPage {
     static CBN_DROPDOWN := 7
     static CB_INITSTORAGE := 0x0161
 
-    __New(owner, workflow, preview_factory) {
+    __New(owner, preview_factory) {
         this.owner := owner
-        this.workflow := workflow
         this.preview_factory := preview_factory
         this.settings := 0
         this.presets := []
@@ -566,12 +565,12 @@ class RabbitAppearanceSettingsPage {
         if this.settings {
             return true
         }
-        if !this.workflow || !HasMethod(this.workflow, "CreateUIStyleSettings") {
+        if !this.owner.workflow || !HasMethod(this.owner.workflow, "CreateUIStyleSettings") {
             this.status.Value := RabbitI18n.Text("appearance.appearance_unavailable")
             return false
         }
         try {
-            this.settings := this.workflow.CreateUIStyleSettings()
+            this.settings := this.owner.workflow.CreateUIStyleSettings()
             if this.dirty {
                 this.RestoreDraft()
             } else {
@@ -1384,13 +1383,6 @@ class RabbitAppearanceSettingsPage {
         }
     }
 
-    Resume(workflow, preserve_draft) {
-        this.workflow := workflow
-        if preserve_draft {
-            this.EnsureSettings()
-        }
-    }
-
     RestoreDraft() {
         local selected
         if this.detached_scheme_changes {
@@ -1416,8 +1408,8 @@ class RabbitAppearanceSettingsPage {
                 this.preview := 0
             }
         } finally {
+            this.owner := 0
             this.DetachModel()
         }
-        this.owner := 0
     }
 }
