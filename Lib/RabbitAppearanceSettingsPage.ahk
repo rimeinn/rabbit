@@ -238,9 +238,7 @@ class RabbitAppearanceSettingsPage {
         }
         populate_elapsed := A_TickCount - populate_started_at
         theme_started_at := A_TickCount
-        if HasProp(this.owner, "window_theme") && this.owner.window_theme {
-            this.owner.window_theme.Apply()
-        }
+        this.owner.ApplyNewControlThemes()
         theme_elapsed := A_TickCount - theme_started_at
         RabbitDebug(
             Format(

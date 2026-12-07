@@ -218,11 +218,20 @@ class RabbitSettingsWindow extends Gui {
         this.page_controls_created[index] := true
         if HasProp(this, "window_theme") && this.window_theme {
             this.RegisterPageControlThemes(index)
-            if HasMethod(this.window_theme, "Apply") {
-                this.window_theme.Apply()
-            }
+            this.ApplyNewControlThemes()
         }
         return true
+    }
+
+    ApplyNewControlThemes() {
+        if !HasProp(this, "window_theme") || !this.window_theme {
+            return
+        }
+        if HasMethod(this.window_theme, "ApplyNewControls") {
+            this.window_theme.ApplyNewControls()
+        } else if HasMethod(this.window_theme, "Apply") {
+            this.window_theme.Apply()
+        }
     }
 
     RegisterSharedControlThemes() {

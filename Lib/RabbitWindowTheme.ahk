@@ -40,6 +40,7 @@ class RabbitWindowThemeController {
         this.dark_mode_reader := dark_mode_reader
         this.native := native_api
         this.roles := Map()
+        this.applied_roles := Map()
         this.combo_list_hwnds := Map()
         this.dark_mode := false
         this.registered := false
@@ -97,6 +98,7 @@ class RabbitWindowThemeController {
             this.list_brush := 0
         }
         this.combo_list_hwnds.Clear()
+        this.applied_roles.Clear()
         this.registered := false
     }
 
@@ -132,9 +134,20 @@ class RabbitWindowThemeController {
         )
     }
 
-    Apply() {
-        local control, hwnd
-        this.dark_mode := !!this.dark_mode_reader.Call()
+    ApplyNewControls() {
+        if !this.registered {
+            return
+        }
+        local dark_mode := !!this.dark_mode_reader.Call()
+        if dark_mode != this.dark_mode {
+            this.Apply(dark_mode)
+        } else {
+            this.UpdateControls()
+        }
+    }
+
+    Apply(dark_mode := unset) {
+        this.dark_mode := dark_mode ?? !!this.dark_mode_reader.Call()
         if this.dark_mode && !this.list_brush {
             this.list_brush := this.native.CreateSolidBrush(0x002B2B2B)
         }
@@ -144,14 +157,26 @@ class RabbitWindowThemeController {
         if this.dark_mode {
             this.window.BackColor := RabbitWindowThemeController.DARK_BACKGROUND
         }
-        for hwnd, control in this.window {
-            this.ApplyControl(control, this.dark_mode)
-        }
+        this.applied_roles.Clear()
+        this.UpdateControls()
         this.native.Redraw(this.window.Hwnd)
     }
 
-    ApplyControl(control, dark_mode) {
-        local background, color, role := this.roles.Get(control.Hwnd, "normal")
+    UpdateControls() {
+        local control, hwnd, role
+        ; Lazy tabs may insert controls anywhere. Revisit an existing control
+        ; only if its semantic role changed since the last successful update.
+        for hwnd, control in this.window {
+            role := this.roles.Get(hwnd, "normal")
+            if this.applied_roles.Get(control, "") != role {
+                this.ApplyControl(control, this.dark_mode, role)
+                this.applied_roles[control] := role
+            }
+        }
+    }
+
+    ApplyControl(control, dark_mode, role) {
+        local background, color
         color := this.ControlTextColor(control.Type, role, dark_mode)
         if role = "link" {
             this.native.SetLinkDefaultColors(control.Hwnd)

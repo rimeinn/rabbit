@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -17,13 +17,79 @@
 
 #Include ..\support\RabbitTestCommon.ahk
 #Include ..\..\Lib\RabbitWindowTheme.ahk
+#Include ..\..\Lib\RabbitSettingsWindow.ahk
 
+RunTest("lazy settings controls avoid reapplying the whole window theme", TestLazySettingsTheme)
+RunTest("incremental theme updates respect changed roles and system mode", TestThemeRoleChanges)
 RunTest("window theme applies system appearance", TestWindowThemeAppliesSystemAppearance.Bind())
 RunTest("light window keeps native control rendering", TestLightWindowKeepsNativeControlRendering.Bind())
 RunTest("combo box exposes its drop-down list", TestComboBoxExposesDropDownList.Bind())
 RunTest("dark combo box paints only its popup list", TestDarkComboBoxPaintsOnlyItsPopupList.Bind())
 RunTest("window theme preserves semantic text roles", TestWindowThemePreservesSemanticTextRoles.Bind())
 RunTest("window theme applies link colors", TestWindowThemeAppliesLinkColors.Bind())
+
+TestLazySettingsTheme() {
+    local window := RabbitSettingsWindow(, , , , , RabbitLazySettingsThemeProbe)
+    local native := window.window_theme.native, themed := Map(), call, hwnd, control, count
+    try {
+        window.appearance_page.SelectTab(2)
+        window.SelectPage(4)
+        window.SelectPage(1)
+        window.appearance_page.SelectTab(4)
+        for call in native.control_modes {
+            AssertTrue(!themed.Has(call.hwnd), "An old control received a repeated native theme call.")
+            themed[call.hwnd] := true
+        }
+        for hwnd, control in window {
+            AssertTrue(themed.Has(hwnd), "A new " . control.Type . " was never themed.")
+        }
+        AssertEqual(1, native.window_modes.Length, "Loading a child changed the top-level theme.")
+        AssertEqual(1, native.redraw_count, "Loading a child redrew the entire window.")
+        count := native.control_modes.Length
+        window.window_theme.Apply()
+        AssertEqual(2 * count, native.control_modes.Length, "Explicit refresh skipped initialized controls.")
+        AssertEqual(2, native.redraw_count, "Explicit refresh did not redraw the window.")
+    } finally {
+        window.Dispose()
+    }
+}
+
+class RabbitLazySettingsThemeProbe extends RabbitWindowThemeController {
+    static Prepare() => true
+
+    __New(window) {
+        super.__New(window, RabbitWindowThemeModeProbe(true), RabbitWindowThemeNativeProbe())
+    }
+}
+
+TestThemeRoleChanges() {
+    local window := Gui(), reader := RabbitWindowThemeModeProbe(true)
+    local native := RabbitWindowThemeNativeProbe(), controller := RabbitWindowThemeController(window, reader, native)
+    local message := window.AddText(, "Message")
+    window.AddEdit()
+    try {
+        controller.Register()
+        controller.RegisterError(message)
+        controller.ApplyNewControls()
+        AssertEqual(3, native.control_modes.Length, "Changing one role did not update exactly one control.")
+        AssertEqual(message.Hwnd, native.control_modes[3].hwnd, "A changed role updated the wrong control.")
+        controller.ApplyNewControls()
+        AssertEqual(3, native.control_modes.Length, "The role change was applied more than once.")
+        reader.dark_mode := false
+        controller.ApplyNewControls()
+        AssertTrue(!controller.dark_mode && native.window_modes.Length = 2, "The light mode switch was skipped.")
+        reader.dark_mode := true
+        controller.ApplyNewControls()
+        AssertEqual(5, native.control_modes.Length, "Returning to dark mode did not refresh every control.")
+        controller.Dispose()
+        window.AddText(, "Unregistered")
+        controller.ApplyNewControls()
+        AssertEqual(5, native.control_modes.Length, "Disposed themes still processed new controls.")
+    } finally {
+        controller.Dispose()
+        window.Destroy()
+    }
+}
 
 TestWindowThemeAppliesSystemAppearance() {
     local window := Gui()
@@ -230,7 +296,7 @@ class RabbitWindowThemeNativeProbe {
     }
 
     ApplyControl(hwnd, control_type, dark_mode) {
-        this.control_modes.Push({ type: control_type, dark_mode: dark_mode })
+        this.control_modes.Push({ hwnd: hwnd, type: control_type, dark_mode: dark_mode })
     }
 
     ApplyComboBoxList(hwnd, dark_mode) {
