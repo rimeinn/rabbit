@@ -24,6 +24,7 @@
 #Include ..\..\Lib\RabbitInputTarget.ahk
 #Include ..\..\Lib\RabbitKeyTable.ahk
 #Include ..\..\Lib\RabbitPopupPlacement.ahk
+#Include ..\..\Lib\RabbitRuntimeState.ahk
 #Include ..\..\Lib\RabbitUIStyleSnapshot.ahk
 
 if A_Args.Length && A_Args[1] = "floating-preedit-placement" {
@@ -64,6 +65,7 @@ RunTest("long editable commit uses clipboard", TestLongEditableCommitUsesClipboa
 RunTest("switcher temporary schema preserves mode baseline", TestSwitcherTemporarySchemaPreservesModeBaseline.Bind())
 RunTest("switcher ASCII selection shows mode status", TestSwitcherAsciiSelectionShowsModeStatus.Bind())
 RunTest("missing input status preserves key handling and commits", TestMissingInputStatus.Bind())
+RunTest("missing pre-key status preserves the per-process mode", TestMissingStatusProcessMode.Bind())
 RunTest("failed status copy still releases the native status", TestFailedStatusCopy.Bind())
 RunTest("runtime replacement during a commit skips the old context", TestDisposeDuringCommit.Bind())
 
@@ -1040,6 +1042,45 @@ TestMissingInputStatus() {
     AssertEqual(3, rime.context_reads, "The context was skipped after a failed status read.")
     AssertEqual(0, tray.status_tips.Length, "An unknown mode change produced a status tip.")
     AssertEqual(critical_before, A_IsCritical, "Input handling changed the caller's critical state.")
+}
+
+TestMissingStatusProcessMode() {
+    local target, current, rime, runtime, tray, input
+    for target in [true, false] {
+        current := RabbitSwitcherStatus("probe", "Probe", target)
+        rime := RabbitModeChangeRimeProbe([0, current])
+        runtime := RabbitModeChangeRuntimeProbe(rime, 42, RabbitConfigSnapshot())
+        tray := RabbitSwitcherStatusTrayProbe()
+        input := RabbitKeyReplayControllerProbe(rime, RabbitInputCandidateProbe(), runtime, tray)
+        try {
+            runtime.UpdateWinAscii(!target, true)
+            input.ProcessKey("CapsLock", 0)
+            runtime.UpdateWinAscii()
+            AssertEqual(target, current.is_ascii_mode, "The next focus poll undid a successful mode switch.")
+            AssertEqual(0, tray.status_tips.Length, "Missing pre-key status produced a speculative tip.")
+        } finally {
+            runtime.Dispose()
+        }
+    }
+}
+
+class RabbitModeChangeRuntimeProbe extends RabbitRuntimeState {
+    UpdateStateLabels() {
+    }
+
+    UpdateWinAscii(target := false, use_target := false) {
+        super.UpdateWinAscii(target, use_target, "editor.exe")
+    }
+}
+
+class RabbitModeChangeRimeProbe extends RabbitSwitcherStatusRimeProbe {
+    get_option(*) {
+        return this.statuses[2].is_ascii_mode
+    }
+
+    set_option(session_id, option, value) {
+        this.statuses[2].is_ascii_mode := value
+    }
 }
 
 TestFailedStatusCopy() {

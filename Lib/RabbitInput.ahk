@@ -583,7 +583,9 @@ class RabbitInputController {
             this.tray.UpdateSchemaIcon(current.schema_id)
         }
         if !previous {
-            ; Refresh known state without announcing a transition we could not observe.
+            ; Otherwise the next focus poll can restore a stale per-process mode.
+            ; The current mode is known, but there is no transition to announce.
+            this.runtime_state.UpdateWinAscii(current.ascii_mode, true)
             return false
         }
 
