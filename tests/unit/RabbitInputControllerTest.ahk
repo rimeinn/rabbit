@@ -65,6 +65,7 @@ RunTest("switcher temporary schema preserves mode baseline", TestSwitcherTempora
 RunTest("switcher ASCII selection shows mode status", TestSwitcherAsciiSelectionShowsModeStatus.Bind())
 RunTest("missing input status preserves key handling and commits", TestMissingInputStatus.Bind())
 RunTest("failed status copy still releases the native status", TestFailedStatusCopy.Bind())
+RunTest("runtime replacement during a commit skips the old context", TestDisposeDuringCommit.Bind())
 
 TestInputHotkeyOwnership() {
     local input := RabbitHotKeyRegistrationProbe(RabbitConfigSnapshot(Map("suspend_hotkey", "Control+Alt+Space")))
@@ -1018,7 +1019,8 @@ TestSwitcherAsciiSelectionShowsModeStatus() {
 
 TestMissingInputStatus() {
     local status := RabbitSwitcherStatus("probe", "Probe", true)
-    local rime := RabbitMissingStatusRimeProbe([0, status, status, 0, 0, 0])
+    local rime := RabbitCommitRimeProbe([0, status, status, 0, 0, 0])
+    rime.commit_on_key := 3
     local tray := RabbitSwitcherStatusTrayProbe()
     local input := RabbitKeyReplayControllerProbe(
         rime, RabbitInputCandidateProbe(), RabbitSwitcherStatusRuntimeProbe(), tray
@@ -1041,7 +1043,7 @@ TestMissingInputStatus() {
 }
 
 TestFailedStatusCopy() {
-    local rime := RabbitMissingStatusRimeProbe([{schema_id: "bad"}])
+    local rime := RabbitCommitRimeProbe([{schema_id: "bad"}])
     local input := RabbitKeyReplayControllerProbe(
         rime, RabbitInputCandidateProbe(), RabbitSwitcherStatusRuntimeProbe(), RabbitSwitcherStatusTrayProbe()
     )
@@ -1049,6 +1051,26 @@ TestFailedStatusCopy() {
     AssertThrows(input.ProcessTextKey.Bind(input, "a", 0), "A broken status was accepted.")
     AssertEqual(1, rime.freed_statuses, "A failed status getter leaked the native status.")
     AssertEqual(critical_before, A_IsCritical, "A failed status copy left input in a critical section.")
+}
+
+TestDisposeDuringCommit() {
+    local status := RabbitSwitcherStatus("probe", "Probe", false)
+    local rime := RabbitCommitRimeProbe([status, status])
+    local input := RabbitKeyReplayControllerProbe(
+        rime, RabbitInputCandidateProbe(), RabbitSwitcherStatusRuntimeProbe(), RabbitSwitcherStatusTrayProbe()
+    )
+    local critical_before := A_IsCritical
+    input.DefineProp("SendCommittedText", {Call: DisposeDuringSend})
+    input.ProcessTextKey("b", 0)
+    AssertTrue(input.disposed, "The commit did not exercise runtime replacement.")
+    AssertEqual(0, rime.context_reads, "Input queried the retired session after a blocking send.")
+    AssertEqual(critical_before, A_IsCritical, "Runtime replacement changed the caller's critical state.")
+
+    DisposeDuringSend(controller, text, *) {
+        AssertEqual(critical_before, A_IsCritical, "The blocking send ran inside the Rime critical section.")
+        AssertEqual(1, rime.freed_commits, "The commit was still live when sending started.")
+        controller.Dispose()
+    }
 }
 
 class RabbitInputRimeProbe {
@@ -1100,7 +1122,8 @@ class RabbitSwitcherStatusRimeProbe {
     }
 }
 
-class RabbitMissingStatusRimeProbe extends RabbitSwitcherStatusRimeProbe {
+class RabbitCommitRimeProbe extends RabbitSwitcherStatusRimeProbe {
+    commit_on_key := 1
     process_count := 0
     freed_statuses := 0
     freed_commits := 0
@@ -1108,7 +1131,7 @@ class RabbitMissingStatusRimeProbe extends RabbitSwitcherStatusRimeProbe {
 
     process_key(*) {
         this.process_count++
-        return this.process_count = 3
+        return this.process_count = this.commit_on_key
     }
 
     free_status(status) {
@@ -1117,7 +1140,7 @@ class RabbitMissingStatusRimeProbe extends RabbitSwitcherStatusRimeProbe {
     }
 
     get_commit(*) {
-        return this.process_count = 3 ? {text: "committed"} : 0
+        return this.process_count = this.commit_on_key ? {text: "committed"} : 0
     }
 
     free_commit(*) {

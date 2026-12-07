@@ -405,7 +405,7 @@ class RabbitInputController {
     }
 
     ProcessKey(key, mask, pass_through := false, this_hotkey := "", requires_text_target := false) {
-        local caps, previous, current, processed, commit, context
+        local caps, previous, current, processed, commit
         local candidate_revision, foreground_hwnd, hide_candidate := false
         local input_target, editor := 0, force_direct := false
         local code := KeyDef.GetKeyCode(key)
@@ -516,24 +516,7 @@ class RabbitInputController {
             return
         }
 
-        ; The context snapshot is rendered inside the same serialization:
-        ; its internal pointers are only valid until free_context, and the
-        ; candidate update reads them.
-        previous_critical := Critical()
-        try {
-            if (context := this.rime.get_context(this.session_id)) {
-                try {
-                    local has_content := this.UpdateCompositionOwner(context, foreground_hwnd)
-                    if !this.CancelCompositionIfFocusChanged(this.GetForegroundWindow()) {
-                        this.UpdateCandidate(context, has_content, candidate_revision, hide_candidate, editor)
-                    }
-                } finally {
-                    this.rime.free_context(context)
-                }
-            }
-        } finally {
-            Critical(previous_critical)
-        }
+        this.RefreshCandidate(foreground_hwnd, candidate_revision, hide_candidate, editor)
 
         ; Replay an unhandled key outside the critical section. A key-up is
         ; replayed only when its key-down was replayed, so the application
@@ -799,6 +782,28 @@ class RabbitInputController {
             candidate_revision,
             () => this.HideCandidate()
         )
+    }
+
+    RefreshCandidate(foreground_hwnd, candidate_revision, hide_candidate, editor) {
+        local previous_critical := Critical()
+        local context
+        try {
+            ; A blocking text send can let maintenance retire this session.
+            if this.disposed || !(context := this.rime.get_context(this.session_id)) {
+                return
+            }
+            ; The candidate update reads native pointers that expire at free_context.
+            try {
+                local has_content := this.UpdateCompositionOwner(context, foreground_hwnd)
+                if !this.CancelCompositionIfFocusChanged(this.GetForegroundWindow()) {
+                    this.UpdateCandidate(context, has_content, candidate_revision, hide_candidate, editor)
+                }
+            } finally {
+                this.rime.free_context(context)
+            }
+        } finally {
+            Critical(previous_critical)
+        }
     }
 
     UpdateCompositionOwner(context, foreground_hwnd) {
