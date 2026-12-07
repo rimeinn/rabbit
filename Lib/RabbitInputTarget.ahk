@@ -50,7 +50,7 @@ class RabbitInputTarget {
     static mygo_combo := 0
 
     static Classify(foreground_hwnd, &editor := 0, &force_direct := false) {
-        local result, is_browser, mygo_hwnd, is_explorer_xaml
+        local result, is_wpf, mygo_hwnd, is_explorer_xaml
         editor := 0
         force_direct := false
         if !(descriptor := this.Describe(foreground_hwnd)) {
@@ -58,22 +58,22 @@ class RabbitInputTarget {
             this.mygo_combo := 0
             return this.UNKNOWN
         }
-        is_browser := this.IsBrowserWindow(descriptor)
+        is_wpf := this.IsWpfWindow(descriptor)
         mygo_hwnd := this.IsMyGoSurface(descriptor) ? descriptor.focus_hwnd : 0
         is_explorer_xaml := this.IsExplorerXamlHost(descriptor)
         if this.mygo_combo && this.mygo_combo.hwnd != mygo_hwnd {
             this.mygo_combo := 0
         }
-        if this.IsWpfWindow(descriptor) || is_browser || mygo_hwnd || is_explorer_xaml {
+        if is_wpf || mygo_hwnd || is_explorer_xaml {
             local uia_details := this.GetFocusedUIAutomationDetails(
-                descriptor.process_id, is_browser, mygo_hwnd, is_explorer_xaml
+                descriptor.process_id, this.IsBrowserWindow(descriptor), mygo_hwnd, is_explorer_xaml, is_wpf
             )
             descriptor.uia_control_types := uia_details.control_types
             descriptor.uia_text_editability := uia_details.text_editability
             descriptor.mygo_focus := uia_details.mygo_focus
             descriptor.explorer_editor := uia_details.explorer_editor
         }
-        result := this.ClassifyDescriptor(descriptor)
+        result := this.ClassifyDescriptor(descriptor, !is_wpf)
         if mygo_hwnd {
             local focus := descriptor.mygo_focus
             editor := result = this.YES && focus ? focus.element : 0
@@ -154,7 +154,7 @@ class RabbitInputTarget {
         }
     }
 
-    static ClassifyDescriptor(descriptor) {
+    static ClassifyDescriptor(descriptor, probe_browser := false) {
         if this.ContainsEditableClass(descriptor.focus_classes) {
             return this.YES
         }
@@ -164,16 +164,17 @@ class RabbitInputTarget {
         if descriptor.HasOwnProp("explorer_editor") && descriptor.explorer_editor {
             return this.YES
         }
-        if this.IsWpfTextTarget(descriptor) {
-            return this.YES
+        if descriptor.HasOwnProp("uia_control_types") && descriptor.uia_control_types.Length
+            && this.IsWpfWindow(descriptor) {
+            local result := this.ClassifyWpf(descriptor.uia_control_types)
+            if result != this.UNKNOWN {
+                return result
+            }
         }
         if this.IsDesktop(descriptor) {
             return this.TYPE_AHEAD
         }
         if this.IsProcessExplorer(descriptor) {
-            return this.TYPE_AHEAD
-        }
-        if this.IsWpfSelectionTarget(descriptor) {
             return this.TYPE_AHEAD
         }
         if this.IsOpenWithDialog(descriptor) {
@@ -183,7 +184,7 @@ class RabbitInputTarget {
             return this.TYPE_AHEAD
         }
         if this.IsBrowserWindow(descriptor) {
-            return this.ClassifyBrowser(descriptor)
+            return this.ClassifyBrowser(descriptor, probe_browser)
         }
         if descriptor.process_name != "explorer.exe" {
             return this.UNKNOWN
@@ -284,34 +285,23 @@ class RabbitInputTarget {
         return this.UNKNOWN
     }
 
-    static IsWpfTextTarget(descriptor) {
-        if !this.IsWpfWindow(descriptor) {
-            return false
+    static ClassifyWpf(control_types) {
+        local control_type, result := this.UNKNOWN
+        for control_type in control_types {
+            ; A nested editor has priority over a selection container.
+            if this.IsUIAutomationTextControlType(control_type) {
+                return this.YES
+            }
+            if this.IsUIAutomationSelectionControlType(control_type) {
+                result := this.TYPE_AHEAD
+            }
         }
-        local control_types := this.GetDescriptorUIAutomationControlTypes(descriptor)
-        return this.ContainsControlType(control_types, this.UIA_EDIT_CONTROL_TYPE_ID)
-            || this.ContainsControlType(control_types, this.UIA_DOCUMENT_CONTROL_TYPE_ID)
-    }
-
-    static IsWpfSelectionTarget(descriptor) {
-        if !this.IsWpfWindow(descriptor) {
-            return false
-        }
-        local control_types := this.GetDescriptorUIAutomationControlTypes(descriptor)
-        return this.ContainsControlType(control_types, this.UIA_LIST_ITEM_CONTROL_TYPE_ID)
-            || this.ContainsControlType(control_types, this.UIA_LIST_CONTROL_TYPE_ID)
-            || this.ContainsControlType(control_types, this.UIA_TREE_CONTROL_TYPE_ID)
-            || this.ContainsControlType(control_types, this.UIA_TREE_ITEM_CONTROL_TYPE_ID)
-            || this.ContainsControlType(control_types, this.UIA_DATA_GRID_CONTROL_TYPE_ID)
-            || this.ContainsControlType(control_types, this.UIA_DATA_ITEM_CONTROL_TYPE_ID)
-    }
-
-    static GetDescriptorUIAutomationControlTypes(descriptor) {
-        return descriptor.HasOwnProp("uia_control_types") ? descriptor.uia_control_types : []
+        return result
     }
 
     static GetFocusedUIAutomationDetails(
-        expected_process_id, inspect_text_editability := false, mygo_hwnd := 0, is_explorer_xaml := false
+        expected_process_id, inspect_text_editability := false, mygo_hwnd := 0, is_explorer_xaml := false,
+        walk_ancestors := false
     ) {
         local details := {
             control_types: [],
@@ -345,34 +335,35 @@ class RabbitInputTarget {
                 details.explorer_editor := this.GetExplorerEditor(focused_element)
                 return details
             }
-            walker := ComValue(13, 0)
-            ComCall(14, uia, "Ptr*", walker)
-            if !walker.Ptr {
-                return details
-            }
-
             current_element := focused_element
             Loop 16 {
-                process_id := 0
-                ComCall(20, current_element, "Int*", &process_id)
-                if process_id != expected_process_id {
-                    return details
-                }
-
                 control_type := 0
                 ComCall(21, current_element, "Int*", &control_type)
                 details.control_types.Push(control_type)
                 if A_Index = 1 && inspect_text_editability && !this.IsBrowserTextTargetType(control_type) {
                     details.text_editability := this.GetUIAutomationTextEditability(focused_element)
+                    if control_type = this.UIA_DOCUMENT_CONTROL_TYPE_ID && details.text_editability = this.UNKNOWN {
+                        details.text_editability := this.GetDocumentEditability(focused_element)
+                    }
                 }
-                if this.IsUIAutomationTextControlType(control_type)
+                if !walk_ancestors || A_Index = 16 || this.IsUIAutomationTextControlType(control_type)
                     || this.IsUIAutomationSelectionControlType(control_type) {
                     break
                 }
-
+                if !IsSet(walker) {
+                    walker := ComValue(13, 0)
+                    ComCall(14, uia, "Ptr*", walker)
+                    if !walker.Ptr {
+                        return details
+                    }
+                }
                 parent_element := ComValue(13, 0)
                 ComCall(3, walker, "Ptr", current_element, "Ptr*", parent_element)
                 if !parent_element.Ptr {
+                    break
+                }
+                ComCall(20, parent_element, "Int*", &process_id)
+                if process_id != expected_process_id {
                     break
                 }
                 current_element := parent_element
@@ -618,25 +609,29 @@ class RabbitInputTarget {
             || control_type = this.UIA_LIST_ITEM_CONTROL_TYPE_ID
     }
 
-    static ClassifyBrowser(descriptor) {
+    static ClassifyBrowser(descriptor, probe_browser) {
         static debug_location := "RabbitInputTarget.ahk:" . A_LineNumber
-        local control_types := []
-        local control_type, result
-        if this.ContainsEditableClass(descriptor.focus_classes) {
-            return this.YES
-        }
+        local control_types, control_type, editability, result
         ; A native popup menu (#32768) must receive its letter shortcuts.
         if this.ContainsClass(descriptor.focus_classes, "#32768")
             || this.ContainsClass(descriptor.active_classes, "#32768") {
             return this.NO
         }
-        control_types := this.GetDescriptorUIAutomationControlTypes(descriptor)
+        ; Native editors, file dialogs and menus have already been classified.
+        ; Unlike WPF, Chromium only uses the focused element, never its ancestors.
+        if probe_browser {
+            local details := this.GetFocusedUIAutomationDetails(descriptor.process_id, true)
+            control_types := details.control_types
+            editability := details.text_editability
+        } else {
+            control_types := descriptor.HasOwnProp("uia_control_types") ? descriptor.uia_control_types : []
+            editability := descriptor.HasOwnProp("uia_text_editability") ? descriptor.uia_text_editability : this.UNKNOWN
+        }
         if !control_types.Length {
             ; UIA is unavailable or reports no focused element; keep the
             ; previous behavior so a real input field is never missed.
             result := this.UNKNOWN
-        } else if descriptor.HasOwnProp("uia_text_editability")
-            && descriptor.uia_text_editability = this.YES {
+        } else if editability = this.YES {
             ; Chromium can expose a contenteditable element as a generic UIA
             ; control instead of Edit or Document. The TextPattern range's
             ; IsReadOnly attribute distinguishes it from ordinary page text.
@@ -647,12 +642,7 @@ class RabbitInputTarget {
             if this.IsBrowserTextTargetType(control_type) {
                 result := this.YES
             } else if control_type = this.UIA_DOCUMENT_CONTROL_TYPE_ID {
-                if descriptor.HasOwnProp("uia_text_editability")
-                    && descriptor.uia_text_editability != this.UNKNOWN {
-                    result := descriptor.uia_text_editability
-                } else {
-                    result := this.IsFocusedDocumentEditable(descriptor.process_id)
-                }
+                result := editability
             } else {
                 ; Menu items, buttons, panes and other non-text elements pass keys
                 ; through to the browser.
@@ -677,23 +667,9 @@ class RabbitInputTarget {
 
     ; A web document (contenteditable) is a text target only when it is not
     ; read-only. Failure to read the property keeps the previous behavior.
-    static IsFocusedDocumentEditable(expected_process_id) {
-        local uia := this.GetUIAutomation()
+    static GetDocumentEditability(focused_element) {
         local property_value
-        if !uia {
-            return this.UNKNOWN
-        }
         try {
-            local focused_element := ComValue(13, 0)
-            ComCall(8, uia, "Ptr*", focused_element)
-            if !focused_element.Ptr {
-                return this.UNKNOWN
-            }
-            local process_id := 0
-            ComCall(20, focused_element, "Int*", &process_id)
-            if process_id != expected_process_id {
-                return this.UNKNOWN
-            }
             property_value := Buffer(24, 0)
             ComCall(
                 10,
@@ -730,16 +706,6 @@ class RabbitInputTarget {
         local class_name
         for class_name in classes {
             if InStr(class_name, expected_prefix) = 1 {
-                return true
-            }
-        }
-        return false
-    }
-
-    static ContainsControlType(control_types, expected) {
-        local control_type
-        for control_type in control_types {
-            if control_type = expected {
                 return true
             }
         }

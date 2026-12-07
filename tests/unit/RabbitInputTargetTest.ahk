@@ -155,7 +155,7 @@ class RabbitExplorerXamlTargetProbe extends RabbitInputTarget {
         return descriptor
     }
 
-    static GetFocusedUIAutomationDetails(expected_process_id, inspect_text_editability, mygo_hwnd, is_explorer_xaml) {
+    static GetFocusedUIAutomationDetails(pid, inspect_text, mygo_hwnd, is_explorer_xaml, *) {
         AssertTrue(is_explorer_xaml && !mygo_hwnd, "The Explorer target requested the wrong UI Automation probe.")
         return { control_types: [], text_editability: this.UNKNOWN, mygo_focus: 0, explorer_editor: this.focused_editor }
     }
@@ -429,6 +429,7 @@ TestBrowserFocusWork() {
     target.control_type := target.UIA_BUTTON_CONTROL_TYPE_ID
     AssertEqual(target.NO, target.Classify(100), "A web button inherited the editor's classification.")
     AssertEqual(2, target.uia_queries, "Changing web focus must query UI Automation again.")
+    AssertTrue(!target.walk_ancestors, "A browser-only surface requested the WPF ancestor search.")
     if EnvGet("RABBIT_PERF") = "1" {
         RabbitPerformance.Measure("input_browser_web_probe", target.Classify.Bind(target, 100), 1000)
     }
@@ -439,10 +440,16 @@ TestBrowserFocusWork() {
     target.focus_class := "#32768"
     target.control_type := target.UIA_EDIT_CONTROL_TYPE_ID
     AssertEqual(target.NO, target.Classify(100), "A native menu lost its shortcuts.")
+    AssertEqual(0, target.uia_queries, "Native browser controls triggered a redundant UI Automation query.")
     if EnvGet("RABBIT_PERF") = "1" {
         FileAppend("METRIC: input_browser_native_uia_queries=" . target.uia_queries . Chr(10), "*")
         RabbitPerformance.Measure("input_browser_native_menu", target.Classify.Bind(target, 100), 1000)
     }
+
+    target.focus_class := "hwndwrapper[host]"
+    target.control_type := target.UIA_TREE_CONTROL_TYPE_ID
+    AssertEqual(target.TYPE_AHEAD, target.Classify(100), "A WPF control inside Chrome lost its selection policy.")
+    AssertTrue(target.walk_ancestors, "A mixed WPF surface skipped the ancestor search.")
 }
 
 ; Exercise the real classification policy with deterministic native and UIA answers.
@@ -454,8 +461,9 @@ class RabbitBrowserFocusProbe extends RabbitInputTarget {
         return descriptor
     }
 
-    static GetFocusedUIAutomationDetails(*) {
+    static GetFocusedUIAutomationDetails(pid, inspect_text, mygo := 0, xaml := false, walk_ancestors := false) {
         this.uia_queries++
+        this.walk_ancestors := walk_ancestors
         return {control_types: [this.control_type], text_editability: this.UNKNOWN, mygo_focus: 0, explorer_editor: 0}
     }
 }
@@ -670,7 +678,7 @@ class RabbitMyGoInputTargetProbe extends RabbitInputTarget {
         return descriptor
     }
 
-    static GetFocusedUIAutomationDetails(expected_process_id, inspect_text_editability, mygo_hwnd, is_explorer_xaml) {
+    static GetFocusedUIAutomationDetails(pid, inspect_text, mygo_hwnd, is_explorer_xaml, *) {
         AssertEqual(100, mygo_hwnd, "The MyGo surface did not request a MyGo UI Automation probe.")
         return { control_types: [], text_editability: this.UNKNOWN, mygo_focus: this.focus, explorer_editor: 0 }
     }
