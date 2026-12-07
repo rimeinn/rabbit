@@ -258,37 +258,35 @@ class RabbitSettingsWindow extends Gui {
     }
 
     SelectPage(index) {
-        local page, was_pending := false
-        if index < 1 || index > RabbitSettingsWindow.pages.Length {
+        local pages := RabbitSettingsWindow.pages, previous := this.selected_page, was_pending := false
+        if index < 1 || index > pages.Length {
             return false
         }
-        if this.installing && RabbitSettingsWindow.pages[index].id != "input-schemes" {
+        if this.installing && pages[index].id != "input-schemes" {
             if this.selected_page && this.navigation.Value != this.selected_page {
                 this.navigation.Choose(this.selected_page)
             }
             return false
         }
-        this.selected_page := index
         if this.navigation.Value != index {
             this.navigation.Choose(index)
         }
-        page := RabbitSettingsWindow.pages[index]
-        this.page_title.Value := page.title
-        this.page_description.Value := page.description
-        this.EnsurePageControls(index)
-        local page_index, model_page
-        for page_index, model_page in this.model_pages {
-            if this.page_controls_created.Has(page_index) {
-                model_page.SetVisible(index = page_index)
+        if previous != index {
+            this.EnsurePageControls(index)
+            this.selected_page := index
+            this.page_title.Value := pages[index].title
+            this.page_description.Value := pages[index].description
+            if previous {
+                this.SetPageVisible(previous, false)
+            }
+            this.SetPageVisible(index, true)
+            if !previous || this.GetPageWindowHeight(previous) != this.GetPageWindowHeight(index) {
+                this.ResizeForPage(index)
+            } else if this.window_shown {
+                this.ClampWindowToWorkArea()
             }
         }
-        if this.page_controls_created.Has(6) {
-            this.SetMaintenanceVisible(index = 6)
-        }
-        if this.page_controls_created.Has(7) {
-            this.about_page.SetVisible(index = 7)
-        }
-        this.ResizeForPage(index)
+        ; Reselecting a page still retries a detached or previously failed model.
         if this.initial_page_load_pending && !this.window_shown {
             this.footer_status.Value := RabbitI18n.Text("settings.loading")
             this.UpdateApplyButton()
@@ -305,6 +303,16 @@ class RabbitSettingsWindow extends Gui {
         }
         this.UpdateApplyButton()
         return true
+    }
+
+    SetPageVisible(index, visible) {
+        if this.model_pages.Has(index) {
+            this.model_pages[index].SetVisible(visible)
+        } else if index = 6 {
+            this.SetMaintenanceVisible(visible)
+        } else if index = 7 {
+            this.about_page.SetVisible(visible)
+        }
     }
 
     LoadPageSettings(index) {

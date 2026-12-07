@@ -73,6 +73,7 @@ TestSettingsStartupFirstShow() {
             "The deferred startup rendered the preview more than once.")
         typesetting_elapsed := MeasureTypesettingLoad(window)
         ExerciseLazySettingsPages(window)
+        CheckNavigationWork(window)
         if EnvGet("RABBIT_PERF") = "1" {
             MeasureSettingsNavigation(window)
         }
@@ -97,6 +98,36 @@ TestSettingsStartupFirstShow() {
         if window {
             window.Dispose()
         }
+    }
+}
+
+CheckNavigationWork(window) {
+    local layouts := 0, visibility_writes := 0
+    local layout := window.LayoutSharedControls, set_visible := window.appearance_page.SetVisible
+    window.SelectPage(4)
+    window.DefineProp("LayoutSharedControls", {Call: CountLayout})
+    window.appearance_page.DefineProp("SetVisible", {Call: CountVisibility})
+    try {
+        window.SelectPage(6)
+        window.SelectPage(6)
+        window.SelectPage(4)
+        AssertEqual(0, layouts, "Equal-height navigation moved shared controls.")
+        AssertEqual(0, visibility_writes, "Navigation updated an unrelated hidden page.")
+        AssertTrue(window.application_page.process.Visible && !window.maintenance_group.Visible,
+            "Navigation left the previous page visible.")
+    } finally {
+        window.DeleteProp("LayoutSharedControls")
+        window.appearance_page.DeleteProp("SetVisible")
+    }
+
+    CountLayout(sender, height) {
+        layouts++
+        layout.Call(sender, height)
+    }
+
+    CountVisibility(sender, visible) {
+        visibility_writes++
+        set_visible.Call(sender, visible)
     }
 }
 
