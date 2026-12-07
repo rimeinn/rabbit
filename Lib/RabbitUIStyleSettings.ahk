@@ -273,6 +273,14 @@ class UIStyleSettings {
         this.color_scheme_changes[color_scheme_id] := 0
     }
 
+    ExportColorSchemeChanges() {
+        return this.color_scheme_changes.Clone()
+    }
+
+    RestoreColorSchemeChanges(changes) {
+        this.color_scheme_changes := changes.Clone()
+    }
+
     SetStyleValues(values) {
         local name
         this.base_style := 0

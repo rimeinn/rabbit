@@ -1,9 +1,94 @@
 #Requires AutoHotkey v2.0
 #Include ..\support\RabbitTestCommon.ahk
 #Include ..\..\Lib\RabbitSettingsWindow.ahk
+#Include ..\..\Lib\RabbitUIStyleSettings.ahk
 
 RunTest("appearance groups contain their localized controls", TestAppearanceGroupBounds)
 RunTest("floating preedit controls follow the enable switch", TestFloatingPreeditControlState)
+RunTest("appearance drafts survive replacing the native model", TestAppearanceDraftRebind)
+
+TestAppearanceDraftRebind() {
+    local workflow := RabbitAppearanceDraftWorkflow()
+    local window := RabbitSettingsWindow(workflow)
+    local page := window.appearance_page
+    local preview := page.preview
+    try {
+        page.SelectTab(2)
+        page.font_point.Value := 23
+        page.OnControlsChanged()
+        page.settings.UpsertColorScheme(RabbitColorScheme.CreateDefault("added", "Draft"))
+        page.settings.DeleteColorScheme("removed")
+        AssertTrue(window.PrepareForMaintenance(), "The appearance model did not detach.")
+        workflow.active := "new"
+        workflow.fail_next_load := true
+        window.ResumeAfterMaintenance(workflow, 0)
+        AssertTrue(!page.settings && page.dirty, "A failed rebind left a model or discarded the draft.")
+        AssertTrue(page.EnsureSettings(), "The appearance model could not be rebound on retry.")
+        AssertTrue(preview && page.preview = preview, "Rebinding replaced the preview instance.")
+        AssertTrue(page.dirty && !page.selection_dirty, "Rebinding changed the draft selection state.")
+        AssertEqual(23, page.font_point.Value, "Rebinding lost the pending font size.")
+        AssertEqual("new", page.light_scheme, "The page retained a stale unedited selection.")
+        AssertEqual(1, page.SelectedSchemeIndex(), "Rebinding changed the browsed preset.")
+        AssertTrue(window.ApplyAllPendingSettings(), "The rebound model could not save the draft.")
+        AssertEqual("new", workflow.writes["style/color_scheme"], "Saving overwrote the new active scheme.")
+        AssertTrue(!workflow.writes.Has("style/color_scheme_dark"), "An untouched dark selection was written.")
+        AssertEqual(23, workflow.writes["style/font_point"], "The saved font size lost its draft value.")
+        AssertTrue(InStr(workflow.writes["preset_color_schemes/added"], "Draft"), "A pending scheme was lost.")
+        AssertEqual(0, workflow.writes["preset_color_schemes/removed"], "A pending deletion was lost.")
+
+        page.UseSelectedColorScheme()
+        workflow.writes.Clear()
+        AssertTrue(window.PrepareForMaintenance(), "The edited selection did not detach.")
+        window.ResumeAfterMaintenance(workflow, 0)
+        AssertTrue(window.ApplyAllPendingSettings(), "The edited selection could not be saved.")
+        AssertEqual("old", workflow.writes["style/color_scheme"], "Rebinding discarded an explicit selection.")
+        AssertTrue(!workflow.writes.Has("preset_color_schemes/added"), "An accepted edit was replayed.")
+    } finally {
+        window.Dispose()
+    }
+}
+
+class RabbitAppearanceDraftWorkflow {
+    active := "old"
+    writes := Map()
+    fail_next_load := false
+
+    CreateUIStyleSettings() {
+        if this.fail_next_load {
+            this.fail_next_load := false
+            throw Error("Injected load failure")
+        }
+        return RabbitAppearanceDraftModel(this, this)
+    }
+
+    Deploy(*) => 0
+    custom_settings_init(*) => 1
+    custom_settings_destroy(*) => 0
+    settings_get_config(*) => 1
+    load_settings(*) => true
+    save_settings(*) => true
+    config_get_cstring(config, key) => key = "style/color_scheme" ? this.active : ""
+    config_load_string(yaml) => yaml
+    config_close(*) => 0
+
+    customize_string(settings, path, value) {
+        this.writes[path] := value
+        return true
+    }
+
+    customize_int(args*) => this.customize_string(args*)
+    customize_bool(args*) => this.customize_string(args*)
+    customize_double(args*) => this.customize_string(args*)
+    customize_item(args*) => this.customize_string(args*)
+}
+
+class RabbitAppearanceDraftModel extends UIStyleSettings {
+    GetCurrentStyle() => RabbitUIStyleSnapshot()
+
+    GetPresetColorSchemes() {
+        return [RabbitColorScheme("old", Map()), RabbitColorScheme("new", Map())]
+    }
+}
 
 TestFloatingPreeditControlState() {
     local window := RabbitSettingsWindow(), name, enabled, index

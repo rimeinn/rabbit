@@ -29,6 +29,7 @@
 
 class RabbitAppearanceSettingsPage {
     preview_error := ""
+    detached_scheme_changes := 0
 
     static HEIGHT := 580
     static CBN_DROPDOWN := 7
@@ -748,7 +749,11 @@ class RabbitAppearanceSettingsPage {
         }
         try {
             this.settings := this.workflow.CreateUIStyleSettings()
-            this.PopulateSettings()
+            if this.dirty {
+                this.RestoreDraft()
+            } else {
+                this.PopulateSettings()
+            }
             try {
                 this.CreatePreview()
             } catch as err {
@@ -757,6 +762,7 @@ class RabbitAppearanceSettingsPage {
             }
             return true
         } catch as err {
+            this.DetachModel()
             this.status.Value := err.Message
             return false
         }
@@ -774,14 +780,18 @@ class RabbitAppearanceSettingsPage {
         }
     }
 
+    ReadActiveSchemes() {
+        this.light_scheme := this.settings.GetActiveColorScheme()
+        this.dark_scheme := HasMethod(this.settings, "GetActiveColorSchemeDark")
+            ? this.settings.GetActiveColorSchemeDark()
+            : ""
+    }
+
     PopulateSettings() {
         local style
         this.loading := true
         try {
-            this.light_scheme := this.settings.GetActiveColorScheme()
-            this.dark_scheme := HasMethod(this.settings, "GetActiveColorSchemeDark")
-                ? this.settings.GetActiveColorSchemeDark()
-                : ""
+            this.ReadActiveSchemes()
             style := HasMethod(this.settings, "GetCurrentStyle")
                 ? this.settings.GetCurrentStyle()
                 : RabbitUIStyleSnapshot()
@@ -1512,7 +1522,7 @@ class RabbitAppearanceSettingsPage {
     }
 
     Save(values) {
-        if !this.settings {
+        if !this.settings && !this.EnsureSettings() {
             return false
         }
         if HasMethod(this.settings, "SetStyleValues") {
@@ -1540,16 +1550,35 @@ class RabbitAppearanceSettingsPage {
     }
 
     DetachModel() {
-        if this.settings {
-            this.settings.Dispose()
-            this.settings := 0
+        local settings := this.settings
+        this.settings := 0
+        if settings {
+            ; The visible list cannot distinguish edits, additions and pending deletions.
+            if !this.disposed && this.dirty && HasMethod(settings, "ExportColorSchemeChanges") {
+                this.detached_scheme_changes := settings.ExportColorSchemeChanges()
+            }
+            settings.Dispose()
         }
     }
 
     Resume(workflow, preserve_draft) {
         this.workflow := workflow
         if preserve_draft {
-            this.settings := workflow.CreateUIStyleSettings()
+            this.EnsureSettings()
+        }
+    }
+
+    RestoreDraft() {
+        local selected
+        if this.detached_scheme_changes {
+            this.settings.RestoreColorSchemeChanges(this.detached_scheme_changes)
+            this.detached_scheme_changes := 0
+        }
+        if !this.selection_dirty {
+            ; Save needs the new model's active scheme even for a typography-only draft.
+            selected := this.SelectedScheme()
+            this.ReadActiveSchemes()
+            this.PopulateColorList(selected ? selected.color_scheme_id : "")
         }
     }
 
