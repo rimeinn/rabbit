@@ -30,6 +30,7 @@ RabbitRimeDepotWindowTestMain() {
     RunTest("Rabbit Depot keeps RPPI and direct installs separate", RabbitRimeDepotWindowRppiInstallTest.Bind())
     RunTest("Rabbit Depot cleans misplaced configs before refreshing", RabbitRimeDepotWindowCleanupCallbackTest.Bind())
     RunTest("Rabbit Depot cancels and ignores stale callbacks", RabbitRimeDepotWindowLifecycleTest.Bind())
+    RunTest("Rabbit Depot handles synchronous job outcomes", RabbitRimeDepotWindowStartTest.Bind())
     RunTest("Rabbit Depot uses compact mode geometry", RabbitRimeDepotWindowGeometryTest.Bind())
     RunTest("Rabbit Depot opens with the real dark theme controller", RabbitRimeDepotWindowDarkThemeTest.Bind())
     ExitApp(0)
@@ -253,6 +254,9 @@ RabbitRimeDepotWindowDirectTest() {
     local call, request, job
     try {
         AssertTrue(window.SetMode("direct"), "The window did not switch to direct mode.")
+        window.direct_source_edit.Value := "invalid locator"
+        AssertTrue(!window.InstallSelected() && !window.busy && !owner.busy && service.calls.Length = 0,
+            "An invalid locator reached the installer or left the window busy.")
         window.direct_source_edit.Value := "https://github.com/example/direct"
         window.direct_ref_edit.Value := "feature/rppi"
         AssertTrue(window.InstallSelected(), "The direct install job did not start.")
@@ -330,7 +334,8 @@ RabbitRimeDepotWindowRppiInstallTest() {
 RabbitRimeDepotWindowLifecycleTest() {
     local service := RabbitRimeDepotWindowFakeService()
     local owner := RabbitRimeDepotWindowOwnerProbe()
-    local window := RabbitRimeDepotWindow(owner, service, 0, 0, RabbitRimeDepotWindowTestTheme)
+    local window := RabbitRimeDepotWindow(owner, service, 0,
+        owner.RefreshSwitcherAfterRimeDepotInstall.Bind(owner), RabbitRimeDepotWindowTestTheme)
     local job, stale_callback
     try {
         window.SetOwnerBusy(true)
@@ -342,14 +347,51 @@ RabbitRimeDepotWindowLifecycleTest() {
             "The child controls did not recover after the parent operation lock ended.")
         AssertTrue(window.StartCatalogLoad(false), "The lifecycle catalog job did not start.")
         AssertTrue(owner.busy, "The parent owner was not locked while the child job was active.")
+        AssertTrue(window.CancelActiveJob() && !window.busy && !owner.busy
+            && window.status_text.Value = RabbitI18n.Text("depot.canceled"),
+            "Synchronous cancellation did not unlock the owner or retain the canceled status.")
+        AssertTrue(window.StartCatalogLoad(false), "The canceled job blocked a later catalog load.")
         job := service.last_job
         stale_callback := job.callbacks
         window.Dispose()
         AssertTrue(job.cancelled && window.disposed && !owner.busy,
             "Closing the window did not cancel its active job or restore the parent owner.")
+        AssertTrue(!window.initial_load_callback && !window.install_callback && !window.owner_window,
+            "The disposed window retained the startup timer or its owner.")
         stale_callback.ReportComplete(job, [])
         stale_callback.ReportProgress(job, Map("phase", "catalog", "state", "late"))
         AssertTrue(window.disposed, "A stale callback revived the disposed window.")
+        AssertTrue(!window.InstallSelected() && !window.InstallDirect(),
+            "An install accessed the controls of a disposed window.")
+    } finally {
+        window.Dispose()
+    }
+}
+
+RabbitRimeDepotWindowStartTest() {
+    local service := RabbitRimeDepotWindowSyncService(), owner := RabbitRimeDepotWindowOwnerProbe()
+    local window := RabbitRimeDepotWindow(owner, service, 0, 0, RabbitRimeDepotWindowTestTheme)
+    local outcome, job, status
+    try {
+        for outcome in ["throw", "missing", "done", "complete"] {
+            service.outcome := outcome
+            AssertEqual(outcome = "done" || outcome = "complete", window.StartCatalogLoad(true),
+                "Unexpected result starting a catalog refresh: " . outcome)
+            AssertTrue(!window.busy && !owner.busy && !window.active_job && window.mode_selector.Enabled
+                && !window.cancel_button.Enabled && !RabbitRimeDepotWindowProgressHasMarquee(window.progress_bar),
+                "A synchronous outcome left the job active: " . outcome)
+            if outcome = "throw" || outcome = "missing" {
+                AssertEqual(RabbitI18n.Text("depot.operation_error", Map("reason",
+                    outcome = "throw" ? "fake failure" : RabbitI18n.Text("depot.job_missing"))),
+                    window.status_text.Value, "The startup error was lost.")
+            }
+        }
+        AssertTrue(window.catalog_list.GetCount() = 5 && window.progress_bar.Value = 100,
+            "Returning from the service overwrote the synchronous completion.")
+        job := service.last_job
+        status := window.status_text.Value
+        job.callbacks.ReportError(job, Error("late failure"))
+        AssertEqual(status, window.status_text.Value, "An expired callback overwrote the completed job.")
     } finally {
         window.Dispose()
     }
@@ -556,6 +598,23 @@ class RabbitRimeDepotWindowFakeService {
         this.calls.Push(Map("kind", "direct", "request", RabbitRimeDepotWindowCopy(request)))
         this.last_job := RabbitRimeDepotWindowFakeJob(callbacks, "install")
         return this.last_job
+    }
+}
+
+class RabbitRimeDepotWindowSyncService extends RabbitRimeDepotWindowFakeService {
+    RefreshCatalog(options, callbacks) {
+        local job := this.LoadCatalog(options, callbacks)
+        switch this.outcome {
+            case "throw":
+                throw Error("fake failure")
+            case "missing":
+                return 0
+            case "done":
+                job.done := true
+            case "complete":
+                job.DeliverCatalog()
+        }
+        return job
     }
 }
 

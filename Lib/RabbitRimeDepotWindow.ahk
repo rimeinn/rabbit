@@ -97,24 +97,18 @@ class RabbitRimeDepotWindow extends Gui {
         this.mode := "rppi"
         this.busy := false
         this.active_job := 0
-        this.active_kind := ""
         this.operation_token := 0
         this.catalog := 0
         this.catalog_url := ""
-        this.active_catalog_url := ""
         this.catalog_entries := []
         this.visible_entries := Map()
         this.category_paths := [""]
         this.category_leaf_counts := Map()
-        this.catalog_stale := false
         this.host_busy := false
         this.disposed := false
         this.window_shown := false
         this.initial_load_started := false
         this.initial_load_callback := this.StartInitialLoad.Bind(this)
-        this.progress_callback := 0
-        this.complete_callback := 0
-        this.error_callback := 0
 
         if initial_dark_mode {
             this.BackColor := RabbitWindowThemeController.DARK_BACKGROUND
@@ -332,10 +326,6 @@ class RabbitRimeDepotWindow extends Gui {
         }
     }
 
-    CurrentRppiUrl() {
-        return this.settings.rppi_url
-    }
-
     /** Apply a newly accepted Rabbit snapshot without exposing edit controls in this window. */
     SetSettings(settings) {
         local accepted, url_changed, previous
@@ -360,54 +350,13 @@ class RabbitRimeDepotWindow extends Gui {
         return true
     }
 
-    InvalidateCatalogIfUrlChanged() {
-        if this.catalog_url != "" && this.CurrentRppiUrl() !== this.catalog_url {
-            this.InvalidateCatalog()
-            this.SetStatus(RabbitI18n.Text("depot.catalog_url_changed"), true)
-            return true
-        }
-        if this.catalog_stale {
-            this.RestoreCatalogView()
-        }
-        return false
-    }
-
-    HideCatalogForUrlChange() {
-        this.catalog_stale := true
-        this.visible_entries := Map()
-        if HasProp(this, "catalog_list") {
-            this.catalog_list.Delete()
-        }
-        if HasProp(this, "category_filter") {
-            this.category_filter.Delete()
-            this.category_filter.Add([RabbitI18n.Text("depot.all_categories")])
-            this.category_filter.Choose(1)
-        }
-        if HasProp(this, "detail_title") {
-            this.ClearDetails()
-        }
-        this.UpdateInstallButton()
-    }
-
-    RestoreCatalogView() {
-        if !this.catalog_stale {
-            return false
-        }
-        this.catalog_stale := false
-        this.UpdateCategoryFilter()
-        this.RefreshCatalogView()
-        return true
-    }
-
     InvalidateCatalog() {
         this.catalog := 0
         this.catalog_url := ""
-        this.active_catalog_url := ""
         this.catalog_entries := []
         this.visible_entries := Map()
         this.category_paths := [""]
         this.category_leaf_counts := Map()
-        this.catalog_stale := false
         if HasProp(this, "catalog_list") {
             this.catalog_list.Delete()
         }
@@ -491,7 +440,7 @@ class RabbitRimeDepotWindow extends Gui {
             this.install_button.Enabled := Trim(this.direct_source_edit.Value) != ""
             return
         }
-        if this.catalog_url = "" || this.CurrentRppiUrl() !== this.catalog_url {
+        if this.catalog_url = "" || this.settings.rppi_url !== this.catalog_url {
             this.install_button.Enabled := false
             return
         }
@@ -505,7 +454,6 @@ class RabbitRimeDepotWindow extends Gui {
     }
 
     StartCatalogLoad(refresh := false) {
-        local token, callbacks, job
         if this.disposed || this.busy || this.host_busy || this.mode != "rppi" {
             return false
         }
@@ -513,122 +461,88 @@ class RabbitRimeDepotWindow extends Gui {
             this.SetStatus(RabbitI18n.Text("depot.no_service"), true)
             return false
         }
-        try {
-            this.active_catalog_url := this.settings.rppi_url
-            token := ++this.operation_token
-            this.active_kind := "catalog"
-            this.SetProgressMarquee(true)
-            this.progress_bar.Value := 0
-            this.SetStatus(refresh ? RabbitI18n.Text("depot.refreshing") : RabbitI18n.Text("depot.loading"))
-            callbacks := this.CreateCallbacks(token, "catalog")
-            this.SetBusy(true)
-            job := refresh
+        return this.StartOperation(
+            "catalog",
+            refresh ? RabbitI18n.Text("depot.refreshing") : RabbitI18n.Text("depot.loading"),
+            (callbacks) => refresh
                 ? this.service.RefreshCatalog(this.settings.ToCatalogOptions(), callbacks)
                 : this.service.LoadCatalog(this.settings.ToCatalogOptions(), callbacks)
-            if !IsObject(job) {
-                throw Error(RabbitI18n.Text("depot.job_missing"))
-            }
-            if token = this.operation_token && this.busy {
-                this.active_job := job
-                if HasMethod(job, "IsDone") && job.IsDone() {
-                    this.FinishOperation(token)
-                }
-            }
-            return true
-        } catch as err {
-            this.FinishOperation(token ?? this.operation_token)
-            this.SetStatus(
-                RabbitI18n.Text("depot.operation_error", Map("reason", err.Message)),
-                true
-            )
-            return false
-        }
-    }
-
-    CreateCallbacks(token, kind) {
-        this.progress_callback := ObjBindMethod(this, "OnProgress", token)
-        this.complete_callback := kind = "install"
-            ? ObjBindMethod(this, "OnInstallComplete", token)
-            : ObjBindMethod(this, "OnCatalogComplete", token)
-        this.error_callback := ObjBindMethod(this, "OnOperationError", token)
-        return RimeDepotCallbacks(this.progress_callback, this.complete_callback, this.error_callback)
+        )
     }
 
     InstallSelected(*) {
-        if this.mode = "direct" {
-            return this.InstallDirect()
-        }
-        local row := this.catalog_list.GetNext(0), entry, token, callbacks, job
-        if this.disposed || this.busy || this.host_busy || row < 1 || !this.visible_entries.Has(row) {
-            return false
-        }
-        entry := this.visible_entries[row]
-        try {
-            if this.catalog_url = "" || this.settings.rppi_url !== this.catalog_url {
-                this.InvalidateCatalog()
-                this.SetStatus(RabbitI18n.Text("depot.catalog_url_changed"), true)
-                return false
-            }
-            token := ++this.operation_token
-            this.active_kind := "install"
-            this.SetProgressMarquee(true)
-            this.progress_bar.Value := 0
-            this.SetStatus(RabbitI18n.Text(
-                "depot.installing",
-                Map("name", this.EntryText(entry, ["Name", "name"], ""))
-            ))
-            callbacks := this.CreateCallbacks(token, "install")
-            this.SetBusy(true)
-            job := this.service.InstallEntry(entry, callbacks)
-            if !IsObject(job) {
-                throw Error(RabbitI18n.Text("depot.job_missing"))
-            }
-            if token = this.operation_token && this.busy {
-                this.active_job := job
-                if HasMethod(job, "IsDone") && job.IsDone() {
-                    this.FinishOperation(token)
-                }
-            }
-            return true
-        } catch as err {
-            this.FinishOperation(token ?? this.operation_token)
-            this.SetStatus(
-                RabbitI18n.Text("depot.operation_error", Map("reason", err.Message)),
-                true
-            )
-            return false
-        }
-    }
-
-    InstallDirect() {
-        local source := Trim(this.direct_source_edit.Value), ref := Trim(this.direct_ref_edit.Value)
-        local request, token, callbacks, job
+        local row, entry
         if this.disposed || this.busy || this.host_busy {
             return false
         }
+        if this.mode = "direct" {
+            return this.InstallDirect()
+        }
+        row := this.catalog_list.GetNext(0)
+        if row < 1 || !this.visible_entries.Has(row) {
+            return false
+        }
+        if this.catalog_url = "" || this.settings.rppi_url !== this.catalog_url {
+            this.InvalidateCatalog()
+            this.SetStatus(RabbitI18n.Text("depot.catalog_url_changed"), true)
+            return false
+        }
+        entry := this.visible_entries[row]
+        return this.StartOperation(
+            "install",
+            RabbitI18n.Text("depot.installing", Map("name", this.EntryText(entry, ["Name", "name"], ""))),
+            (callbacks) => this.service.InstallEntry(entry, callbacks)
+        )
+    }
+
+    InstallDirect() {
+        local source, request
+        if this.disposed || this.busy || this.host_busy {
+            return false
+        }
+        source := Trim(this.direct_source_edit.Value)
         if source = "" {
             this.SetStatus(RabbitI18n.Text("depot.source_required"), true)
             return false
         }
         request := Map(
             "locator", source,
-            "ref", ref,
+            "ref", Trim(this.direct_ref_edit.Value),
             "transport", this.settings.use_git ? "git" : "archive"
         )
         try {
             RimeDepotDirectInstallRequest(request)
-            token := ++this.operation_token
-            this.active_kind := "install"
+        } catch as err {
+            this.SetStatus(RabbitI18n.Text("depot.operation_error", Map("reason", err.Message)), true)
+            return false
+        }
+        return this.StartOperation(
+            "install",
+            RabbitI18n.Text("depot.installing_direct"),
+            (callbacks) => this.service.InstallDirect(request, callbacks)
+        )
+    }
+
+    StartOperation(kind, status, start_job) {
+        local token := ++this.operation_token, callbacks, job
+        try {
             this.SetProgressMarquee(true)
             this.progress_bar.Value := 0
-            this.SetStatus(RabbitI18n.Text("depot.installing_direct"))
-            callbacks := this.CreateCallbacks(token, "install")
+            this.SetStatus(status)
+            callbacks := RimeDepotCallbacks(
+                this.OnProgress.Bind(this, token, kind),
+                kind = "catalog"
+                    ? this.OnCatalogComplete.Bind(this, token, this.settings.rppi_url)
+                    : this.OnInstallComplete.Bind(this, token),
+                this.OnOperationError.Bind(this, token)
+            )
             this.SetBusy(true)
-            job := this.service.InstallDirect(request, callbacks)
+            job := start_job.Call(callbacks)
             if !IsObject(job) {
                 throw Error(RabbitI18n.Text("depot.job_missing"))
             }
-            if token = this.operation_token && this.busy {
+            ; A synchronous callback may already have finished or disposed the window.
+            if token = this.operation_token {
                 this.active_job := job
                 if HasMethod(job, "IsDone") && job.IsDone() {
                     this.FinishOperation(token)
@@ -636,11 +550,7 @@ class RabbitRimeDepotWindow extends Gui {
             }
             return true
         } catch as err {
-            this.FinishOperation(token ?? this.operation_token)
-            this.SetStatus(
-                RabbitI18n.Text("depot.operation_error", Map("reason", err.Message)),
-                true
-            )
+            this.OnOperationError(token, 0, err)
             return false
         }
     }
@@ -668,7 +578,7 @@ class RabbitRimeDepotWindow extends Gui {
         }
     }
 
-    OnProgress(token, job, value) {
+    OnProgress(token, kind, job, value) {
         local index, total, percent_value, percent, state, phase
         if this.disposed || token != this.operation_token || !this.busy {
             return
@@ -678,7 +588,7 @@ class RabbitRimeDepotWindow extends Gui {
             total := this.GetValue(value, ["total", "Total"], 0)
             phase := this.GetValue(value, ["phase", "Phase"], "")
             state := this.ProgressStateText(this.GetValue(value, ["state", "State"], ""), phase)
-            if this.active_kind = "install" {
+            if kind = "install" {
                 if total > 0 {
                     this.SetProgressMarquee(false)
                     percent := Min(100, Max(0, Round(index * 100 / total)))
@@ -709,24 +619,21 @@ class RabbitRimeDepotWindow extends Gui {
                         ))
                     }
                 }
-            } else if this.active_kind = "catalog" {
+            } else if kind = "catalog" {
                 this.SetProgressMarquee(true)
                 this.SetStatus(RabbitI18n.Text("depot.progress_catalog"))
             }
         }
     }
 
-    OnCatalogComplete(token, job, value) {
-        local entries, loaded_url, warning_count
+    OnCatalogComplete(token, loaded_url, job, value) {
+        local entries, warning_count
         if this.disposed || token != this.operation_token {
             return
         }
-        loaded_url := this.active_catalog_url
-        if loaded_url = "" || loaded_url !== this.CurrentRppiUrl() {
+        if loaded_url = "" || loaded_url !== this.settings.rppi_url {
             this.InvalidateCatalog()
-            this.SetProgressMarquee(false)
-            this.SetStatus(RabbitI18n.Text("depot.catalog_url_changed"), true)
-            this.FinishOperation(token)
+            this.FinishOperation(token, RabbitI18n.Text("depot.catalog_url_changed"), true)
             return
         }
         this.catalog := value
@@ -738,13 +645,10 @@ class RabbitRimeDepotWindow extends Gui {
         warning_count := this.WarningCount(value)
         this.UpdateCategoryFilter()
         this.RefreshCatalogView()
-        this.SetProgressMarquee(false)
-        this.progress_bar.Value := 100
-        this.SetStatus(RabbitI18n.Text(
+        this.FinishOperation(token, RabbitI18n.Text(
             "depot.catalog_loaded",
             Map("count", this.catalog_entries.Length, "warnings", warning_count)
         ))
-        this.FinishOperation(token)
     }
 
     OnInstallComplete(token, job, value) {
@@ -771,13 +675,10 @@ class RabbitRimeDepotWindow extends Gui {
                 ? "depot.install_complete_refreshed"
                 : "depot.install_complete_refresh_error"
         }
-        this.SetProgressMarquee(false)
-        this.progress_bar.Value := 100
-        this.SetStatus(RabbitI18n.Text(
+        this.FinishOperation(token, RabbitI18n.Text(
             status_key,
             Map("count", count, "changed", changed_count, "warnings", warning_count)
         ))
-        this.FinishOperation(token)
     }
 
     ProgressStateText(state, phase := "") {
@@ -806,31 +707,40 @@ class RabbitRimeDepotWindow extends Gui {
     }
 
     OnOperationError(token, job, error) {
-        local message := IsObject(error) && HasProp(error, "Message") ? error.Message : String(error)
+        local message
         if this.disposed || token != this.operation_token {
             return
         }
-        this.SetProgressMarquee(false)
         if IsObject(job) && HasMethod(job, "IsCancelled") && job.IsCancelled() {
-            this.SetStatus(RabbitI18n.Text("depot.canceled"), true)
+            message := RabbitI18n.Text("depot.canceled")
         } else {
-            this.SetStatus(RabbitI18n.Text("depot.operation_error", Map("reason", message)), true)
+            message := IsObject(error) && HasProp(error, "Message") ? error.Message : String(error)
+            message := RabbitI18n.Text("depot.operation_error", Map("reason", message))
         }
-        this.FinishOperation(token)
+        this.FinishOperation(token, message, true)
     }
 
-    FinishOperation(token) {
-        if !token || token != this.operation_token {
+    FinishOperation(token, status := "", failed := false) {
+        if this.disposed || token != this.operation_token {
             return
         }
+        this.operation_token += 1
         this.active_job := 0
-        this.active_kind := ""
+        this.SetProgressMarquee(false)
+        if status != "" {
+            if !failed {
+                this.progress_bar.Value := 100
+            }
+            this.SetStatus(status, failed)
+        }
         this.SetBusy(false)
     }
 
     SetBusy(value) {
         this.busy := !!value
-        this.UpdateControlState()
+        if !this.disposed {
+            this.UpdateControlState()
+        }
         if IsObject(this.owner_window) {
             if HasMethod(this.owner_window, "SetRimeDepotBusy") {
                 try this.owner_window.SetRimeDepotBusy(!!value)
@@ -1055,13 +965,6 @@ class RabbitRimeDepotWindow extends Gui {
     }
 
     RefreshCatalogView(*) {
-        if this.catalog_stale {
-            this.catalog_list.Delete()
-            this.visible_entries := Map()
-            this.ClearDetails()
-            this.UpdateInstallButton()
-            return
-        }
         local query := StrLower(Trim(this.search_edit.Value)), category := this.SelectedCategoryPath()
         local entry, row, entry_category, name, repo, schemas, ref, search_text
         this.catalog_list.Delete()
@@ -1301,33 +1204,26 @@ class RabbitRimeDepotWindow extends Gui {
     }
 
     Dispose() {
-        local job := this.active_job, callback, owner := this.owner_window
+        local job := this.active_job, callback
         if this.disposed {
             return
         }
         this.disposed := true
         this.operation_token += 1
         SetTimer(this.initial_load_callback, 0)
+        this.initial_load_callback := 0
         if IsObject(job) && HasMethod(job, "Cancel") {
             try job.Cancel()
         }
         this.active_job := 0
-        this.busy := false
-        if IsObject(owner) {
-            if HasMethod(owner, "SetRimeDepotBusy") {
-                try owner.SetRimeDepotBusy(false)
-            } else if HasMethod(owner, "UpdateApplyButton") {
-                try owner.UpdateApplyButton()
-            }
-        }
+        this.SetBusy(false)
+        this.owner_window := 0
+        this.install_callback := 0
         callback := this.window_theme
         this.window_theme := 0
         if callback {
             try callback.Dispose()
         }
-        this.progress_callback := 0
-        this.complete_callback := 0
-        this.error_callback := 0
         try this.Destroy()
     }
 }
