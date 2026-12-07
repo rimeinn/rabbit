@@ -34,6 +34,7 @@ if A_Args.Length && A_Args[1] = "floating-preedit-placement" {
 RunTest("input hotkey ownership", TestInputHotkeyOwnership.Bind())
 RunTest("replacement input owner re-enables hotkeys", TestReplacementInputOwnerEnablesHotkeys.Bind())
 RunTest("configured input hotkey selection", TestConfiguredInputHotkeySelection.Bind())
+RunTest("shifted hotkey callbacks preserve order and masks", TestShiftedHotkeyCallbacks.Bind())
 RunTest("noop ASCII switch key is ignored", TestNoopAsciiSwitchKeyIsIgnored.Bind())
 RunTest("Caps Lock ASCII switch registration", TestCapsLockAsciiSwitchRegistration.Bind())
 RunTest("Caps Lock forwards its lock state", TestCapsLockRimeMask.Bind())
@@ -260,6 +261,49 @@ TestConfiguredInputHotkeySelection() {
         "A left Ctrl+Shift other-key combination was registered without a left standalone Shift binding."
     )
     right_input.Dispose()
+}
+
+TestShiftedHotkeyCallbacks() {
+    local hotkeys := RabbitInputHotkeys()
+    hotkeys.AddBinding("Shift_L", "ascii")
+    hotkeys.AddBinding("Shift_R", "ascii")
+    hotkeys.Finalize()
+    local input := RabbitShiftedHotkeyProbe(RabbitConfigSnapshot(Map("input_hotkeys", hotkeys)))
+    input.RegisterHotKeys()
+    local shift := KeyDef.mask["Shift"], ctrl_shift := shift | KeyDef.mask["Ctrl"], up := KeyDef.mask["Up"]
+    local expected := [
+        ["$Space Up", "Space", up],
+        ["$<+N", "N", shift], ["$>+N", "N", shift], ["$<+N Up", "N", shift | up], ["$>+N Up", "N", shift | up],
+        ["$<+^N", "N", ctrl_shift], ["$<+^N Up", "N", ctrl_shift | up],
+        ["$>+^N", "N", ctrl_shift], ["$>+^N Up", "N", ctrl_shift | up],
+        ["$<+Tab", "Tab", shift], ["$<+^Tab", "Tab", ctrl_shift],
+        ["$<+Tab Up", "Tab", shift | up], ["$<+^Tab Up", "Tab", ctrl_shift | up],
+        ["$>+Tab", "Tab", shift], ["$>+^Tab", "Tab", ctrl_shift],
+        ["$>+Tab Up", "Tab", shift | up], ["$>+^Tab Up", "Tab", ctrl_shift | up]
+    ]
+    local index, binding, actual
+    AssertEqual(expected.Length, input.events.Length, "The number of matching text bindings changed.")
+    for index, binding in expected {
+        actual := input.events[index]
+        AssertEqual(binding[1], actual.name, "A text binding was registered out of order.")
+        AssertTrue(binding[2] == actual.key, "Incorrect key for " . actual.name)
+        AssertEqual(binding[3], actual.mask, "Incorrect mask for " . actual.name)
+    }
+    input.Dispose()
+}
+
+class RabbitShiftedHotkeyProbe extends RabbitHotKeyRegistrationProbe {
+    events := []
+
+    ApplyHotKey(name, callback?, options := "") {
+        if IsSet(callback) && RegExMatch(name, "^\$(Space Up|[<>]\+\^?(N|Tab)( Up)?)$") {
+            callback.Call(name)
+        }
+    }
+
+    ProcessTextKey(key, mask, this_hotkey := "") {
+        this.events.Push({name: this_hotkey, key: key, mask: mask})
+    }
 }
 
 TestNoopAsciiSwitchKeyIsIgnored() {

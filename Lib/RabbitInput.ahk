@@ -102,7 +102,7 @@ class RabbitInputController {
     password_bypass_active => this.input_suspension.password_bypass_active
 
     RegisterHotKeys() {
-        local key, registration, k
+        local key, registration, key_map, side
         local shift := KeyDef.mask["Shift"]
         local ctrl := KeyDef.mask["Ctrl"]
         local alt := KeyDef.mask["Alt"]
@@ -134,64 +134,32 @@ class RabbitInputController {
         ; without it a key that librime reports as handled on release would
         ; stay swallowed and never reach the application.
         local unused_release := (*) => 0
-        Loop 2 {
-            local key_map := A_Index = 1 ? KeyDef.plain_keycode : KeyDef.other_keycode
+        for key_map in [KeyDef.plain_keycode, KeyDef.other_keycode] {
             for key, _ in key_map {
-                this.RegisterHotKey(
-                    "$" . key,
-                    this.ProcessTextKey.Bind(this, key, 0)
-                )
-                this.RegisterHotKey(
-                    "$" . key . " Up",
-                    this.ProcessTextKey.Bind(this, key, up)
-                )
+                this.RegisterTextHotKey(key, 0)
+                this.RegisterTextHotKey(key, up)
                 this.RegisterHotKey("$*" . key . " Up", unused_release)
             }
         }
 
-        local has_lshift := this.registered_hotkey_names.Has("$LShift")
-            || this.registered_hotkey_names.Has("$~LShift")
-        local has_rshift := this.registered_hotkey_names.Has("$RShift")
-            || this.registered_hotkey_names.Has("$~RShift")
+        local intercepted_sides := []
+        if this.registered_hotkey_names.Has("$LShift") || this.registered_hotkey_names.Has("$~LShift") {
+            intercepted_sides.Push("<")
+        }
+        if this.registered_hotkey_names.Has("$RShift") || this.registered_hotkey_names.Has("$~RShift") {
+            intercepted_sides.Push(">")
+        }
 
         ; Shifted letters and symbols must remain registered even when no
         ; schema binding mentions them: they are required for normal text input.
         for key, _ in KeyDef.shifted_keycode {
-            this.RegisterHotKey(
-                "$<+" . key,
-                this.ProcessTextKey.Bind(this, key, shift)
-            )
-            this.RegisterHotKey(
-                "$>+" . key,
-                this.ProcessTextKey.Bind(this, key, shift)
-            )
-            this.RegisterHotKey(
-                "$<+" . key . " Up",
-                this.ProcessTextKey.Bind(this, key, shift | up)
-            )
-            this.RegisterHotKey(
-                "$>+" . key . " Up",
-                this.ProcessTextKey.Bind(this, key, shift | up)
-            )
-            if has_lshift {
-                this.RegisterHotKey(
-                    "$<+^" . key,
-                    this.ProcessTextKey.Bind(this, key, shift | ctrl)
-                )
-                this.RegisterHotKey(
-                    "$<+^" . key . " Up",
-                    this.ProcessTextKey.Bind(this, key, shift | ctrl | up)
-                )
-            }
-            if has_rshift {
-                this.RegisterHotKey(
-                    "$>+^" . key,
-                    this.ProcessTextKey.Bind(this, key, shift | ctrl)
-                )
-                this.RegisterHotKey(
-                    "$>+^" . key . " Up",
-                    this.ProcessTextKey.Bind(this, key, shift | ctrl | up)
-                )
+            this.RegisterTextHotKey(key, shift, "<")
+            this.RegisterTextHotKey(key, shift, ">")
+            this.RegisterTextHotKey(key, shift | up, "<")
+            this.RegisterTextHotKey(key, shift | up, ">")
+            for side in intercepted_sides {
+                this.RegisterTextHotKey(key, shift | ctrl, side)
+                this.RegisterTextHotKey(key, shift | ctrl | up, side)
             }
         }
 
@@ -199,52 +167,24 @@ class RabbitInputController {
         ; standalone Shift key is intercepted by Rabbit. Otherwise the target
         ; application can handle the native combination itself.
         for key, _ in KeyDef.other_keycode {
-            if has_lshift {
-                this.RegisterHotKey(
-                    "$<+" . key,
-                    this.ProcessTextKey.Bind(this, key, shift)
-                )
-                this.RegisterHotKey(
-                    "$<+^" . key,
-                    this.ProcessTextKey.Bind(this, key, shift | ctrl)
-                )
-                this.RegisterHotKey(
-                    "$<+" . key . " Up",
-                    this.ProcessTextKey.Bind(this, key, shift | up)
-                )
-                this.RegisterHotKey(
-                    "$<+^" . key . " Up",
-                    this.ProcessTextKey.Bind(this, key, shift | ctrl | up)
-                )
-            }
-            if has_rshift {
-                this.RegisterHotKey(
-                    "$>+" . key,
-                    this.ProcessTextKey.Bind(this, key, shift)
-                )
-                this.RegisterHotKey(
-                    "$>+^" . key,
-                    this.ProcessTextKey.Bind(this, key, shift | ctrl)
-                )
-                this.RegisterHotKey(
-                    "$>+" . key . " Up",
-                    this.ProcessTextKey.Bind(this, key, shift | up)
-                )
-                this.RegisterHotKey(
-                    "$>+^" . key . " Up",
-                    this.ProcessTextKey.Bind(this, key, shift | ctrl | up)
-                )
+            for side in intercepted_sides {
+                this.RegisterTextHotKey(key, shift, side)
+                this.RegisterTextHotKey(key, shift | ctrl, side)
+                this.RegisterTextHotKey(key, shift | up, side)
+                this.RegisterTextHotKey(key, shift | ctrl | up, side)
             }
         }
 
         ; Alt+Shift and Ctrl+Alt+Shift variants are intentionally not
         ; registered yet: they are uncommon and would broaden interception.
+    }
 
-        ; Special handling
-        this.RegisterHotKey(
-            "$Space Up",
-            this.ProcessTextKey.Bind(this, "Space", up)
-        )
+    RegisterTextHotKey(key, mask, side := "") {
+        local name := "$" . side
+            . (mask & KeyDef.mask["Shift"] ? "+" : "")
+            . (mask & KeyDef.mask["Ctrl"] ? "^" : "")
+            . key . (mask & KeyDef.mask["Up"] ? " Up" : "")
+        this.RegisterHotKey(name, this.ProcessTextKey.Bind(this, key, mask))
     }
 
     RegisterSuspendHotKey(shift, ctrl, alt, up) {
