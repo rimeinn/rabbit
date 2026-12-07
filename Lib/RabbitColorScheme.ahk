@@ -20,7 +20,21 @@
 
 #Include RabbitI18n.ahk
 
-class RabbitColorScheme {
+; Catalog entries own only copied strings and remain safe across native model disposal.
+class RabbitColorSchemeInfo {
+    __New(color_scheme_id, name, author, origin) {
+        this.color_scheme_id := color_scheme_id
+        this.name := name
+        this.author := author
+        this.origin := origin
+    }
+
+    IsCustom() {
+        return this.origin = "custom"
+    }
+}
+
+class RabbitColorScheme extends RabbitColorSchemeInfo {
     static EDITABLE_COLOR_FIELDS => [
         { key: "back_color", group: "window", label: RabbitI18n.Text("appearance.window_background") },
         { key: "border_color", group: "window", label: RabbitI18n.Text("appearance.window_border") },
@@ -44,20 +58,16 @@ class RabbitColorScheme {
     ]
 
     __New(color_scheme_id, values, origin := "builtin", style := 0) {
-        this.color_scheme_id := color_scheme_id
         this.values := RabbitConfigValue.Clone(values is Map ? values : Map())
-        this.origin := origin
+        super.__New(
+            color_scheme_id,
+            this.values.Has("name") && this.values["name"] != "" ? String(this.values["name"]) : color_scheme_id,
+            this.values.Has("author") ? String(this.values["author"]) : "",
+            origin
+        )
         this.color_format := this.GetColorFormat()
-        this.name := this.values.Has("name") && this.values["name"] != ""
-            ? String(this.values["name"])
-            : color_scheme_id
-        this.author := this.values.Has("author") ? String(this.values["author"]) : ""
         this.colors := this.ReadArgbColors()
         this.style := style ? style.With(this.colors) : RabbitUIStyleSnapshot(0, this.colors)
-    }
-
-    IsCustom() {
-        return this.origin = "custom"
     }
 
     WithEdits(name, author, colors) {

@@ -143,7 +143,7 @@ TestSharedRabbitSettingsPersistence() {
         if EnvGet("RABBIT_PERF") = "1" {
             RabbitPerformance.Measure("settings_styles_and_active_preview", MeasurePresetLoad.Bind(style), 25, 2)
         }
-        local source_scheme := style.GetPresetColorSchemes()[1]
+        local source_scheme := style.ReadColorScheme(style.ListColorSchemes()[1])
         style.UpsertColorScheme(source_scheme.CopyAs(
             "settings_test",
             "Settings Test",
@@ -167,9 +167,9 @@ TestSharedRabbitSettingsPersistence() {
         AssertTrue(rime.deploy_config_file("rabbit.yaml", "config_version"), "Shadow test configuration failed to deploy.")
         AssertTrue(style.Load(), "The saved shadow settings could not be reloaded.")
         local reloaded_scheme := 0, preset
-        for preset in style.GetPresetColorSchemes() {
+        for preset in style.ListColorSchemes() {
             if preset.color_scheme_id = "settings_test" {
-                reloaded_scheme := preset
+                reloaded_scheme := style.ReadColorScheme(preset)
             }
         }
         AssertTrue(reloaded_scheme, "The saved shadow scheme disappeared after reloading.")
@@ -332,11 +332,11 @@ TestSchemaFallbackLoad() {
 }
 
 MeasurePresetLoad(style) {
-    local current := style.GetCurrentStyle(), presets := style.GetPresetColorSchemes()
+    local current := style.GetCurrentStyle(), presets := style.ListColorSchemes()
     local active := style.GetActiveColorScheme(), preset
     for preset in presets {
         if preset.color_scheme_id = active {
-            return preset.BuildPreviewStyle()
+            return style.ReadColorScheme(preset).BuildPreviewStyle()
         }
     }
     throw Error("The active preset was missing from the integration fixture.")

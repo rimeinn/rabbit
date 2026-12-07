@@ -92,59 +92,72 @@ class UIStyleSettings {
         return this.api.load_settings(this.settings)
     }
 
-    GetPresetColorSchemes() {
-        local base_style, config, preset, name, scheme_item, style, values
+    ListColorSchemes() {
+        local catalog := this.ReadColorSchemeCatalog()
+        if !this.color_scheme_changes.Count {
+            return catalog
+        }
+        ; Rebase only explicit edits and deletions onto the current model's catalog.
+        local pending := this.color_scheme_changes.Clone(), result := [], info, id
+        for info in catalog {
+            id := info.color_scheme_id
+            if pending.Has(id) {
+                info := pending.Delete(id)
+            }
+            if info {
+                result.Push(info)
+            }
+        }
+        for id, info in pending {
+            if info {
+                result.Push(info)
+            }
+        }
+        return result
+    }
+
+    ReadColorSchemeCatalog() {
+        local config, preset, name
         local custom_ids := this.GetCustomColorSchemeIds()
         local result := []
-        if !(config := this.api.settings_get_config(this.settings)) {
-            return result
-        }
-        base_style := this.GetBaseStyle(config)
-        if !(preset := this.rime.config_begin_map(config, "preset_color_schemes")) {
+        if !(config := this.api.settings_get_config(this.settings))
+            || !(preset := this.rime.config_begin_map(config, "preset_color_schemes")) {
             return result
         }
         try {
             while this.rime.config_next(preset) {
-                local name_key := preset.path . "/name"
-                if !(name := this.rime.config_get_cstring(config, name_key)) {
-                    continue
+                if (name := this.rime.config_get_cstring(config, preset.path . "/name")) {
+                    result.Push(RabbitColorSchemeInfo(
+                        preset.key, name, this.rime.config_get_cstring(config, preset.path . "/author"),
+                        custom_ids.Has(preset.key) ? "custom" : "builtin"
+                    ))
                 }
-                local author_key := preset.path . "/author"
-                local author := this.rime.config_get_cstring(config, author_key)
-                values := Map(
-                    "name", name,
-                    "author", author
-                )
-                if HasMethod(this.rime, "config_get_item") && HasMethod(this.rime, "config_begin_list") {
-                    scheme_item := this.rime.config_get_item(config, preset.path)
-                    try {
-                        if scheme_item && RabbitConfigValue.Read(this.rime, scheme_item, "/", &values) {
-                            if !values.Has("name") {
-                                values["name"] := name
-                            }
-                            if author && !values.Has("author") {
-                                values["author"] := author
-                            }
-                        }
-                    } finally {
-                        if scheme_item {
-                            this.rime.config_close(scheme_item)
-                            scheme_item := 0
-                        }
-                    }
-                }
-                style := base_style.WithColorSchemeFromConfig(this.rime, config, StrLower(preset.key))
-                result.Push(RabbitColorScheme(
-                    preset.key,
-                    values,
-                    custom_ids.Has(preset.key) ? "custom" : "builtin",
-                    style
-                ))
             }
         } finally {
             this.rime.config_end(preset)
         }
         return result
+    }
+
+    ReadColorScheme(info) {
+        local config, values
+        if this.disposed || !(config := this.api.settings_get_config(this.settings)) {
+            throw Error(RabbitI18n.Text("appearance.appearance_unavailable"))
+        }
+        ; Keep the complete tree, including unknown fields, for copy and edit operations.
+        local path := "preset_color_schemes/" . info.color_scheme_id
+        if !RabbitConfigValue.Read(this.rime, config, path, &values) || !(values is Map) {
+            throw Error(RabbitI18n.Text("appearance.appearance_unavailable"))
+        }
+        if !values.Has("name") {
+            values["name"] := info.name
+        }
+        if info.author && !values.Has("author") {
+            values["author"] := info.author
+        }
+        local style := this.GetBaseStyle(config).WithColorSchemeFromConfig(
+            this.rime, config, StrLower(info.color_scheme_id))
+        return RabbitColorScheme(info.color_scheme_id, values, info.origin, style)
     }
 
     GetActiveColorScheme() {

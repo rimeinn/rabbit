@@ -212,13 +212,22 @@ TestUIStyleSettingsReuseBaseStyle() {
         AssertTrue(settings.Load(), "The settings model failed to load its style config.")
         local current := settings.GetCurrentStyle()
         local reads_after_current := rime.shared_reads
-        local presets := settings.GetPresetColorSchemes()
+        local color_reads := rime.color_reads
+        local presets := settings.ListColorSchemes()
+        AssertEqual(color_reads, rime.color_reads, "The list eagerly read the color palettes.")
+        AssertEqual("Scheme azure", presets[2].name, "The list lost the preset name.")
+        AssertEqual("Tester", presets[1].author, "The list lost the author.")
+        presets[1] := settings.ReadColorScheme(presets[1])
+        AssertEqual(color_reads + 1, rime.color_reads, "Reading one preset resolved unrelated palettes.")
+        presets[2] := settings.ReadColorScheme(presets[2])
         AssertEqual(2, presets.Length, "The settings model loaded the wrong preset count.")
         AssertEqual(
             reads_after_current,
             rime.shared_reads,
             "Enumerating color schemes reread the common typography and layout fields."
         )
+        AssertEqual("preserved", presets[2].CopyAs("copy", "Copy").values["extra"],
+            "A deferred read lost an unknown field when copying the scheme.")
         AssertEqual(0xff101010, current.back_color, "The active scheme lost its background color.")
         AssertEqual(0xff101010, presets[1].style.back_color, "The first preset used the wrong background color.")
         AssertEqual(0xff202020, presets[2].style.back_color, "The second preset used the wrong background color.")
@@ -315,6 +324,7 @@ class RabbitUIStyleSettingsRimeProbe {
 class RabbitUIStyleSettingsReadRimeProbe {
     __New() {
         this.shared_reads := 0
+        this.color_reads := 0
         this.preset_keys := ["aqua", "azure"]
     }
 
@@ -323,24 +333,31 @@ class RabbitUIStyleSettingsReadRimeProbe {
     }
 
     config_begin_map(config, path) {
-        if path != "preset_color_schemes" {
-            return 0
+        if path = "preset_color_schemes" {
+            return { index: 0, key: "", path: "", keys: this.preset_keys, prefix: path }
         }
-        return { index: 0, key: "", path: "" }
+        if InStr(path, "preset_color_schemes/") = 1 {
+            return { index: 0, key: "", path: "", keys: ["extra"], prefix: path }
+        }
+        return 0
     }
 
     config_next(iter) {
         iter.index += 1
-        if iter.index > this.preset_keys.Length {
+        if iter.index > iter.keys.Length {
             return false
         }
-        iter.key := this.preset_keys[iter.index]
-        iter.path := "preset_color_schemes/" . iter.key
+        iter.key := iter.keys[iter.index]
+        iter.path := iter.prefix . "/" . iter.key
         return true
     }
 
     config_end(iter) {
     }
+
+    config_get_item(config, key) => key
+    config_close(*) => 0
+    config_begin_list(*) => 0
 
     config_get_cstring(config, key) {
         if RegExMatch(key, "^preset_color_schemes/([^/]+)/name$", &match) {
@@ -379,6 +396,13 @@ class RabbitUIStyleSettingsReadRimeProbe {
         if InStr(key, "style/") = 1 {
             this.shared_reads += 1
             return false
+        }
+        if key = "/" && InStr(config, "/extra") {
+            value := "preserved"
+            return true
+        }
+        if RegExMatch(key, "^preset_color_schemes/[^/]+/back_color$") {
+            this.color_reads += 1
         }
         if InStr(key, "preset_color_schemes/aqua/back_color") {
             value := "0xff101010"

@@ -229,7 +229,7 @@ class RabbitSettingsStartupStyleSettings {
         return RabbitUIStyleSnapshot()
     }
 
-    GetPresetColorSchemes() {
+    ListColorSchemes() {
         return [RabbitColorScheme.CreateDefault("startup", "Startup")]
     }
 

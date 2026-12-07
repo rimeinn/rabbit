@@ -542,7 +542,7 @@ class RabbitAppearanceSettingsPage {
                 ? this.settings.GetCurrentStyle()
                 : RabbitUIStyleSnapshot()
             this.style := style
-            this.presets := this.settings.GetPresetColorSchemes()
+            this.presets := this.settings.ListColorSchemes()
             this.PopulateColorList()
             local tab
             for tab in this.style_controls {
@@ -866,6 +866,24 @@ class RabbitAppearanceSettingsPage {
         return index ? this.presets[index] : 0
     }
 
+    ResolvePreset(index) {
+        local info := this.presets[index]
+        if info is RabbitColorScheme {
+            return info
+        }
+        if !this.settings {
+            return 0
+        }
+        try {
+            ; Edited and previously previewed schemes are already complete entries.
+            return this.presets[index] := this.settings.ReadColorScheme(info)
+        } catch as err {
+            this.preview_error := err.Message
+            this.status.Value := this.preview_error
+            return 0
+        }
+    }
+
     IsCustomScheme(color_scheme) {
         return HasMethod(color_scheme, "IsCustom") && color_scheme.IsCustom()
     }
@@ -895,8 +913,8 @@ class RabbitAppearanceSettingsPage {
     }
 
     UseSelectedColorScheme() {
-        local color_scheme := this.SelectedScheme()
-        if !color_scheme {
+        local index := this.SelectedSchemeIndex(), color_scheme
+        if !index || !(color_scheme := this.ResolvePreset(index)) {
             return false
         }
         if this.target.Value = 2 {
@@ -936,8 +954,8 @@ class RabbitAppearanceSettingsPage {
     }
 
     CopyColorScheme() {
-        local source := this.SelectedScheme()
-        if !source {
+        local index := this.SelectedSchemeIndex(), source
+        if !index || !(source := this.ResolvePreset(index)) {
             return false
         }
         local color_scheme_id := this.SuggestColorSchemeId(source.color_scheme_id . "_copy")
@@ -954,7 +972,9 @@ class RabbitAppearanceSettingsPage {
         if !index {
             return false
         }
-        color_scheme := this.presets[index]
+        if !(color_scheme := this.ResolvePreset(index)) {
+            return false
+        }
         return this.ShowColorSchemeDialog(
             color_scheme,
             this.IsManageableCustomScheme(color_scheme) ? "edit" : "view",
@@ -1258,7 +1278,12 @@ class RabbitAppearanceSettingsPage {
                     index := 1
                 }
             }
-            info := this.presets[index]
+            if !(info := this.ResolvePreset(index)) {
+                if HasMethod(this.preview, "Hide") {
+                    this.preview.Hide()
+                }
+                return false
+            }
             ; Preset snapshots already contain the shared typography and layout values. Before the
             ; typesetting controls exist, GetValues() returns the full startup snapshot, whose colors
             ; must not override the scheme selected for preview.
@@ -1321,17 +1346,17 @@ class RabbitAppearanceSettingsPage {
     }
 
     RestoreDraft() {
-        local selected
+        local selected := this.SelectedScheme()
         if this.detached_scheme_changes {
             this.settings.RestoreColorSchemeChanges(this.detached_scheme_changes)
             this.detached_scheme_changes := 0
         }
         if !this.selection_dirty {
             ; Save needs the new model's active scheme even for a typography-only draft.
-            selected := this.SelectedScheme()
             this.ReadActiveSchemes()
-            this.PopulateColorList(selected ? selected.color_scheme_id : "")
         }
+        this.presets := this.settings.ListColorSchemes()
+        this.PopulateColorList(selected ? selected.color_scheme_id : "")
     }
 
     Dispose() {

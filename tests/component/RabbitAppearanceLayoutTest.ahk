@@ -5,6 +5,7 @@
 #Include ..\..\Lib\RabbitWindowTheme.ahk
 #Include ..\..\Lib\RabbitConfigToolTip.ahk
 
+RunTest("appearance resolves presets once and retries failed reads", TestAppearanceLazyPresets)
 RunTest("appearance creates only the requested style tab", TestAppearanceLazyTabs)
 RunTest("opening a tab before startup loads only its controls", TestAppearanceEarlyTab)
 RunTest("partial style drafts survive tab changes and save unvisited fields", TestAppearancePartialDraft)
@@ -13,6 +14,32 @@ RunTest("floating preedit controls follow the enable switch", TestFloatingPreedi
 RunTest("appearance drafts survive replacing the native model", TestAppearanceDraftRebind)
 RunTest("each writable style field has one visible editor and matching hint", TestAppearanceFieldBindings)
 RunTest("dark scheme headers stay aligned above the color list", TestAppearanceDarkHeaders)
+
+TestAppearanceLazyPresets() {
+    local window := RabbitSettingsWindow(RabbitAppearanceDraftWorkflow())
+    local page := window.appearance_page, model := page.settings
+    try {
+        page.RenderPreview()
+        page.RenderPreview()
+        AssertEqual(1, model.reads, "The preview eagerly loaded other schemes or reloaded its own.")
+        page.list.Modify(2, "Select Focus Vis")
+        model.fail_next_read := true
+        AssertTrue(!page.RenderPreview(), "A failed read returned a partial preset.")
+        AssertEqual("Injected read failure", page.status.Value, "A read failure was hidden.")
+        AssertTrue(!page.preview.enabled, "A failed preview left the old palette visible.")
+        model.fail_next_read := true
+        AssertTrue(!page.UseSelectedColorScheme() && !page.dirty, "An unreadable palette became active.")
+        AssertTrue(page.RenderPreview(), "A failed preview did not retry.")
+        AssertEqual("", page.status.Value, "A successful retry left the old error visible.")
+        local scheme := page.ResolvePreset(2)
+        AssertEqual("new", scheme.color_scheme_id, "Retry did not resolve the requested scheme.")
+        AssertTrue(scheme = page.ResolvePreset(2), "The resolved scheme was not reused.")
+        AssertEqual(4, model.reads, "A failed read poisoned the cache or triggered duplicate reads.")
+        AssertTrue(!page.dirty, "Browsing schemes changed the draft.")
+    } finally {
+        window.Dispose()
+    }
+}
 
 TestAppearanceLazyTabs() {
     local tab, window, page, control, index, hwnd
@@ -150,6 +177,8 @@ TestAppearanceDraftRebind() {
         page.SelectTab(2)
         page.font_point.Value := 23
         page.OnControlsChanged()
+        local cached := page.ResolvePreset(1)
+        AssertTrue(cached.IsCustom(), "The initial catalog lost its custom origin.")
         page.settings.UpsertColorScheme(RabbitColorScheme.CreateDefault("added", "Draft"))
         page.settings.DeleteColorScheme("removed")
         AssertTrue(window.PrepareForMaintenance(), "The appearance model did not detach.")
@@ -166,6 +195,9 @@ TestAppearanceDraftRebind() {
         AssertEqual(18, page.margin_x.Value, "Retry discarded the newly opened tab.")
         AssertEqual("new", page.light_scheme, "The page retained a stale unedited selection.")
         AssertEqual(1, page.SelectedSchemeIndex(), "Rebinding changed the browsed preset.")
+        AssertTrue(!page.ResolvePreset(1).IsCustom(), "Rebinding retained a stale custom origin.")
+        AssertTrue(!page.FindPreset("removed") && page.FindPreset("added"), "Rebinding lost catalog edits.")
+        AssertEqual("Updated", page.presets[page.FindPreset("new")].name, "An unread listing stayed stale.")
         AssertTrue(window.ApplyAllPendingSettings(), "The rebound model could not save the draft.")
         AssertEqual("new", workflow.writes["style/color_scheme"], "Saving overwrote the new active scheme.")
         AssertTrue(!workflow.writes.Has("style/color_scheme_dark"), "An untouched dark selection was written.")
@@ -224,8 +256,25 @@ class RabbitAppearanceDraftModel extends UIStyleSettings {
         "preedit_margin_y", 13, "margin_x", 18, "floating_preedit_opacity", 0.83
     ))
 
-    GetPresetColorSchemes() {
-        return [RabbitColorScheme("old", Map()), RabbitColorScheme("new", Map())]
+    ReadColorSchemeCatalog() {
+        local refreshed := this.api.active = "new"
+        return [
+            RabbitColorSchemeInfo("old", "Old", "", refreshed ? "builtin" : "custom"),
+            RabbitColorSchemeInfo("new", refreshed ? "Updated" : "New", "", "builtin"),
+            RabbitColorSchemeInfo("removed", "Removed", "", "custom")
+        ]
+    }
+
+    reads := 0
+    fail_next_read := false
+
+    ReadColorScheme(info) {
+        this.reads++
+        if this.fail_next_read {
+            this.fail_next_read := false
+            throw Error("Injected read failure")
+        }
+        return RabbitColorScheme(info.color_scheme_id, Map("name", info.name), info.origin)
     }
 }
 

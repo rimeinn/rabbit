@@ -1483,7 +1483,7 @@ class RabbitSettingsAppearanceModelProbe {
         ))
     }
 
-    GetPresetColorSchemes() {
+    ListColorSchemes() {
         return [
             RabbitColorScheme(
                 "theme_a",
