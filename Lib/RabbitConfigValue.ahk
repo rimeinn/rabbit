@@ -17,40 +17,26 @@
 
 class RabbitConfigValue {
     static Read(api, config, key, &value) {
-        local item, iter, child
-        if (iter := api.config_begin_map(config, key)) {
+        local item, child, iter := api.config_begin_map(config, key)
+        local is_map := !!iter
+        if is_map || (iter := api.config_begin_list(config, key)) {
             try {
-                value := Map()
+                value := is_map ? Map() : []
                 while api.config_next(iter) {
-                    item := api.config_get_item(config, iter.path)
-                    if item {
-                        try {
-                            if this.Read(api, item, "/", &child) {
-                                value[iter.key] := child
-                            }
-                        } finally {
-                            api.config_close(item)
-                        }
+                    if !(item := api.config_get_item(config, iter.path)) {
+                        continue
                     }
-                }
-                return true
-            } finally {
-                api.config_end(iter)
-            }
-        }
-        if (iter := api.config_begin_list(config, key)) {
-            try {
-                value := []
-                while api.config_next(iter) {
-                    item := api.config_get_item(config, iter.path)
-                    if item {
-                        try {
-                            if this.Read(api, item, "/", &child) {
-                                value.Push(child)
-                            }
-                        } finally {
-                            api.config_close(item)
+                    try {
+                        if !this.Read(api, item, "/", &child) {
+                            continue
                         }
+                        if is_map {
+                            value[iter.key] := child
+                        } else {
+                            value.Push(child)
+                        }
+                    } finally {
+                        api.config_close(item)
                     }
                 }
                 return true
