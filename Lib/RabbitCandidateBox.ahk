@@ -347,6 +347,32 @@ class CandidateBox {
         this.BuildStacked(presentation, &win_w, &win_h, include_preedit)
     }
 
+    BeginCandidateLayout() {
+        local previous := HasProp(this, "candidatesLayout") ? this.candidatesLayout : 0
+        local layout := { labels: [], cands: [], comments: [], rows: [],
+            epoch: this.input_frame_epoch, screen_width: A_ScreenWidth, screen_height: A_ScreenHeight }
+        this.candidatesLayout := layout
+        return previous && previous.epoch = layout.epoch
+            && previous.screen_width = layout.screen_width && previous.screen_height = layout.screen_height
+            ? previous : 0
+    }
+
+    MeasureCandidateRuns(previous, index, candidate, &text_box, &comment_box) {
+        text_box := Measure(candidate.text, this.mainFont, previous ? previous.cands : 0)
+        comment_box := Measure(candidate.comment, this.commentFont, previous ? previous.comments : 0)
+
+        Measure(text, font, runs) {
+            ; Compare the actual rendered run. A truncated flow row must never
+            ; supply the width of the original, unabridged candidate.
+            if runs && runs.Has(index) && runs[index].text == text {
+                return runs[index]
+            }
+            return this.layoutType = "vertical_text"
+                ? this.GetVerticalTextMetrics(text, font)
+                : this.GetTextMetrics(text, font)
+        }
+    }
+
     BuildStacked(presentation, &win_w, &win_h, include_preedit := true) { ; build text layout
         local base_x := this.borderWidth + this.marginX
         local base_y := this.borderWidth + this.marginY
@@ -362,13 +388,12 @@ class CandidateBox {
 
         ; Build candidates layout
         base_y += this.preeditLayout.height
-        this.candidatesLayout := { labels: [], cands: [], comments: [], rows: [] }
+        local previous := this.BeginCandidateLayout()
 
         Loop this.num_candidates {
             local candidate := presentation.candidates[A_Index]
             label_box := this.GetLabelTextMetrics(candidate.label)
-            candidate_box := this.GetTextMetrics(candidate.text, this.mainFont)
-            comment_box := this.GetTextMetrics(candidate.comment, this.commentFont)
+            this.MeasureCandidateRuns(previous, A_Index, candidate, &candidate_box, &comment_box)
             text_height := Max(label_box.h, candidate_box.h, comment_box.h)
             row_rect := {
                 x: base_x, y: base_y,
@@ -518,13 +543,12 @@ class CandidateBox {
 
         this.AssertNotDisposed()
         this.preeditLayout := preedit_layout
-        this.candidatesLayout := { labels: [], cands: [], comments: [], rows: [] }
+        local previous := this.BeginCandidateLayout()
 
         Loop this.num_candidates {
             candidate := presentation.candidates[A_Index]
             label := this.GetLabelTextMetrics(candidate.label)
-            candidate_box := this.GetVerticalTextMetrics(candidate.text, this.mainFont)
-            comment := this.GetVerticalTextMetrics(candidate.comment, this.commentFont)
+            this.MeasureCandidateRuns(previous, A_Index, candidate, &candidate_box, &comment)
             card := {
                 label: label,
                 candidate: candidate_box,
@@ -690,7 +714,7 @@ class CandidateBox {
 
         this.AssertNotDisposed()
         this.preeditLayout := preedit_layout
-        this.candidatesLayout := { labels: [], cands: [], comments: [], rows: [] }
+        local previous := this.BeginCandidateLayout()
         if include_preedit {
             base_y += preedit_height
         }
@@ -720,8 +744,8 @@ class CandidateBox {
             local column := card.column
             local row := Ceil(A_Index / page_size)
             local label_width := label_widths[column]
-            local candidate_box := this.GetTextMetrics(candidate.text, this.mainFont)
-            local comment_box := this.GetTextMetrics(candidate.comment, this.commentFont)
+            local candidate_box, comment_box
+            this.MeasureCandidateRuns(previous, A_Index, candidate, &candidate_box, &comment_box)
             local card_width := label_width + candidate_box.w + comment_box.w + this.candidatePaddingX * 2
             if card_max_width && card_width > card_max_width {
                 candidate := candidate.Clone()
@@ -1286,7 +1310,7 @@ class CandidateBox {
         if !text {
             return { w: 0, h: 0 }
         }
-        ; Only labels repeat predictably. A style change replaces this font and
+        ; Only label metrics persist beyond one layout. A style change replaces this font and
         ; its small cache. DirectWrite also constrains layout to the screen.
         local font := this.labFont, cache := font.metrics
         local width := A_ScreenWidth, height := A_ScreenHeight

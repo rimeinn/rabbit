@@ -430,6 +430,10 @@ TestModernFlowTextWork(style) {
         for index, text in ["1 ", "abc…", "2 ", "xy", "d…", "next"] {
             AssertTrue(text == render_probe.drawn_text[index], "Flow drew an unexpected text run.")
         }
+        candidate_box.BuildPresentation(presentation, &width, &height, 800)
+        AssertEqual("abcdef", candidate_box.candidatesLayout.cands[1].text, "Widening kept truncated text.")
+        AssertEqual(60, candidate_box.candidatesLayout.cands[1].w, "Widening reused a truncated width.")
+        AssertEqual("details", candidate_box.candidatesLayout.comments[2].text, "Widening lost the comment.")
     } finally {
         candidate_box.Dispose()
     }
@@ -496,6 +500,15 @@ TestCandidateHighlightReuse(style) {
             AssertTrue(box.candidatesLayout != layout && probe.measurements.Has("updated"),
                 kind . " ignored a comment change during a highlight update.")
             AssertEqual(1, probe.measurements.Get("1", 0), kind . " remeasured an unchanged label.")
+            local unchanged := context.menu.candidates[1]
+            AssertEqual(1, probe.measurements[unchanged.text], kind . " remeasured unchanged candidate text.")
+            AssertEqual(1, probe.measurements[unchanged.comment], kind . " remeasured an unchanged comment.")
+            box.UpdateStyle(style.With(Map("layout_type", kind, "font_point", style.font_point + 1)))
+            Draw()
+            AssertEqual(2, probe.measurements[unchanged.text], kind . " reused text after a font change.")
+            box.Hide()
+            Draw()
+            AssertEqual(3, probe.measurements[unchanged.text], kind . " reused a hidden input frame.")
         } finally {
             box.Dispose()
         }
@@ -524,6 +537,9 @@ TestCandidateLabelReuse(style) {
         Draw()
         AssertEqual(1, probe.measurements.Get("a ", 0), "An unchanged label was measured twice.")
         AssertEqual(1, probe.measurements.Get("changed", 0), "The new candidate was not measured.")
+        context.menu.candidates[1].text := "Changed"
+        Draw()
+        AssertEqual(1, probe.measurements.Get("Changed", 0), "A case-sensitive text change reused old dimensions.")
         context.menu.select_keys := "Ab"
         Draw()
         AssertEqual(1, probe.measurements.Get("A ", 0), "A case-sensitive label change was lost.")
