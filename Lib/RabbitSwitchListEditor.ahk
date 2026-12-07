@@ -510,7 +510,7 @@ class RabbitSwitchListEditor {
     }
 
     NotifyEntriesChanged() {
-        this.owner.CancelSwitchListReset(this.field)
+        this.owner.CancelFieldReset(this.field)
         this.owner.draft_values[this.field.id] := RabbitConfigValue.Clone(this.entries)
         this.RefreshResetState()
     }

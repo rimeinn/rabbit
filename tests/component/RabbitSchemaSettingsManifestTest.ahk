@@ -1431,13 +1431,16 @@ TestSchemaSettingsDialogPunctuatorMaps() {
             "The punctuation editor did not summarize its map."
         )
         AssertTrue(
-            dialog.RestorePunctuatorMapDefault(model.manifest.fields[1]),
+            dialog.RestoreMapDefault(model.manifest.fields[1]),
             "The schema dialog could not stage a punctuation reset."
         )
         AssertTrue(
             dialog.reset_fields.Has("full_shape"),
             "The punctuation reset was not retained."
         )
+        AssertTrue(!dialog.ApplyMapEdit(model.manifest.fields[1], 0), "Cancel accepted a punctuation edit.")
+        AssertTrue(dialog.reset_fields.Has("full_shape"), "Cancel lost the pending punctuation reset.")
+        AssertEqual("（", dialog.draft_values["full_shape"]["("]["pair"][1], "Cancel replaced the draft.")
     } finally {
         if dialog {
             dialog.Dispose()
@@ -1464,10 +1467,14 @@ TestSchemaSettingsDialogRecognizerPatterns() {
         AssertEqual("1 个模式", dialog.field_controls["patterns"].summary.Value,
             "The recognizer editor did not summarize its patterns.")
         AssertTrue(
-            dialog.RestoreRecognizerPatternsDefault(model.manifest.fields[2]),
+            dialog.RestoreMapDefault(model.manifest.fields[2]),
             "The schema dialog could not stage a recognizer reset."
         )
         AssertTrue(dialog.reset_fields.Has("patterns"), "The recognizer reset was not retained.")
+        AssertTrue(dialog.ApplyMapEdit(model.manifest.fields[2], Map()), "The editor rejected an empty map.")
+        AssertTrue(!dialog.reset_fields.Has("patterns"), "An explicit empty map still requested a reset.")
+        AssertEqual("0 个模式", dialog.field_controls["patterns"].summary.Value, "The editor kept a stale summary.")
+        AssertEqual("", dialog.field_controls["patterns"].reset_hint.Value, "The editor kept a stale reset hint.")
     } finally {
         if dialog {
             dialog.Dispose()

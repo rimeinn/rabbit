@@ -241,10 +241,7 @@ class RabbitSchemaSettingsDialog extends Gui {
         if field.type = "list" || field.type = "key_binding_list" {
             return this.MeasureListFieldHeight(field)
         }
-        if field.type = "punctuator_map" {
-            return 96
-        }
-        if field.type = "recognizer_patterns" {
+        if field.type = "punctuator_map" || field.type = "recognizer_patterns" {
             return 96
         }
         if field.type = "switch_list" {
@@ -387,10 +384,8 @@ class RabbitSchemaSettingsDialog extends Gui {
             y += 28
         } else if field.type = "list" || field.type = "key_binding_list" {
             y := this.AddListField(field, y)
-        } else if field.type = "punctuator_map" {
-            y := this.AddPunctuatorMapField(field, y)
-        } else if field.type = "recognizer_patterns" {
-            y := this.AddRecognizerPatternsField(field, y)
+        } else if field.type = "punctuator_map" || field.type = "recognizer_patterns" {
+            y := this.AddMapField(field, y)
         } else if field.type = "switch_list" {
             y := this.AddSwitchListField(field, y)
         } else if field.type = "engine_lists" {
@@ -589,7 +584,7 @@ class RabbitSchemaSettingsDialog extends Gui {
         return button_y + 36
     }
 
-    AddPunctuatorMapField(field, y) {
+    AddMapField(field, y) {
         local controls := {type: field.type}
         local reset_width := 126, edit_width := 78, button_y := y + 26
         local reset_x := this.content_width - 12 - reset_width
@@ -606,12 +601,12 @@ class RabbitSchemaSettingsDialog extends Gui {
         controls.edit_button := this.AddListButton(
             "x" . edit_x . " y" . button_y . " w" . edit_width . " h28 +0x2000",
             RabbitI18n.Text("controls.edit"),
-            (*) => this.EditPunctuatorMapField(field)
+            (*) => this.EditMapField(field)
         )
         controls.reset_button := this.AddListButton(
             "x" . reset_x . " y" . button_y . " w" . reset_width . " h28 +0x2000",
             RabbitI18n.Text("punctuator.restore_default"),
-            (*) => this.RestorePunctuatorMapDefault(field)
+            (*) => this.RestoreMapDefault(field)
         )
         controls.reset_hint := this.AddContentMutedText(
             "x12 y" . (y + 58) . " w" . (this.content_width - 24) . " h18",
@@ -620,42 +615,7 @@ class RabbitSchemaSettingsDialog extends Gui {
         this.field_controls[field.id] := controls
         RabbitConfigToolTip.Apply(this.ConfigId(), field.path, controls.label, controls.summary,
             controls.edit_button, controls.reset_button, controls.reset_hint)
-        this.RefreshPunctuatorMapField(field)
-        return y + 80
-    }
-
-    AddRecognizerPatternsField(field, y) {
-        local controls := {type: field.type}
-        local reset_width := 126, edit_width := 78, button_y := y + 26
-        local reset_x := this.content_width - 12 - reset_width
-        local edit_x := reset_x - 8 - edit_width
-        local summary_width := edit_x - 12 - 8
-        controls.label := this.AddContentText(
-            "x12 y" . y . " w" . (this.content_width - 24) . " h22 +0x200",
-            field.label
-        )
-        controls.summary := this.AddContentMutedText(
-            "x12 y" . (y + 28) . " w" . summary_width . " h22 +0x200",
-            ""
-        )
-        controls.edit_button := this.AddListButton(
-            "x" . edit_x . " y" . button_y . " w" . edit_width . " h28 +0x2000",
-            RabbitI18n.Text("controls.edit"),
-            (*) => this.EditRecognizerPatternsField(field)
-        )
-        controls.reset_button := this.AddListButton(
-            "x" . reset_x . " y" . button_y . " w" . reset_width . " h28 +0x2000",
-            RabbitI18n.Text("punctuator.restore_default"),
-            (*) => this.RestoreRecognizerPatternsDefault(field)
-        )
-        controls.reset_hint := this.AddContentMutedText(
-            "x12 y" . (y + 58) . " w" . (this.content_width - 24) . " h18",
-            ""
-        )
-        this.field_controls[field.id] := controls
-        RabbitConfigToolTip.Apply(this.ConfigId(), field.path, controls.label, controls.summary,
-            controls.edit_button, controls.reset_button, controls.reset_hint)
-        this.RefreshRecognizerPatternsField(field)
+        this.RefreshMapField(field)
         return y + 80
     }
 
@@ -765,36 +725,13 @@ class RabbitSchemaSettingsDialog extends Gui {
         this.UpdateListResetState(field)
     }
 
-    RefreshPunctuatorMapField(field) {
+    RefreshMapField(field) {
         local controls := this.field_controls[field.id]
-        controls.summary.Value := this.reset_fields.Has(field.id)
-            ? RabbitI18n.Text("punctuator.restore_default_pending")
-            : RabbitPunctuatorMap.Summary(this.draft_values[field.id])
-        controls.reset_hint.Value := this.reset_fields.Has(field.id)
-            ? RabbitI18n.Text("punctuator.restore_default_pending") : ""
-    }
-
-    RefreshRecognizerPatternsField(field) {
-        local controls := this.field_controls[field.id]
-        controls.summary.Value := this.reset_fields.Has(field.id)
-            ? RabbitI18n.Text("punctuator.restore_default_pending")
-            : RabbitRecognizerPatterns.Summary(this.draft_values[field.id])
-        controls.reset_hint.Value := this.reset_fields.Has(field.id)
-            ? RabbitI18n.Text("punctuator.restore_default_pending") : ""
-    }
-
-    RestoreSwitchListDefault(field) {
-        this.reset_fields[field.id] := true
-        if this.field_controls.Has(field.id) {
-            this.field_controls[field.id].editor.RefreshResetState()
-        }
-        return true
-    }
-
-    CancelSwitchListReset(field) {
-        if this.reset_fields.Has(field.id) {
-            this.reset_fields.Delete(field.id)
-        }
+        local source := field.type = "punctuator_map" ? RabbitPunctuatorMap : RabbitRecognizerPatterns
+        local pending := this.reset_fields.Has(field.id)
+        local hint := pending ? RabbitI18n.Text("punctuator.restore_default_pending") : ""
+        controls.reset_hint.Value := hint
+        controls.summary.Value := pending ? hint : source.Summary(this.draft_values[field.id])
     }
 
     RestoreEngineListDefault(field, name) {
@@ -848,66 +785,36 @@ class RabbitSchemaSettingsDialog extends Gui {
         if !item {
             return false
         }
-        this.CancelListReset(field)
+        this.CancelFieldReset(field)
         this.draft_values[field.id].Push(field.type = "list" ? item["value"] : item)
         this.RefreshListField(field, this.draft_values[field.id].Length)
         return true
     }
 
-    EditPunctuatorMapField(field) {
-        local value := RabbitPunctuatorMapDialog(
-            this,
-            field.path,
-            this.draft_values[field.id],
-            this.model.rime,
-            this.dark_mode_reader
-        ).ShowModal()
+    EditMapField(field) {
+        local draft := this.draft_values[field.id], dialog
+        if field.type = "punctuator_map" {
+            dialog := RabbitPunctuatorMapDialog(this, field.path, draft, this.model.rime, this.dark_mode_reader)
+        } else {
+            dialog := RabbitRecognizerPatternsDialog(this, draft, this.dark_mode_reader)
+        }
+        return this.ApplyMapEdit(field, dialog.ShowModal())
+    }
+
+    ApplyMapEdit(field, value) {
         if !value {
             return false
         }
-        this.CancelPunctuatorMapReset(field)
         this.draft_values[field.id] := RabbitConfigValue.Clone(value)
-        this.RefreshPunctuatorMapField(field)
+        this.CancelFieldReset(field)
+        this.RefreshMapField(field)
         return true
     }
 
-    EditRecognizerPatternsField(field) {
-        local value := RabbitRecognizerPatternsDialog(
-            this,
-            this.draft_values[field.id],
-            this.dark_mode_reader
-        ).ShowModal()
-        if !value {
-            return false
-        }
-        this.CancelRecognizerPatternsReset(field)
-        this.draft_values[field.id] := RabbitConfigValue.Clone(value)
-        this.RefreshRecognizerPatternsField(field)
-        return true
-    }
-
-    RestorePunctuatorMapDefault(field) {
+    RestoreMapDefault(field) {
         this.reset_fields[field.id] := true
-        this.RefreshPunctuatorMapField(field)
+        this.RefreshMapField(field)
         return true
-    }
-
-    CancelPunctuatorMapReset(field) {
-        if this.reset_fields.Has(field.id) {
-            this.reset_fields.Delete(field.id)
-        }
-    }
-
-    RestoreRecognizerPatternsDefault(field) {
-        this.reset_fields[field.id] := true
-        this.RefreshRecognizerPatternsField(field)
-        return true
-    }
-
-    CancelRecognizerPatternsReset(field) {
-        if this.reset_fields.Has(field.id) {
-            this.reset_fields.Delete(field.id)
-        }
     }
 
     EditListItem(field, row := 0) {
@@ -931,7 +838,7 @@ class RabbitSchemaSettingsDialog extends Gui {
         if !item {
             return false
         }
-        this.CancelListReset(field)
+        this.CancelFieldReset(field)
         this.draft_values[field.id][row] := field.type = "list" ? item["value"] : item
         this.RefreshListField(field, row)
         return true
@@ -942,7 +849,7 @@ class RabbitSchemaSettingsDialog extends Gui {
         if row < 1 || row > this.draft_values[field.id].Length {
             return false
         }
-        this.CancelListReset(field)
+        this.CancelFieldReset(field)
         this.draft_values[field.id].RemoveAt(row)
         this.RefreshListField(field, Min(row, this.draft_values[field.id].Length))
         return true
@@ -954,7 +861,7 @@ class RabbitSchemaSettingsDialog extends Gui {
         if row < 1 || target < 1 || target > this.draft_values[field.id].Length {
             return false
         }
-        this.CancelListReset(field)
+        this.CancelFieldReset(field)
         item := this.draft_values[field.id].RemoveAt(row)
         this.draft_values[field.id].InsertAt(target, item)
         this.RefreshListField(field, target)
@@ -967,7 +874,7 @@ class RabbitSchemaSettingsDialog extends Gui {
         return true
     }
 
-    CancelListReset(field) {
+    CancelFieldReset(field) {
         if this.reset_fields.Has(field.id) {
             this.reset_fields.Delete(field.id)
         }
