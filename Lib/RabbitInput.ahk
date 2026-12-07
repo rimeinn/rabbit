@@ -494,10 +494,7 @@ class RabbitInputController {
                         hide_candidate := true
                     }
                     commit_text := commit.text
-                    this.RunCandidateUpdate(
-                        candidate_revision,
-                        () => this.HideCandidate()
-                    )
+                    this.HideCandidate(candidate_revision)
                 } finally {
                     this.rime.free_commit(commit)
                 }
@@ -780,10 +777,7 @@ class RabbitInputController {
         local candidate_revision := ++this.candidate_revision
         this.composition_owner_hwnd := 0
         this.rime.clear_composition(this.session_id)
-        this.RunCandidateUpdate(
-            candidate_revision,
-            () => this.HideCandidate()
-        )
+        this.HideCandidate(candidate_revision)
     }
 
     RefreshCandidate(foreground_hwnd, candidate_revision, hide_candidate, editor) {
@@ -798,9 +792,11 @@ class RabbitInputController {
             }
             ; The candidate update reads native pointers that expire at free_context.
             try {
-                local has_content := this.UpdateCompositionOwner(context, foreground_hwnd)
-                if !this.CancelCompositionIfFocusChanged(this.GetForegroundWindow()) {
-                    this.UpdateCandidate(context, has_content, candidate_revision, hide_candidate, editor)
+                if !this.UpdateCompositionOwner(context, foreground_hwnd) {
+                    ; With no owner or content, neither focus validation nor placement can affect the result.
+                    this.HideCandidate(candidate_revision)
+                } else if !this.CancelCompositionIfFocusChanged(this.GetForegroundWindow()) {
+                    this.UpdateCandidate(context, candidate_revision, hide_candidate, editor)
                 }
             } finally {
                 this.rime.free_context(context)
@@ -822,10 +818,14 @@ class RabbitInputController {
         return has_content
     }
 
-    HideCandidate() {
-        this.candidate_box.Hide()
-        this.prev_show := false
-        this.candidate_viewport.Reset()
+    HideCandidate(candidate_revision) {
+        return this.RunCandidateUpdate(candidate_revision, Hide)
+
+        Hide() {
+            this.candidate_box.Hide()
+            this.prev_show := false
+            this.candidate_viewport.Reset()
+        }
     }
 
     RunCandidateUpdate(candidate_revision, update_callback) {
@@ -841,49 +841,45 @@ class RabbitInputController {
         }
     }
 
-    UpdateCandidate(context, has_content, candidate_revision, hide_candidate, editor := 0) {
+    UpdateCandidate(context, candidate_revision, hide_candidate, editor := 0) {
         local info, caret_x, caret_y, caret_w, caret_h
         local backup_mouse_ref, mouse_x, mouse_y, placement, start_menu_anchor
         local editor_bounds := 0
-        if !has_content {
-            placement := { mode: "hide" }
-        } else {
-            if editor && this.candidate_box.style.floating_preedit {
-                editor_bounds := RabbitGetEditorBounds(editor)
+        if editor && this.candidate_box.style.floating_preedit {
+            editor_bounds := RabbitGetEditorBounds(editor)
+        }
+        if (start_menu_anchor := RabbitPopupPlacement.GetActiveStartMenuAnchor(this.config.use_caret_hook)) {
+            placement := start_menu_anchor
+        } else if RabbitGetCaretPos(
+            &caret_x,
+            &caret_y,
+            &caret_w,
+            &caret_h,
+            this.config.use_caret_hook,
+            editor_bounds
+        ) {
+            info := RabbitPopupPlacement.GetWorkAreaAt(caret_x, caret_y)
+            placement := {
+                mode: "caret",
+                caret_x: caret_x,
+                caret_y: caret_y,
+                caret_w: caret_w,
+                caret_h: caret_h,
+                monitor_info: info
             }
-            if (start_menu_anchor := RabbitPopupPlacement.GetActiveStartMenuAnchor(this.config.use_caret_hook)) {
-                placement := start_menu_anchor
-            } else if RabbitGetCaretPos(
-                &caret_x,
-                &caret_y,
-                &caret_w,
-                &caret_h,
-                this.config.use_caret_hook,
-                editor_bounds
-            ) {
-                info := RabbitPopupPlacement.GetWorkAreaAt(caret_x, caret_y)
-                placement := {
-                    mode: "caret",
-                    caret_x: caret_x,
-                    caret_y: caret_y,
-                    caret_w: caret_w,
-                    caret_h: caret_h,
-                    monitor_info: info
-                }
-            } else if editor_bounds {
-                info := RabbitPopupPlacement.GetWorkAreaAt(editor_bounds.left, editor_bounds.top)
-                placement := this.GetEditorFallbackPlacement(editor_bounds, info)
-            } else {
-                backup_mouse_ref := A_CoordModeMouse
-                CoordMode("Mouse", "Screen")
-                MouseGetPos(&mouse_x, &mouse_y)
-                CoordMode("Mouse", backup_mouse_ref)
-                placement := {
-                    mode: "mouse",
-                    x: mouse_x,
-                    y: mouse_y,
-                    monitor_info: RabbitPopupPlacement.GetWorkAreaAt(mouse_x, mouse_y)
-                }
+        } else if editor_bounds {
+            info := RabbitPopupPlacement.GetWorkAreaAt(editor_bounds.left, editor_bounds.top)
+            placement := this.GetEditorFallbackPlacement(editor_bounds, info)
+        } else {
+            backup_mouse_ref := A_CoordModeMouse
+            CoordMode("Mouse", "Screen")
+            MouseGetPos(&mouse_x, &mouse_y)
+            CoordMode("Mouse", backup_mouse_ref)
+            placement := {
+                mode: "mouse",
+                x: mouse_x,
+                y: mouse_y,
+                monitor_info: RabbitPopupPlacement.GetWorkAreaAt(mouse_x, mouse_y)
             }
         }
 
@@ -916,9 +912,6 @@ class RabbitInputController {
     ApplyCandidateUpdate(context, placement, hide_candidate) {
         local box_width, box_height, new_x, new_y, info, position, content_bottom
         switch placement.mode {
-            case "hide":
-                this.HideCandidate()
-                return
             case "top_left":
                 if !hide_candidate {
                     this.BuildCandidate(context, &box_width, &box_height, placement.monitor_info)

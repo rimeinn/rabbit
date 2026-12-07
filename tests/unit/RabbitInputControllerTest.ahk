@@ -668,7 +668,7 @@ TestFocusChangeClearsComposition() {
 
 TestEmptyContextReadsCompositionStateOnce() {
     local context := {}
-    local composition_reads := 0, menu_reads := 0
+    local composition_reads := 0, menu_reads := 0, foreground_reads := 0
     context.DefineProp("composition", { Get: ReadComposition })
     context.DefineProp("menu", { Get: ReadMenu })
 
@@ -682,15 +682,23 @@ TestEmptyContextReadsCompositionStateOnce() {
     )
     input.composition_owner_hwnd := 100
     input.prev_show := true
+    input.DefineProp("GetForegroundWindow", {Call: ReadForeground})
 
     input.ProcessTextKey("h", 0)
 
+    AssertEqual(1, foreground_reads, "An empty context queried the foreground again for placement.")
     AssertEqual(1, composition_reads, "The context composition must be read once.")
     AssertEqual(1, menu_reads, "The context menu must be read once.")
     AssertEqual(0, input.composition_owner_hwnd, "An empty context retained its composition owner.")
     AssertEqual(1, candidate_box.hide_calls, "An empty context did not hide the candidate box.")
+    AssertTrue(!input.prev_show, "An empty context retained the previous candidate position.")
     AssertEqual(1, rime.freed_contexts.Length, "The Rime context must be freed once.")
     AssertTrue(context == rime.freed_contexts[1], "The wrong Rime context was freed.")
+
+    ReadForeground(*) {
+        foreground_reads++
+        return 100
+    }
 
     ReadComposition(*) {
         composition_reads++
