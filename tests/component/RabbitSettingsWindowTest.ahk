@@ -235,7 +235,7 @@ TestSettingsWindowExposesAppearanceControls() {
     try {
         color_layout := RabbitAppearanceSettingsPage.CalculateLayout(window.initial_dark_mode)
         AssertEqual(1, window.appearance_page.tabs.Value, "The appearance page did not start on the color tab.")
-        AssertTrue(!window.appearance_page.typesetting_created,
+        AssertTrue(!window.appearance_page.style_controls.Count,
             "The appearance page eagerly created its inactive typesetting controls.")
         AssertTrue(!HasProp(window.appearance_page, "font"),
             "The inactive typesetting tab exposed controls before first use.")
@@ -257,7 +257,7 @@ TestSettingsWindowExposesAppearanceControls() {
             "The color scheme details did not follow the action row.")
         window.appearance_page.tabs.Choose(2)
         window.appearance_page.OnTabChanged()
-        AssertTrue(window.appearance_page.typesetting_created,
+        AssertTrue(window.appearance_page.style_controls.Count,
             "The typesetting controls were not created when their tab was opened.")
         AssertTrue(window.appearance_page.font.Visible, "The typography tab did not show font controls.")
         AssertEqual("rabbit · style/font_face", RabbitConfigToolTip.GetText(window.appearance_page.font),
@@ -279,6 +279,9 @@ TestSettingsWindowExposesAppearanceControls() {
         window.appearance_page.tabs.GetPos(, , &layout_group_width)
         AssertTrue(font_group_width >= 530, "The font group did not fill the appearance tab.")
         AssertTrue(layout_group_width >= 530, "The layout group did not fill the appearance tab.")
+        AssertTrue(!HasProp(window.appearance_page, "layout_type") && !HasProp(window.appearance_page, "preedit_type"),
+            "Opening fonts created layout or preedit controls.")
+        window.appearance_page.SelectTab(4)
         window.appearance_page.floating_opacity_label.GetPos(, , &opacity_label_width)
         window.appearance_page.floating_height_label.GetPos(, , &height_label_width)
         AssertTrue(opacity_label_width >= 72, "The floating opacity label remained too narrow.")
@@ -598,8 +601,7 @@ TestColorSchemeDialogPreviewsPendingTypesetting() {
     local calls := []
     local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls))
     try {
-        window.appearance_page.tabs.Choose(2)
-        window.appearance_page.OnTabChanged()
+        window.appearance_page.SelectTab(4)
         window.appearance_page.floating_preedit.Value := true
         window.appearance_page.OnControlsChanged()
         RabbitSettingsCancelingColorSchemeDialogProbe.last_preview_style_overrides := 0
@@ -621,7 +623,7 @@ TestSettingsWindowPreviewsBrowsedColorScheme() {
         RabbitSettingsCapturingAppearancePreview
     )
     try {
-        AssertTrue(!window.appearance_page.typesetting_created,
+        AssertTrue(!window.appearance_page.style_controls.Count,
             "The regression test unexpectedly created the typesetting controls.")
         window.appearance_page.list.Modify(2, "Select Focus")
         window.appearance_page.OnSelectionChange()

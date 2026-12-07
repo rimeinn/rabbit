@@ -46,10 +46,11 @@ RunSettingsWindowPreview() {
             AssertColorSchemeBrowsingPreview(window)
             window.appearance_page.dialog_factory := RabbitSettingsAutoClosingColorSchemeDialog
             window.appearance_page.EditColorScheme(1)
-            window.appearance_page.tabs.Choose(2)
-            window.appearance_page.OnTabChanged()
+            window.appearance_page.SelectTab(2)
+            window.appearance_page.SelectTab(3)
             window.appearance_page.layout_type.Choose(2)
             window.appearance_page.OnControlsChanged()
+            window.appearance_page.SelectTab(4)
             window.appearance_page.floating_preedit.Value := true
             window.appearance_page.OnControlsChanged()
             window.SelectPage(2)

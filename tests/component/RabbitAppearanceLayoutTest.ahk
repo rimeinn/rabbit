@@ -5,11 +5,80 @@
 #Include ..\..\Lib\RabbitWindowTheme.ahk
 #Include ..\..\Lib\RabbitConfigToolTip.ahk
 
+RunTest("appearance creates only the requested style tab", TestAppearanceLazyTabs)
+RunTest("opening a tab before startup loads only its controls", TestAppearanceEarlyTab)
+RunTest("partial style drafts survive tab changes and save unvisited fields", TestAppearancePartialDraft)
 RunTest("appearance groups contain their localized controls", TestAppearanceGroupBounds)
 RunTest("floating preedit controls follow the enable switch", TestFloatingPreeditControlState)
 RunTest("appearance drafts survive replacing the native model", TestAppearanceDraftRebind)
 RunTest("each writable style field has one visible editor and matching hint", TestAppearanceFieldBindings)
 RunTest("dark scheme headers stay aligned above the color list", TestAppearanceDarkHeaders)
+
+TestAppearanceLazyTabs() {
+    local tab, window, page, control, index, hwnd
+    for tab in [2, 3, 4] {
+        window := RabbitSettingsWindow(RabbitAppearanceDraftWorkflow())
+        page := window.appearance_page
+        try {
+            page.SelectTab(tab)
+            for index, control in ["font", "layout_type", "preedit_type"] {
+                AssertEqual(index + 1 = tab, HasProp(page, control), "Unexpected editor on first visit: " . control)
+                if index + 1 = tab {
+                    hwnd := page.%control%.Hwnd
+                    page.SelectTab(1)
+                    page.SelectTab(tab)
+                    AssertEqual(hwnd, page.%control%.Hwnd, "Returning to a tab recreated the editor.")
+                }
+            }
+            AssertTrue(!page.dirty, "Visiting a tab created a draft.")
+        } finally {
+            window.Dispose()
+        }
+    }
+}
+
+TestAppearanceEarlyTab() {
+    local workflow := RabbitAppearanceDraftWorkflow()
+    local window := RabbitSettingsWindow(workflow, , , , , , true)
+    local page := window.appearance_page
+    try {
+        page.SelectTab(4)
+        AssertTrue(!page.settings && !HasProp(page, "font"), "A tab bypassed deferred model loading.")
+        window.LoadInitialPage()
+        AssertEqual(13, page.preedit_margin_y.Value, "Deferred loading skipped a created editor.")
+        AssertTrue(!page.dirty && !HasProp(page, "layout_type"), "Loading a draft created an unrelated editor.")
+    } finally {
+        window.Dispose()
+    }
+}
+
+TestAppearancePartialDraft() {
+    local workflow := RabbitAppearanceDraftWorkflow()
+    local window := RabbitSettingsWindow(workflow)
+    local page := window.appearance_page
+    try {
+        page.SelectTab(3)
+        page.margin_x.Value := 42
+        page.OnControlsChanged()
+        page.margin_x.Value := ""
+        page.SelectTab(2)
+        AssertTrue(!window.ApplyAllPendingSettings() && !workflow.writes.Count,
+            "An invalid value hidden on a previously visited tab bypassed preflight.")
+        AssertEqual("", page.margin_x.Value, "Opening fonts overwrote a pending invalid margin.")
+        page.margin_x.Value := 42
+        page.font_point.Value := 23
+        page.OnControlsChanged()
+        AssertTrue(window.ApplyAllPendingSettings(), "Saving a draft with an unopened preedit tab failed.")
+        AssertTrue(!HasProp(page, "preedit_type"), "Saving forced the preedit tab to load.")
+        AssertEqual(42, workflow.writes["style/layout/margin_x"], "The layout change was lost.")
+        AssertEqual(23, workflow.writes["style/font_point"], "The font change was lost.")
+        AssertEqual(0, workflow.writes["style/layout/preedit_margin_x"], "An inherited margin became explicit.")
+        AssertEqual(13, workflow.writes["style/layout/preedit_margin_y"], "An explicit margin was lost.")
+        AssertEqual(0.83, workflow.writes["style/floating_preedit_opacity"], "An unopened opacity was rounded.")
+    } finally {
+        window.Dispose()
+    }
+}
 
 TestAppearanceDarkHeaders() {
     local window := RabbitSettingsWindow(RabbitAppearanceDraftWorkflow(), , , , , RabbitAppearanceDarkTheme)
@@ -43,12 +112,11 @@ class RabbitAppearanceDarkTheme extends RabbitWindowThemeController {
 TestAppearanceFieldBindings() {
     local window := RabbitSettingsWindow(RabbitAppearanceDraftWorkflow())
     local page := window.appearance_page, fields := UIStyleSettings.STYLE_FIELDS
-    local editors := Map(), controls, ctrl, tab, tip, paths, name, path
+    local editors := Map(), ctrl, tab, tip, paths, name, path
     try {
-        page.SelectTab(2)
-        for tab, controls in [page.font_controls, page.typesetting_controls, page.preedit_controls] {
-            page.SelectTab(tab + 1)
-            for ctrl in controls {
+        for tab in [2, 3, 4] {
+            page.SelectTab(tab)
+            for ctrl in page.style_controls[tab] {
                 AssertTrue(ctrl.Visible, "A control was grouped under the wrong tab: " . ctrl.Type)
                 if ctrl.Type = "Text" || ctrl.Type = "Button" {
                     continue
@@ -89,10 +157,13 @@ TestAppearanceDraftRebind() {
         workflow.fail_next_load := true
         window.ResumeAfterMaintenance(workflow, 0)
         AssertTrue(!page.settings && page.dirty, "A failed rebind left a model or discarded the draft.")
+        page.SelectTab(3)
+        AssertEqual(18, page.margin_x.Value, "A tab opened during rebind failure lost its loaded draft.")
         AssertTrue(page.EnsureSettings(), "The appearance model could not be rebound on retry.")
         AssertTrue(preview && page.preview = preview, "Rebinding replaced the preview instance.")
         AssertTrue(page.dirty && !page.selection_dirty, "Rebinding changed the draft selection state.")
         AssertEqual(23, page.font_point.Value, "Rebinding lost the pending font size.")
+        AssertEqual(18, page.margin_x.Value, "Retry discarded the newly opened tab.")
         AssertEqual("new", page.light_scheme, "The page retained a stale unedited selection.")
         AssertEqual(1, page.SelectedSchemeIndex(), "Rebinding changed the browsed preset.")
         AssertTrue(window.ApplyAllPendingSettings(), "The rebound model could not save the draft.")
@@ -149,7 +220,9 @@ class RabbitAppearanceDraftWorkflow {
 }
 
 class RabbitAppearanceDraftModel extends UIStyleSettings {
-    GetCurrentStyle() => RabbitUIStyleSnapshot()
+    GetCurrentStyle() => RabbitUIStyleSnapshot(0, Map(
+        "preedit_margin_y", 13, "margin_x", 18, "floating_preedit_opacity", 0.83
+    ))
 
     GetPresetColorSchemes() {
         return [RabbitColorScheme("old", Map()), RabbitColorScheme("new", Map())]
@@ -202,7 +275,7 @@ TestAppearanceGroupBounds() {
                 "Opening the preedit tab first did not initialize its controls.")
             AssertTrue(window.appearance_page.preedit_type.Visible,
                 "Opening the preedit tab first did not show the preedit type control.")
-            AssertTrue(!window.appearance_page.font.Visible, "The preedit tab exposed typography controls.")
+            AssertTrue(!HasProp(window.appearance_page, "font"), "The preedit tab created typography controls.")
             window.appearance_page.tabs.Choose(2)
             window.appearance_page.OnTabChanged()
             AssertTrue(window.appearance_page.font.Visible, "The typography tab did not show fonts.")
@@ -228,7 +301,7 @@ TestAppearanceGroupBounds() {
                 locale . ": advanced font button lacks text space or overlaps the input.")
             AssertTrue(!window.appearance_page.floating_preedit.Visible,
                 "The typography tab exposed floating preedit controls.")
-            AssertTrue(!window.appearance_page.layout_type.Visible, "The font tab exposed layout controls.")
+            AssertTrue(!HasProp(window.appearance_page, "layout_type"), "The font tab created layout controls.")
             window.appearance_page.tabs.Choose(3)
             window.appearance_page.OnTabChanged()
             AssertTrue(window.appearance_page.layout_type.Visible, "The layout tab did not show its controls.")
