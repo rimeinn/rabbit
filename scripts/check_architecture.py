@@ -18,12 +18,58 @@ INCLUDE = re.compile(r"^[ \t]*#Include(?:Again)?[ \t]+(.+)", re.I | re.M)
 # Backtick escapes the following character inside either kind of quoted string.
 NON_CODE = re.compile(r'''(?m)"(?:\x60.|[^"\n])*"|'(?:\x60.|[^'\n])*'|(?:^|(?<=\s));[^\n]*''')
 
+# Settings pages receive their models from the workflow. Only the window
+# coordinates a deployment, even when a page requests one through its owner.
+SETTINGS_UI = re.compile(r"Rabbit(?:\w+SettingsPage|SettingsWindow)", re.I)
+APPLY_METHOD = re.compile(r"\bApply(?:CurrentPage|\w*Settings)\b", re.I)
+PAGE_CONTROL = re.compile(r"\bthis\.(\w+)\s*:=\s*(?:this\.)?owner\.Add\w*\(", re.I)
+OWNER_MEMBER = re.compile(r"\bowner\.(\w+)", re.I)
+PAGE_FIELD = re.compile(r"(?:appearance|switcher|behavior|application|dictionary|(?:rime_)?depot)_", re.I)
+DIRECT_ACCESS = re.compile(
+    r"""(?:
+        (?<![\w.])(?:
+            Rabbit\w+SettingsModel | UIStyleSettings | RabbitSettingsWorkflow | RabbitConfigPatch
+            | RabbitDeploymentCoordinator | RabbitLaunchDeployerWorker | RabbitMaintenanceWorkflow
+            | RimeApi | RimeLeversApi | (?:Reg|Ini)(?:Read|Write|Delete) | File(?:Append|Open|Read|Delete)
+        )
+        | \bRabbitRimeDepotSettings\.(?:Load|Save)
+        | \.(?:config_\w+ | custom_settings_\w+ | customize_\w+ | settings_get_config | load_settings
+               | save_settings | deploy_\w+ | sync_user_data | start_maintenance | CreateLevers)
+        | \b(?!owner\.)\w+\.(?:Deploy|UpdateWorkspace|SyncUserData)
+    )(?=\s*\()""",
+    re.I | re.X,
+)
+
+
+def settings_errors(sources, edges, references):
+    # Include distinctive control names such as show_tips. Generic names like
+    # list and status can also refer to unrelated window members.
+    controls = {
+        field.casefold() for source in sources.values() for field in PAGE_CONTROL.findall(source) if "_" in field
+    }
+    for name, source in sources.items():
+        for method in sorted(set(APPLY_METHOD.findall(source))):
+            if method.casefold() != "applyallpendingsettings":
+                yield f"{name}: use ApplyAllPendingSettings instead of {method}"
+        if Path(name).stem.casefold() == "rabbitsettingswindow":
+            continue
+        dependencies = references[name] | {Path(target).stem.casefold() for target in edges[name]}
+        for dependency in sorted(dependencies):
+            if SETTINGS_UI.fullmatch(dependency) and dependency != "rabbitmodelsettingspage":
+                yield f"{name}: settings pages cannot depend on {dependency}"
+        for field in sorted(set(OWNER_MEMBER.findall(source))):
+            if PAGE_FIELD.match(field) or field.casefold() in controls:
+                yield f"{name}: keep page state on the page instead of owner.{field}"
+        for call in sorted(set(DIRECT_ACCESS.findall(source))):
+            yield f"{name}: use the workflow or window coordinator instead of {call}"
+
 
 def read_modules(root):
     entry = root / "Rabbit.ahk"
     files = [entry, *sorted((root / "Lib").glob("*.ahk"))]
     files = [p for p in files if p.name != "RabbitCompiledResources.ahk"]
     edges, references, owners = {}, {}, {}
+    settings_sources = {}
     errors = []
     for path in files:
         name = path.relative_to(root).as_posix()
@@ -46,6 +92,8 @@ def read_modules(root):
             edges[name].add(dest.relative_to(root).as_posix())
 
         source = NON_CODE.sub(" ", INCLUDE.sub("", source))
+        if SETTINGS_UI.fullmatch(path.stem):
+            settings_sources[name] = source
         references[name] = {match.casefold() for match in REFERENCE.findall(source)}
         for groups in DEFINITION.findall(source):
             symbol = next(value for value in groups if value)
@@ -54,6 +102,7 @@ def read_modules(root):
             if key in owners:
                 errors.append(f"{symbol}: defined in both {owners[key][0]} and {name}")
             owners[key] = (name, symbol)
+    errors.extend(settings_errors(settings_sources, edges, references))
     return edges, references, owners, errors
 
 

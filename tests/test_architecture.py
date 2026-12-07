@@ -13,6 +13,7 @@ class ModuleDependenciesTest(unittest.TestCase):
         self.root = Path(directory.name).resolve()
         (self.root / "Lib").mkdir()
         self.write("Rabbit.ahk", "#Include <RabbitCaller>\n")
+        self.write("Lib/RabbitCaller.ahk", "")
         self.write("Lib/RabbitOwner.ahk", "RabbitWork(\n    value := 0\n) {\n}\n")
 
     def write(self, name, source):
@@ -60,3 +61,86 @@ class ModuleDependenciesTest(unittest.TestCase):
         self.assertEqual(len(errors), 2)
         self.assertTrue(any("defined in both" in error for error in errors))
         self.assertTrue(any("missing include Missing.ahk" in error for error in errors))
+
+    def test_settings_page_rejects_window_and_sibling_dependencies(self):
+        self.write("Lib/RabbitSettingsWindow.ahk", "class RabbitSettingsWindow {\n}\n")
+        self.write("Lib/RabbitOtherSettingsPage.ahk", "class RabbitOtherSettingsPage {\n}\n")
+        self.write(
+            "Lib/RabbitExampleSettingsPage.ahk",
+            "#Include ../Lib/RabbitSettingsWindow.ahk\n#Include <RabbitOtherSettingsPage>\n"
+            "class RabbitExampleSettingsPage {\n    other := RabbitOtherSettingsPage()\n}\n",
+        )
+        _, errors = check(self.root)
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(any("rabbitsettingswindow" in error.lower() for error in errors))
+        self.assertTrue(any("rabbitothersettingspage" in error.lower() for error in errors))
+
+    def test_settings_page_rejects_owner_access_to_pages_and_their_controls(self):
+        self.write("Lib/RabbitBehaviorSettingsPage.ahk", "this.show_tips := this.owner.AddCheckbox()\n")
+        self.write(
+            "Lib/RabbitExampleSettingsPage.ahk",
+            "this.owner.SWITCHER_PAGE.Load()\nowner.appearance_font.Value := 1\nthis.owner.show_tips.Value := 1\n",
+        )
+        _, errors = check(self.root)
+        self.assertEqual(len(errors), 3)
+        for field in ("switcher_page", "appearance_font", "show_tips"):
+            self.assertTrue(any(field in error.lower() for error in errors), errors)
+
+    def test_settings_page_rejects_model_construction_storage_and_deployment(self):
+        for call in (
+            "RabbitBehaviorSettingsModel(api)", "UIStyleSettings(api)", "RimeLeversApi(api)",
+            "api.save_settings(data)", "rime.config_open(id)", "RabbitRimeDepotSettings.Save(api, values)",
+            "RegWrite(value)", "this.workflow.Deploy(plan)", "RabbitLaunchDeployerWorker(operation)",
+        ):
+            with self.subTest(call=call):
+                self.write("Lib/RabbitExampleSettingsPage.ahk", "    value := " + call + "\n")
+                _, errors = check(self.root)
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn("RabbitExampleSettingsPage.ahk", errors[0])
+
+    def test_legacy_single_page_apply_cannot_return(self):
+        self.write("Lib/RabbitSettingsWindow.ahk", "    ApplyCurrentPage() {\n    }\nthis.ApplyBehaviorSettings()\n")
+        self.write("Lib/RabbitExampleSettingsPage.ahk", "    applySettings() => true\n")
+        _, errors = check(self.root)
+        self.assertEqual(len(errors), 3)
+        self.assertTrue(all("ApplyAllPendingSettings" in error for error in errors))
+
+    def test_model_page_base_can_be_extended_but_must_obey_page_boundaries(self):
+        self.write(
+            "Lib/RabbitExampleSettingsPage.ahk",
+            "#Include RabbitModelSettingsPage.ahk\n"
+            "class RabbitExampleSettingsPage extends RabbitModelSettingsPage {\n}\n",
+        )
+        self.write(
+            "Lib/RabbitModelSettingsPage.ahk",
+            "class RabbitModelSettingsPage {\n    other := owner.depot_page\n}\n",
+        )
+        _, errors = check(self.root)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("Lib/RabbitModelSettingsPage.ahk:", errors[0])
+        self.assertIn("depot_page", errors[0])
+
+    def test_settings_page_uses_owner_coordination_and_workflow_models(self):
+        self.write("Lib/RabbitSettingsWindow.ahk", "    ApplyAllPendingSettings() {\n    }\n")
+        self.write("Lib/RabbitExampleSettingsPage.ahk", """
+class RabbitExampleSettingsPage {
+    Load(owner) {
+        this.label := owner.AddText("owner.application_page")
+        this.status := owner.AddText(owner.status)
+        this.model := owner.workflow.CreateBehaviorSettingsModel()
+        this.model.Save(this.draft)
+        field := RabbitRimeDepotSettings.RPPI_URL_KEY
+        this.owner.Deploy(plan)
+        owner.UpdateWorkspace()
+        owner.footer_status.Value := 'this.owner.behavior_tabs'
+        owner.window_theme.Apply() ; this.ApplySettings()
+        return owner.selected_page == 2
+    }
+}
+/*
+RabbitSettingsWindow()
+this.rime.config_open(id)
+*/
+""")
+        _, errors = check(self.root)
+        self.assertEqual(errors, [])
