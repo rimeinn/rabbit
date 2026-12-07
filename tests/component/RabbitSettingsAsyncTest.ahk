@@ -119,9 +119,9 @@ TestSchemaSettingsWaitForWorker() {
     local window := RabbitSettingsWindow(workflow)
     try {
         AssertTrue(window.SelectPage(2), "The settings window rejected the switcher page.")
-        window.switcher_list.Modify(1, "Select Focus")
-        window.OnSwitcherSchemaSelected(1)
-        AssertTrue(window.OpenSelectedSchemaSettings(), "The schema build was rejected.")
+        window.switcher_page.list.Modify(1, "Select Focus")
+        window.switcher_page.OnSwitcherSchemaSelected(1)
+        AssertTrue(window.switcher_page.OpenSelectedSchemaSettings(), "The schema build was rejected.")
         AssertEqual(1, workflow.schema_model.load_count, "Schema settings reloaded before the worker completed.")
         workflow.Complete(0)
         AssertEqual(1, workflow.schema_model.load_count, "Schema settings reloaded inside the worker callback.")
@@ -129,7 +129,7 @@ TestSchemaSettingsWaitForWorker() {
         AssertEqual(2, workflow.schema_model.load_count, "Schema settings were not reloaded after worker completion.")
         AssertEqual(
             RabbitI18n.Text("controls.scheme_settings_read_error"),
-            window.switcher_status.Value,
+            window.switcher_page.status.Value,
             "A failed post-build schema read did not report an error."
         )
     } finally {

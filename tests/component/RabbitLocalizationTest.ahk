@@ -35,7 +35,7 @@ TestLocalizedSettingsControls() {
         RabbitI18n.Initialize(directory, "en-US")
         window := RabbitSettingsWindow()
         window.SelectPage(2)
-        AssertEqual("Move up", window.switcher_move_up.Text, "Scheme controls were not translated.")
+        AssertEqual("Move up", window.switcher_page.move_up.Text, "Scheme controls were not translated.")
         window.SelectPage(3)
         AssertEqual("No change", RabbitBehaviorSettingsPage.SWITCH_ACTION_LABELS[1],
             "Switch action labels were cached before locale initialization.")

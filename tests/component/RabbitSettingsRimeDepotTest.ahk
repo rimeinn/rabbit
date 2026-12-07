@@ -56,9 +56,9 @@ RabbitSettingsRimeDepotNewWindow(workflow, factory := 0) {
 }
 
 RabbitSettingsRimeDepotSelectTab(window) {
-    window.switcher_tabs.Choose(3)
-    window.OnSwitcherTabChanged()
-    AssertEqual(3, window.switcher_tabs.Value, "The nested Depot tab could not be selected.")
+    window.switcher_page.tabs.Choose(3)
+    window.switcher_page.OnTabChanged()
+    AssertEqual(3, window.switcher_page.tabs.Value, "The nested Depot tab could not be selected.")
     AssertTrue(window.depot_tab.url_edit.Visible && window.depot_tab.open_button.Visible,
         "The third nested tab did not reveal its downloader controls.")
 }
@@ -84,9 +84,9 @@ RabbitSettingsRimeDepotTabTest() {
     local workflow := RabbitSettingsRimeDepotWorkflowProbe()
     local window := RabbitSettingsRimeDepotNewWindow(workflow)
     try {
-        AssertTrue(!HasProp(window, "switcher_depot_button"),
+        AssertTrue(!HasProp(window.switcher_page, "depot_button"),
             "The obsolete standalone Depot button still exists.")
-        AssertTrue(window.switcher_tabs.Value != 3 && !window.depot_tab.settings,
+        AssertTrue(window.switcher_page.tabs.Value != 3 && !window.depot_tab.settings,
             "The third tab's model was created before the tab was selected.")
         RabbitSettingsRimeDepotSelectTab(window)
         AssertTrue(window.depot_tab.url_label.Text = RabbitI18n.Text("depot.rppi_url"),
@@ -481,19 +481,19 @@ RabbitSettingsRimeDepotRefreshTest() {
             "A successful package install did not refresh the scheme list.")
         AssertEqual(2, workflow.switcher_create_count,
             "The package install did not create one fresh Levers-backed scheme model.")
-        AssertEqual(2, window.switcher_list.GetCount(),
+        AssertEqual(2, window.switcher_page.list.GetCount(),
             "The refreshed scheme list omitted the newly installed scheme.")
-        AssertTrue(!window.switcher_dirty && !window.HasUnsavedSettings(),
+        AssertTrue(!window.switcher_page.dirty && !window.HasUnsavedSettings(),
             "Refreshing installed schemes incorrectly created unsaved settings or blocked closing.")
 
-        window.switcher_hotkeys.Value := "Control+grave"
-        window.switcher_list.Modify(2, "Check")
-        window.MarkSwitcherDirty()
+        window.switcher_page.hotkeys.Value := "Control+grave"
+        window.switcher_page.list.Modify(2, "Check")
+        window.switcher_page.MarkSwitcherDirty()
         AssertTrue(window.RefreshSwitcherAfterRimeDepotInstall(),
             "Refreshing after another install failed with an existing scheme draft.")
-        AssertTrue(window.switcher_dirty && window.HasUnsavedSettings()
-            && window.switcher_hotkeys.Value = "Control+grave"
-            && window.SelectedSchemaIds().Length = 2,
+        AssertTrue(window.switcher_page.dirty && window.HasUnsavedSettings()
+            && window.switcher_page.hotkeys.Value = "Control+grave"
+            && window.switcher_page.SelectedSchemaIds().Length = 2,
             "Refreshing installed schemes lost an existing draft or bypassed close protection.")
     } finally {
         window.Dispose()

@@ -18,16 +18,15 @@
 
 #Include RabbitAppearanceSettingsPage.ahk
 #Include RabbitAbout.ahk
+#Include RabbitSwitcherSettingsPage.ahk
 #Include RabbitBehaviorSettingsPage.ahk
 #Include RabbitCommon.ahk
-#Include RabbitConfigToolTip.ahk
 #Include RabbitDeploymentPlan.ahk
 #Include RabbitI18n.ahk
 #Include RabbitApplicationSettingsPage.ahk
 #Include RabbitDictionarySettingsPage.ahk
 #Include RabbitRimeDepotSettingsTab.ahk
 #Include RabbitRimeDepotWindow.ahk
-#Include RabbitSchemaSettingsDialog.ahk
 #Include RabbitWindowTheme.ahk
 #Include RabbitAppearancePreview.ahk
 #Include RabbitDialogPlacement.ahk
@@ -44,10 +43,6 @@ class RabbitSettingsWindow extends Gui {
     deploying := false
 
     static WINDOW_WIDTH := 820
-    ; Leave a padded action row below the switcher tab control.  The nested
-    ; downloader tab remains inside the existing input-schemes page so the
-    ; root navigation and its persisted page indices stay stable.
-    static SWITCHER_HEIGHT := 700
     static ABOUT_HEIGHT := 684
     static COMPACT_HEIGHT := 500
     static pages {
@@ -117,16 +112,9 @@ class RabbitSettingsWindow extends Gui {
         this.appearance_preview_labels := []
         this.appearance_preview_labels_loaded := false
         this.dictionary_page := RabbitDictionarySettingsPage(this)
-        this.switcher_model := 0
-        this.switcher_items := Map()
-        this.switcher_option_items := Map()
-        this.switcher_option_selection := Map()
-        this.switcher_custom_options := Map()
-        this.switcher_removed_options := Map()
-        this.switcher_loading := false
-        this.switcher_dirty := false
         this.rime_depot_window := 0
         this.depot_tab := RabbitRimeDepotSettingsTab(this)
+        this.switcher_page := RabbitSwitcherSettingsPage(this, this.depot_tab)
         this.rime_depot_sync_pending := false
         this.rime_depot_busy := false
         this.parent_operation_busy := false
@@ -224,7 +212,7 @@ class RabbitSettingsWindow extends Gui {
         }
         switch index {
             case 2:
-                this.CreateSwitcherControls()
+                this.switcher_page.CreateControls()
             case 3:
                 this.behavior_page.CreateControls()
             case 4:
@@ -261,18 +249,7 @@ class RabbitSettingsWindow extends Gui {
             case 1:
                 this.appearance_page.RegisterTheme(this.window_theme)
             case 2:
-                this.window_theme.RegisterMuted(
-                    this.switcher_schema_help,
-                    this.switcher_preview,
-                    this.switcher_save_help,
-                    this.switcher_option_note
-                )
-                this.depot_tab.RegisterTheme(this.window_theme)
-                this.window_theme.RegisterSurface(this.switcher_list_header)
-                this.window_theme.RegisterSurface(
-                    this.switcher_option_name_header,
-                    this.switcher_option_source_header
-                )
+                this.switcher_page.RegisterTheme(this.window_theme)
             case 3:
                 this.behavior_page.RegisterTheme(this.window_theme)
             case 4:
@@ -280,179 +257,6 @@ class RabbitSettingsWindow extends Gui {
             case 7:
                 this.about_page.RegisterTheme(this.window_theme)
         }
-    }
-
-    CreateSwitcherControls() {
-        local surface_options := this.initial_dark_mode ? " cF0F0F0 Background2B2B2B" : ""
-        this.switcher_tabs := this.AddTab3(
-            "x230 y136 w570 h450 Hidden"
-                . (this.initial_dark_mode ? " cF0F0F0 Background202020" : ""),
-            [RabbitI18n.Text("controls.schemes"), RabbitI18n.Text("controls.scheme_menu"),
-                RabbitI18n.Text("controls.more_schemes")]
-        )
-        this.switcher_tabs.OnEvent("Change", (*) => this.OnSwitcherTabChanged())
-        this.switcher_group := this.switcher_tabs
-
-        this.switcher_tabs.UseTab(1)
-        this.switcher_list_header := this.AddText(
-            "x254 y174 w250 h24 Center +0x200 Hidden" . surface_options,
-            RabbitI18n.Text("controls.scheme_name")
-        )
-        this.switcher_list := this.AddListView(
-            (this.initial_dark_mode ? "x254 y198 w250 h250 -Hdr" : "x254 y174 w250 h274")
-                . " Checked NoSort -Multi Hidden",
-            [RabbitI18n.Text("controls.scheme_name")]
-        )
-        this.switcher_list.OnEvent(
-            "ItemSelect",
-            (ctrl, row, selected) => selected ? this.OnSwitcherSchemaSelected(row) : 0
-        )
-        this.switcher_list.OnEvent(
-            "ItemCheck",
-            (ctrl, row, checked) => this.OnSwitcherSchemaCheck(row, checked)
-        )
-        this.switcher_details := this.AddText(
-            "x526 y174 w248 h274 Hidden",
-            RabbitI18n.Text("controls.scheme_hint")
-        )
-        this.switcher_move_up := this.AddButton("x254 y456 w84 h30 Disabled Hidden +0x2000",
-            RabbitI18n.Text("controls.move_up"))
-        this.switcher_move_up.OnEvent("Click", (*) => this.MoveSwitcherSchema(-1))
-        this.switcher_move_down := this.AddButton("x348 y456 w84 h30 Disabled Hidden +0x2000",
-            RabbitI18n.Text("controls.move_down"))
-        this.switcher_move_down.OnEvent("Click", (*) => this.MoveSwitcherSchema(1))
-        this.switcher_schema_settings := this.AddButton(
-            "x654 y456 w120 h30 Disabled Hidden +0x2000",
-            RabbitI18n.Text("controls.scheme_settings")
-        )
-        this.switcher_schema_settings.OnEvent("Click", (*) => this.OpenSelectedSchemaSettings())
-        this.switcher_fix_order := this.AddCheckbox(
-            "x254 y496 w510 h24 Hidden",
-            RabbitI18n.Text("controls.always_first")
-        )
-        this.switcher_fix_order.OnEvent("Click", (*) => this.MarkSwitcherDirty())
-        this.switcher_schema_help := this.AddText(
-            "x254 y526 w520 h32 cGray Hidden",
-            RabbitI18n.Text("controls.restore_scheme_hint")
-        )
-        this.switcher_schema_controls := [
-            this.switcher_list_header,
-            this.switcher_list,
-            this.switcher_details,
-            this.switcher_move_up,
-            this.switcher_move_down,
-            this.switcher_schema_settings,
-            this.switcher_fix_order,
-            this.switcher_schema_help,
-        ]
-
-        this.switcher_tabs.UseTab(2)
-        this.switcher_caption_label := this.AddText("x254 y174 w88 h24 Hidden", RabbitI18n.Text("controls.menu_title"))
-        this.switcher_caption := this.AddEdit("x344 y170 w430 r1 -Multi Hidden")
-        this.switcher_caption.OnEvent("Change", (*) => this.MarkSwitcherDirty())
-        this.switcher_hotkeys_label := this.AddText("x254 y206 w88 h24 Hidden", RabbitI18n.Text("controls.hotkeys"))
-        this.switcher_hotkeys := this.AddEdit("x344 y202 w430 r1 -Multi Hidden")
-        this.SetEditCue(this.switcher_hotkeys, RabbitI18n.Text("controls.hotkeys_hint"))
-        this.switcher_hotkeys.OnEvent("Change", (*) => this.MarkSwitcherDirty())
-        this.switcher_fold_options := this.AddCheckbox("x254 y234 w208 h24 Hidden",
-            RabbitI18n.Text("controls.fold_options"))
-        this.switcher_fold_options.OnEvent("Click", (*) => this.OnSwitcherFoldChanged())
-        this.switcher_abbreviate_options := this.AddCheckbox("x478 y234 w208 h24 Hidden",
-            RabbitI18n.Text("controls.abbreviate"))
-        this.switcher_abbreviate_options.OnEvent("Click", (*) => this.OnSwitcherDisplayChanged())
-        this.switcher_prefix_label := this.AddText("x254 y270 w48 h24 Hidden", RabbitI18n.Text("controls.prefix"))
-        this.switcher_prefix := this.AddEdit("x304 y266 w100 r1 -Multi Hidden")
-        this.switcher_prefix.OnEvent("Change", (*) => this.OnSwitcherDisplayChanged())
-        this.switcher_separator_label := this.AddText("x416 y270 w64 h24 Hidden", RabbitI18n.Text("controls.separator"))
-        this.switcher_separator := this.AddEdit("x482 y266 w100 r1 -Multi Hidden")
-        this.switcher_separator.OnEvent("Change", (*) => this.OnSwitcherDisplayChanged())
-        this.switcher_suffix_label := this.AddText("x594 y270 w48 h24 Hidden", RabbitI18n.Text("controls.suffix"))
-        this.switcher_suffix := this.AddEdit("x644 y266 w130 r1 -Multi Hidden")
-        this.switcher_suffix.OnEvent("Change", (*) => this.OnSwitcherDisplayChanged())
-        this.switcher_preview := this.AddText("x254 y298 w520 h24 cGray Hidden", "")
-
-        this.switcher_save_group := this.AddGroupBox("x246 y326 w538 h228 Hidden", RabbitI18n.Text("controls.remember"))
-        this.switcher_save_help := this.AddText(
-            "x260 y348 w510 h38 cGray Hidden",
-            RabbitI18n.Text("controls.remember_hint")
-        )
-        this.switcher_save_list := this.AddListView(
-            (this.initial_dark_mode ? "x260 y408 w510 h92 -Hdr" : "x260 y384 w510 h116")
-                . " Checked NoSort -Multi Hidden",
-            [RabbitI18n.Text("controls.option_id"), RabbitI18n.Text("controls.source")]
-        )
-        this.switcher_option_name_header := this.AddText(
-            "x260 y384 w232 h24 +0x200 Hidden" . surface_options,
-            "  " . RabbitI18n.Text("controls.option_id")
-        )
-        this.switcher_option_source_header := this.AddText(
-            "x492 y384 w278 h24 +0x200 Hidden" . surface_options,
-            "  " . RabbitI18n.Text("controls.source")
-        )
-        this.switcher_save_list.OnEvent(
-            "ItemCheck",
-            (ctrl, row, checked) => this.OnSwitcherOptionCheck(row, checked)
-        )
-        this.switcher_option_add := this.AddButton("x260 y510 w92 h30 Hidden +0x2000",
-            RabbitI18n.Text("controls.add_custom"))
-        this.switcher_option_add.OnEvent("Click", (*) => this.AddSwitcherOption())
-        this.switcher_option_delete := this.AddButton("x362 y510 w92 h30 Hidden +0x2000",
-            RabbitI18n.Text("controls.delete"))
-        this.switcher_option_delete.OnEvent("Click", (*) => this.DeleteSwitcherOption())
-        this.switcher_option_note := this.AddText(
-            "x468 y512 w302 h34 cGray Hidden",
-            RabbitI18n.Text("controls.remember_menu_only")
-        )
-        this.switcher_menu_controls := [
-            this.switcher_caption_label,
-            this.switcher_caption,
-            this.switcher_hotkeys_label,
-            this.switcher_hotkeys,
-            this.switcher_fold_options,
-            this.switcher_abbreviate_options,
-            this.switcher_prefix_label,
-            this.switcher_prefix,
-            this.switcher_separator_label,
-            this.switcher_separator,
-            this.switcher_suffix_label,
-            this.switcher_suffix,
-            this.switcher_preview,
-            this.switcher_save_group,
-            this.switcher_save_help,
-            this.switcher_save_list,
-            this.switcher_option_add,
-            this.switcher_option_delete,
-            this.switcher_option_note,
-        ]
-        if this.initial_dark_mode {
-            this.switcher_menu_controls.InsertAt(
-                1,
-                this.switcher_option_name_header,
-                this.switcher_option_source_header
-            )
-        }
-
-        this.switcher_tabs.UseTab(3)
-        this.depot_tab.CreateControls()
-        this.switcher_tabs.UseTab()
-        this.switcher_status := this.AddText("x230 y628 w570 h18 Hidden", "")
-        this.ApplySwitcherConfigToolTips()
-    }
-
-    ApplySwitcherConfigToolTips() {
-        RabbitConfigToolTip.Apply("default", "schema_list", this.switcher_list_header, this.switcher_list,
-            this.switcher_move_up, this.switcher_move_down)
-        RabbitConfigToolTip.Apply("default", "switcher/fix_schema_list_order", this.switcher_fix_order)
-        RabbitConfigToolTip.Apply("default", "switcher/caption", this.switcher_caption_label, this.switcher_caption)
-        RabbitConfigToolTip.Apply("default", "switcher/hotkeys", this.switcher_hotkeys_label, this.switcher_hotkeys)
-        RabbitConfigToolTip.Apply("default", "switcher/fold_options", this.switcher_fold_options)
-        RabbitConfigToolTip.Apply("default", "switcher/abbreviate_options", this.switcher_abbreviate_options)
-        RabbitConfigToolTip.Apply("default", "switcher/option_list_prefix", this.switcher_prefix_label, this.switcher_prefix)
-        RabbitConfigToolTip.Apply("default", "switcher/option_list_separator",
-            this.switcher_separator_label, this.switcher_separator)
-        RabbitConfigToolTip.Apply("default", "switcher/option_list_suffix", this.switcher_suffix_label, this.switcher_suffix)
-        RabbitConfigToolTip.Apply("default", "switcher/save_options", this.switcher_save_group,
-            this.switcher_save_list, this.switcher_option_add, this.switcher_option_delete)
     }
 
     CreateAboutControls() {
@@ -510,7 +314,12 @@ class RabbitSettingsWindow extends Gui {
             index != 1 && index != 2 && index != 3 && index != 4 && index != 5 && index != 6 && index != 7
         )
         this.appearance_page.SetVisible(index = 1)
-        this.SetSwitcherVisible(index = 2)
+        if index = 2 {
+            this.EnsurePageControls(2)
+        }
+        if this.page_controls_created.Has(2) {
+            this.switcher_page.SetVisible(index = 2)
+        }
         if index = 3 {
             this.EnsurePageControls(3)
         }
@@ -557,8 +366,8 @@ class RabbitSettingsWindow extends Gui {
                 this.appearance_page.RenderPreview()
             }
         } else if index = 2 {
-            this.EnsureSwitcherSettings()
-            if this.switcher_tabs.Value = 3 {
+            this.switcher_page.EnsureSettings()
+            if this.switcher_page.SelectedTab() = 3 {
                 this.depot_tab.EnsureSettings()
             }
         } else if index = 3 {
@@ -596,7 +405,7 @@ class RabbitSettingsWindow extends Gui {
             return RabbitAppearanceSettingsPage.HEIGHT
         }
         if index = 2 {
-            return RabbitSettingsWindow.SWITCHER_HEIGHT
+            return RabbitSwitcherSettingsPage.HEIGHT
         }
         if index = 7 {
             return Max(RabbitSettingsWindow.ABOUT_HEIGHT, 136 + (HasProp(this, "about_page") ? this.about_page.height : 0) + 68)
@@ -641,43 +450,6 @@ class RabbitSettingsWindow extends Gui {
     SetPlaceholderVisible(visible) {
         this.placeholder.Visible := visible
         this.placeholder_text.Visible := visible
-    }
-
-    SetSwitcherVisible(visible) {
-        if visible {
-            this.EnsurePageControls(2)
-        }
-        if !this.page_controls_created.Has(2) {
-            return
-        }
-        this.switcher_tabs.Visible := visible
-        this.SetSwitcherTabControlsVisible(visible)
-        this.switcher_status.Visible := visible
-        if visible && this.switcher_tabs.Value = 3 {
-            this.depot_tab.EnsureSettings()
-        }
-    }
-
-    SetSwitcherTabControlsVisible(visible) {
-        local schema_visible := visible && this.switcher_tabs.Value = 1
-        local menu_visible := visible && this.switcher_tabs.Value = 2
-        local depot_visible := visible && this.switcher_tabs.Value = 3
-        for ctrl in this.switcher_schema_controls {
-            ctrl.Visible := schema_visible && (ctrl != this.switcher_list_header || this.initial_dark_mode)
-        }
-        for ctrl in this.switcher_menu_controls {
-            ctrl.Visible := menu_visible
-        }
-        this.depot_tab.SetVisible(depot_visible)
-    }
-
-    OnSwitcherTabChanged() {
-        if this.switcher_tabs.Value = 2 {
-            this.RefreshSwitcherOptions()
-        } else if this.switcher_tabs.Value = 3 {
-            this.depot_tab.EnsureSettings()
-        }
-        this.SetSwitcherTabControlsVisible(this.selected_page = 2)
     }
 
     SetMaintenanceVisible(visible) {
@@ -742,7 +514,7 @@ class RabbitSettingsWindow extends Gui {
     }
 
     HasUnsavedSettings() {
-        return this.appearance_page.dirty || this.switcher_dirty || this.behavior_page.dirty ||
+        return this.appearance_page.dirty || this.switcher_page.dirty || this.behavior_page.dirty ||
             this.application_page.dirty || this.depot_tab.dirty
     }
 
@@ -787,20 +559,14 @@ class RabbitSettingsWindow extends Gui {
                 || this.Deploy(this.pending_plan) = 0
         }
 
-        if this.switcher_dirty {
+        if this.switcher_page.dirty {
             try {
-                switcher_values := this.GetSwitcherValues()
+                switcher_values := this.switcher_page.PrepareSave(deployment_plan)
             } catch as err {
                 this.SelectPage(2)
-                this.switcher_status.Value := err.Message
+                this.switcher_page.status.Value := err.Message
                 return false
             }
-            if switcher_values.schema_ids.Length = 0 {
-                this.SelectPage(2)
-                this.switcher_status.Value := RabbitI18n.Text("controls.need_scheme")
-                return false
-            }
-            deployment_plan.Merge(this.switcher_model.GetDeploymentPlan(switcher_values))
         }
         if this.appearance_page.dirty {
             try {
@@ -847,10 +613,10 @@ class RabbitSettingsWindow extends Gui {
                 this.appearance_page.status.Value := RabbitI18n.Text("controls.appearance_save_error")
                 return false
             }
-            if this.switcher_dirty {
-                if !this.switcher_model || !this.switcher_model.Save(switcher_values) {
+            if this.switcher_page.dirty {
+                if !this.switcher_page.Save(switcher_values) {
                     this.SelectPage(2)
-                    this.switcher_status.Value := RabbitI18n.Text("controls.schemes_save_error")
+                    this.switcher_page.status.Value := RabbitI18n.Text("controls.schemes_save_error")
                     return false
                 }
             }
@@ -882,9 +648,8 @@ class RabbitSettingsWindow extends Gui {
             if this.appearance_page.dirty {
                 this.appearance_page.AcceptSave()
             }
-            if this.switcher_dirty {
-                this.switcher_dirty := false
-                this.switcher_status.Value := RabbitI18n.Text("controls.schemes_saved")
+            if this.switcher_page.dirty {
+                this.switcher_page.AcceptSave()
             }
             local reload_behavior := this.behavior_page.AcceptSave()
             local reload_applications := this.application_page.dirty
@@ -924,17 +689,13 @@ class RabbitSettingsWindow extends Gui {
             this.footer_status.Value := RabbitI18n.Text("depot.busy")
             return false
         }
-        if !this.installing || !this.EnsureSwitcherSettings() {
+        if !this.installing || !this.switcher_page.EnsureSettings() {
             return false
         }
         try {
-            values := this.GetSwitcherValues()
+            values := this.switcher_page.PrepareSave()
         } catch as err {
-            this.switcher_status.Value := err.Message
-            return false
-        }
-        if values.schema_ids.Length = 0 {
-            this.switcher_status.Value := RabbitI18n.Text("controls.need_scheme")
+            this.switcher_page.status.Value := err.Message
             return false
         }
 
@@ -943,23 +704,23 @@ class RabbitSettingsWindow extends Gui {
         }
         this.footer_status.Value := RabbitI18n.Text("controls.install_saving")
         try {
-            if !this.switcher_model.Save(values, true) {
-                this.switcher_status.Value := RabbitI18n.Text("controls.schemes_save_error")
+            if !this.switcher_page.Save(values, true) {
+                this.switcher_page.status.Value := RabbitI18n.Text("controls.schemes_save_error")
                 return false
             }
-            this.DisposeSwitcherSettings()
+            this.switcher_page.ResetAfterInstall()
             async_deployment := HasMethod(this.workflow, "Submit")
             deploy_result := this.UpdateWorkspace(
                 async_deployment ? this.OnInstallationDeploymentComplete.Bind(this) : 0
             )
             if deploy_result != 0 {
-                this.EnsureSwitcherSettings()
+                this.switcher_page.EnsureSettings()
                 this.footer_status.Value := RabbitI18n.Text("controls.install_error")
                 return false
             }
             return async_deployment ? true : this.FinishInstallationDeployment(0, true)
         } catch as err {
-            this.EnsureSwitcherSettings()
+            this.switcher_page.EnsureSettings()
             this.footer_status.Value := RabbitI18n.Text("messages.install_error", Map("reason", err.Message))
             return false
         } finally {
@@ -982,12 +743,19 @@ class RabbitSettingsWindow extends Gui {
 
     ShowRimeDepotSettingsError(message) {
         this.SelectPage(2)
-        if this.switcher_tabs.Value != 3 {
-            this.switcher_tabs.Choose(3)
-            this.OnSwitcherTabChanged()
+        if this.switcher_page.SelectedTab() != 3 {
+            this.switcher_page.SelectTab(3)
         }
         this.SetRimeDepotStatus(message, true)
         return false
+    }
+
+    RefreshSwitcherAfterRimeDepotInstall() {
+        if this.disposed {
+            return false
+        }
+        this.EnsurePageControls(2)
+        return this.switcher_page.RefreshInstalledSchemas()
     }
 
     GetRimeDepotSettings() {
@@ -1197,9 +965,9 @@ class RabbitSettingsWindow extends Gui {
             this.depot_tab.status.Opt(error ? "cRed" : "cGray")
             return true
         }
-        if HasProp(this, "switcher_status") && this.switcher_status {
-            this.switcher_status.Value := value
-            this.switcher_status.Opt(error ? "cRed" : "cGray")
+        if HasProp(this.switcher_page, "status") && this.switcher_page.status {
+            this.switcher_page.status.Value := value
+            this.switcher_page.status.Opt(error ? "cRed" : "cGray")
             return true
         }
         if HasProp(this, "footer_status") && this.footer_status {
@@ -1298,536 +1066,6 @@ class RabbitSettingsWindow extends Gui {
         this.depot_tab.UpdateGitPathState()
         this.UpdateApplyButton()
         return sync_succeeded
-    }
-
-    RefreshSwitcherAfterRimeDepotInstall() {
-        local draft := 0, old_model := this.switcher_model, refreshed_model := 0
-        local was_dirty := this.switcher_dirty
-        if this.disposed || !this.workflow || !HasMethod(this.workflow, "CreateSwitcherSettingsModel") {
-            return false
-        }
-        if !this.page_controls_created.Has(2) {
-            this.EnsurePageControls(2)
-        }
-        if old_model && was_dirty {
-            draft := this.GetSwitcherValues(false)
-        }
-        try {
-            refreshed_model := this.workflow.CreateSwitcherSettingsModel()
-            if !refreshed_model {
-                return false
-            }
-            if draft && HasMethod(refreshed_model, "SetCurrentValues") {
-                refreshed_model.SetCurrentValues(draft)
-            } else if draft {
-                throw Error(RabbitI18n.Text("models.switcher_read"))
-            }
-            this.switcher_model := refreshed_model
-            this.PopulateSwitcherSettings()
-            if was_dirty {
-                this.switcher_dirty := true
-                this.switcher_status.Value := RabbitI18n.Text("controls.schemes_dirty")
-                this.footer_status.Value := RabbitI18n.Text("controls.schemes_dirty")
-                this.UpdateApplyButton()
-            }
-            if old_model && old_model !== refreshed_model && HasMethod(old_model, "Dispose") {
-                try old_model.Dispose()
-            }
-            return true
-        } catch {
-            this.switcher_model := old_model
-            this.switcher_dirty := was_dirty
-            if refreshed_model && refreshed_model !== old_model && HasMethod(refreshed_model, "Dispose") {
-                try refreshed_model.Dispose()
-            }
-            if old_model && draft && HasMethod(old_model, "SetCurrentValues") {
-                try {
-                    old_model.SetCurrentValues(draft)
-                    this.PopulateSwitcherSettings()
-                    this.switcher_dirty := true
-                    this.UpdateApplyButton()
-                }
-            }
-            return false
-        }
-    }
-
-    EnsureSwitcherSettings() {
-        if this.switcher_model {
-            return true
-        }
-        if !this.workflow || !HasMethod(this.workflow, "CreateSwitcherSettingsModel") {
-            this.switcher_status.Value := RabbitI18n.Text("controls.schemes_unavailable")
-            return false
-        }
-        try {
-            this.switcher_model := this.workflow.CreateSwitcherSettingsModel()
-            this.PopulateSwitcherSettings()
-            return true
-        } catch as err {
-            this.switcher_status.Value := err.Message
-            return false
-        }
-    }
-
-    DisposeSwitcherSettings() {
-        if this.switcher_model {
-            this.switcher_model.Dispose()
-            this.switcher_model := 0
-        }
-        this.switcher_items := Map()
-        this.switcher_option_items := Map()
-        this.switcher_option_selection := Map()
-        this.switcher_custom_options := Map()
-        this.switcher_removed_options := Map()
-    }
-
-    PopulateSwitcherSettings() {
-        local option_name, row
-        this.switcher_loading := true
-        try {
-            this.switcher_items := Map()
-            this.switcher_list.Delete()
-            for item in this.switcher_model.items {
-                row := this.switcher_list.Add(item.selected ? "Check" : "", item.name)
-                this.switcher_items[row] := item
-            }
-            this.switcher_list.ModifyCol(1, 228)
-            this.switcher_hotkeys.Value := this.switcher_model.hotkeys
-            this.switcher_caption.Value := this.switcher_model.caption
-            this.switcher_fold_options.Value := this.switcher_model.fold_options
-            this.switcher_abbreviate_options.Value := this.switcher_model.abbreviate_options
-            this.switcher_prefix.Value := this.switcher_model.option_list_prefix
-            this.switcher_suffix.Value := this.switcher_model.option_list_suffix
-            this.switcher_separator.Value := this.switcher_model.option_list_separator
-            this.switcher_fix_order.Value := this.switcher_model.fix_schema_list_order
-            this.switcher_option_selection := Map()
-            this.switcher_custom_options := Map()
-            this.switcher_removed_options := Map()
-            for option_name in this.switcher_model.save_options {
-                this.switcher_option_selection[option_name] := true
-            }
-            this.RefreshSwitcherOptions()
-            this.UpdateSwitcherFoldControls()
-            this.UpdateSwitcherPreview()
-            this.switcher_dirty := false
-            this.UpdateApplyButton()
-            this.switcher_status.Value := ""
-            if this.switcher_list.GetCount() > 0 {
-                this.switcher_list.Modify(1, "Select Focus")
-                this.ShowSwitcherDetails(1)
-                this.UpdateSwitcherMoveButtons(1)
-                this.UpdateSwitcherSchemaSettingsButton(1)
-            } else {
-                this.UpdateSwitcherSchemaSettingsButton()
-            }
-        } finally {
-            this.switcher_loading := false
-        }
-    }
-
-    RefreshSwitcherOptions() {
-        local existing_names := Map()
-        local item, option_name, row
-        local option_items := []
-        local visible_items := []
-        local was_loading := this.switcher_loading
-        if !HasProp(this, "switcher_save_list") || !this.switcher_model {
-            return
-        }
-        this.switcher_loading := true
-        try {
-            if HasMethod(this.switcher_model, "GetOptionItems") {
-                option_items := this.switcher_model.GetOptionItems(this.SelectedSchemaIds())
-            }
-            for item in option_items {
-                if item.custom && this.switcher_removed_options.Has(item.name) {
-                    continue
-                }
-                visible_items.Push(item)
-                existing_names[item.name] := true
-                if !this.switcher_option_selection.Has(item.name) {
-                    this.switcher_option_selection[item.name] := !!item.selected
-                }
-                if item.custom {
-                    this.switcher_custom_options[item.name] := true
-                }
-            }
-            for option_name in this.switcher_custom_options {
-                if !existing_names.Has(option_name) {
-                    visible_items.Push({
-                        name: option_name,
-                        source: RabbitI18n.Text("controls.custom"),
-                        custom: true,
-                        selected: this.switcher_option_selection.Has(option_name)
-                            && this.switcher_option_selection[option_name],
-                    })
-                }
-            }
-
-            this.switcher_option_items := Map()
-            this.switcher_save_list.Delete()
-            for item in visible_items {
-                row := this.switcher_save_list.Add(
-                    this.switcher_option_selection.Has(item.name)
-                        && this.switcher_option_selection[item.name] ? "Check" : "",
-                    item.name,
-                    item.source
-                )
-                this.switcher_option_items[row] := item
-            }
-            this.switcher_save_list.ModifyCol(1, 232)
-            this.switcher_save_list.ModifyCol(2, 250)
-        } finally {
-            this.switcher_loading := was_loading
-        }
-    }
-
-    OnSwitcherOptionCheck(row, checked) {
-        if this.switcher_loading || !this.switcher_option_items.Has(row) {
-            return
-        }
-        this.switcher_option_selection[this.switcher_option_items[row].name] := !!checked
-        this.MarkSwitcherDirty()
-    }
-
-    AddSwitcherOption() {
-        local item, name, option_row, result
-        result := InputBox(
-            RabbitI18n.Text("controls.option_prompt"),
-            RabbitI18n.Text("controls.option_title"),
-            "w420 h150"
-        )
-        if result.Result != "OK" {
-            return
-        }
-        name := Trim(result.Value)
-        if !name || RegExMatch(name, "[\s/]") {
-            this.ShowMessage(RabbitI18n.Text("controls.option_invalid"), RabbitI18n.Text("about.message_title"), "Ok Icon!")
-            return
-        }
-        for option_row, item in this.switcher_option_items {
-            if item.name = name {
-                this.ShowMessage(RabbitI18n.Text("controls.option_exists"), RabbitI18n.Text("about.message_title"), "Ok Icon!")
-                return
-            }
-        }
-        this.switcher_custom_options[name] := true
-        if this.switcher_removed_options.Has(name) {
-            this.switcher_removed_options.Delete(name)
-        }
-        this.switcher_option_selection[name] := true
-        this.RefreshSwitcherOptions()
-        this.MarkSwitcherDirty()
-    }
-
-    DeleteSwitcherOption() {
-        local item, row := this.switcher_save_list.GetNext(0)
-        if !row || !this.switcher_option_items.Has(row) {
-            return
-        }
-        item := this.switcher_option_items[row]
-        if !item.custom {
-            this.ShowMessage(RabbitI18n.Text("controls.option_builtin"), RabbitI18n.Text("about.message_title"), "Ok Icon!")
-            return
-        }
-        this.switcher_custom_options.Delete(item.name)
-        this.switcher_option_selection.Delete(item.name)
-        this.switcher_removed_options[item.name] := true
-        this.RefreshSwitcherOptions()
-        this.MarkSwitcherDirty()
-    }
-
-    OnSwitcherFoldChanged() {
-        this.UpdateSwitcherFoldControls()
-        this.OnSwitcherDisplayChanged()
-    }
-
-    OnSwitcherDisplayChanged() {
-        this.UpdateSwitcherPreview()
-        this.MarkSwitcherDirty()
-    }
-
-    UpdateSwitcherFoldControls() {
-        local enabled := !!this.switcher_fold_options.Value
-        this.switcher_abbreviate_options.Enabled := enabled
-        this.switcher_prefix.Enabled := enabled
-        this.switcher_separator.Enabled := enabled
-        this.switcher_suffix.Enabled := enabled
-    }
-
-    UpdateSwitcherPreview() {
-        local suffix := this.switcher_abbreviate_options.Value ? "_abbr" : ""
-        local labels := [
-            RabbitI18n.Text("frontend.chinese" . suffix),
-            RabbitI18n.Text("frontend.half" . suffix),
-            RabbitI18n.Text("frontend.simplified" . suffix)
-        ]
-        this.switcher_preview.Value := RabbitI18n.Text("messages.summary", Map("summary", this.switcher_prefix.Value
-            . labels[1] . this.switcher_separator.Value . labels[2]
-            . this.switcher_separator.Value . labels[3] . this.switcher_suffix.Value))
-    }
-
-    ShowSwitcherDetails(row) {
-        local details, item
-        if row < 1 || !this.switcher_items.Has(row) {
-            return
-        }
-        item := this.switcher_items[row]
-        details := item.name
-        if item.author {
-            details .= "`r`n`r`n" . item.author
-        }
-        if item.description {
-            details .= "`r`n`r`n" . item.description
-        }
-        this.switcher_details.Value := details
-    }
-
-    OnSwitcherSchemaSelected(row) {
-        this.ShowSwitcherDetails(row)
-        this.UpdateSwitcherMoveButtons(row)
-        this.UpdateSwitcherSchemaSettingsButton(row)
-    }
-
-    UpdateSwitcherSchemaSettingsButton(row := 0) {
-        local item
-        if !row {
-            row := this.switcher_list.GetNext(0)
-        }
-        if !row || !this.switcher_items.Has(row) {
-            this.switcher_schema_settings.Enabled := false
-            return
-        }
-        item := this.switcher_items[row]
-        this.switcher_schema_settings.Enabled := RegExMatch(item.id, "^[A-Za-z0-9][A-Za-z0-9_.-]*$")
-    }
-
-    OpenSelectedSchemaSettings() {
-        local async_deployment, deployment_plan, item, model := 0
-        local row := this.switcher_list.GetNext(0)
-        if !row || !this.switcher_items.Has(row) || !this.workflow
-            || !HasMethod(this.workflow, "CreateSchemaSettingsModel") {
-            this.switcher_status.Value := RabbitI18n.Text("controls.scheme_settings_unavailable")
-            return false
-        }
-        item := this.switcher_items[row]
-        try {
-            model := this.workflow.CreateSchemaSettingsModel(item.id)
-            if !model.Load() {
-                deployment_plan := RabbitDeploymentPlan.SchemaConfig(item.id)
-                async_deployment := HasMethod(this.workflow, "Submit")
-                if async_deployment {
-                    if this.Deploy(
-                        deployment_plan,
-                        this.OnSchemaSettingsDeploymentComplete.Bind(this, model, item)
-                    ) != 0 {
-                        this.switcher_status.Value := RabbitI18n.Text("controls.scheme_settings_read_error")
-                        return false
-                    }
-                    this.switcher_status.Value := RabbitI18n.Text("controls.working")
-                    return true
-                }
-                if this.Deploy(deployment_plan) != 0 || !model.Load() {
-                    this.switcher_status.Value := RabbitI18n.Text("controls.scheme_settings_read_error")
-                    return false
-                }
-            }
-            return this.ShowSchemaSettingsDialog(model, item)
-        } catch as err {
-            this.switcher_status.Value := err.Message
-            return false
-        }
-    }
-
-    OnSchemaSettingsDeploymentComplete(model, item, result, resumed) {
-        if this.disposed {
-            return
-        }
-        try {
-            if result != 0 || !resumed || !model.Load() {
-                this.switcher_status.Value := RabbitI18n.Text("controls.scheme_settings_read_error")
-                return
-            }
-            this.ShowSchemaSettingsDialog(model, item)
-        } catch as err {
-            this.switcher_status.Value := err.Message
-        }
-    }
-
-    ShowSchemaSettingsDialog(model, item) {
-        local dialog := 0, values
-        try {
-            dialog := RabbitSchemaSettingsDialog(
-                this,
-                model,
-                item.name,
-                this.window_theme.dark_mode_reader
-            )
-            values := dialog.ShowModal()
-            dialog := 0
-            if !values {
-                return true
-            }
-            if !this.TryBeginParentOperation() {
-                return false
-            }
-            try {
-                if !model.Save(values.values, values.reset_fields) {
-                    this.switcher_status.Value := RabbitI18n.Text("controls.scheme_settings_save_error")
-                    return false
-                }
-                if this.Deploy(RabbitDeploymentPlan.SchemaConfig(item.id)) != 0 {
-                    this.switcher_status.Value := RabbitI18n.Text("controls.redeploy_error")
-                    return false
-                }
-                this.switcher_status.Value := RabbitI18n.Text("controls.scheme_settings_saved", Map("schema", item.name))
-                return true
-            } finally {
-                this.EndParentOperation()
-            }
-        } catch as err {
-            this.switcher_status.Value := err.Message
-            return false
-        } finally {
-            if dialog {
-                dialog.Dispose()
-            }
-        }
-    }
-
-    OnSwitcherSchemaCheck(row, checked) {
-        if this.switcher_loading {
-            return
-        }
-        this.switcher_list.Modify(row, "Select Focus")
-        this.MarkSwitcherDirty()
-        this.UpdateSwitcherMoveButtons(row, checked)
-    }
-
-    GetCheckedSwitcherRows() {
-        local row := 0
-        local rows := []
-        while (row := this.switcher_list.GetNext(row, "Checked")) {
-            rows.Push(row)
-        }
-        return rows
-    }
-
-    UpdateSwitcherMoveButtons(row := 0, checked := -1) {
-        local checked_index, checked_row, insert_at := 0, index := 0
-        local rows := this.GetCheckedSwitcherRows()
-        if !row {
-            row := this.switcher_list.GetNext(0)
-        }
-        if checked = 0 {
-            this.switcher_move_up.Enabled := false
-            this.switcher_move_down.Enabled := false
-            return
-        }
-        if checked < 0 && this.switcher_list.GetNext(Max(0, row - 1), "Checked") != row {
-            this.switcher_move_up.Enabled := false
-            this.switcher_move_down.Enabled := false
-            return
-        }
-        for checked_index, checked_row in rows {
-            if checked_row = row {
-                index := checked_index
-                break
-            }
-        }
-        if !index && checked > 0 {
-            insert_at := rows.Length + 1
-            for checked_index, checked_row in rows {
-                if row < checked_row {
-                    insert_at := checked_index
-                    break
-                }
-            }
-            rows.InsertAt(insert_at, row)
-            for checked_index, checked_row in rows {
-                if checked_row = row {
-                    index := checked_index
-                    break
-                }
-            }
-        }
-        this.switcher_move_up.Enabled := index > 1
-        this.switcher_move_down.Enabled := index > 0 && index < rows.Length
-    }
-
-    MoveSwitcherSchema(direction) {
-        local checked_index, checked_row, current_item, index := 0
-        local row := this.switcher_list.GetNext(0)
-        local rows := this.GetCheckedSwitcherRows()
-        local target_row
-        if !row || (direction != -1 && direction != 1) {
-            return false
-        }
-        for checked_index, checked_row in rows {
-            if checked_row = row {
-                index := checked_index
-                break
-            }
-        }
-        if !index || index + direction < 1 || index + direction > rows.Length {
-            return false
-        }
-        target_row := rows[index + direction]
-        current_item := this.switcher_items[row]
-        this.switcher_items[row] := this.switcher_items[target_row]
-        this.switcher_items[target_row] := current_item
-        this.switcher_list.Modify(row, "", this.switcher_items[row].name)
-        this.switcher_list.Modify(target_row, "Select Focus Vis", this.switcher_items[target_row].name)
-        this.ShowSwitcherDetails(target_row)
-        this.UpdateSwitcherMoveButtons(target_row)
-        this.MarkSwitcherDirty()
-        return true
-    }
-
-    MarkSwitcherDirty() {
-        if this.switcher_loading || !this.switcher_model {
-            return
-        }
-        this.switcher_dirty := true
-        this.footer_status.Value := RabbitI18n.Text("controls.schemes_dirty")
-        this.UpdateApplyButton()
-    }
-
-    SelectedSchemaIds() {
-        local ids := []
-        local row := 0
-        while (row := this.switcher_list.GetNext(row, "Checked")) {
-            if this.switcher_items.Has(row) {
-                ids.Push(this.switcher_items[row].id)
-            }
-        }
-        return ids
-    }
-
-    GetSwitcherValues(validate := true) {
-        local save_options := []
-        local row := 0
-        if validate && !Trim(this.switcher_caption.Value) {
-            throw ValueError(RabbitI18n.Text("controls.caption_required"))
-        }
-        while (row := this.switcher_save_list.GetNext(row, "Checked")) {
-            if this.switcher_option_items.Has(row) {
-                save_options.Push(this.switcher_option_items[row].name)
-            }
-        }
-        return {
-            schema_ids: this.SelectedSchemaIds(),
-            hotkeys: Trim(this.switcher_hotkeys.Value),
-            caption: this.switcher_caption.Value,
-            save_options: save_options,
-            fold_options: !!this.switcher_fold_options.Value,
-            abbreviate_options: !!this.switcher_abbreviate_options.Value,
-            option_list_prefix: this.switcher_prefix.Value,
-            option_list_suffix: this.switcher_suffix.Value,
-            option_list_separator: this.switcher_separator.Value,
-            fix_schema_list_order: !!this.switcher_fix_order.Value,
-        }
     }
 
     RunDeploy() {
@@ -2004,17 +1242,17 @@ class RabbitSettingsWindow extends Gui {
             return false
         }
         if result != 0 {
-            this.EnsureSwitcherSettings()
+            this.switcher_page.EnsureSettings()
             this.footer_status.Value := RabbitI18n.Text("controls.install_error")
             this.UpdateApplyButton()
             return false
         }
         this.installing := false
         this.navigation.Enabled := true
-        reloaded := this.EnsureSwitcherSettings()
-        this.switcher_dirty := false
+        reloaded := this.switcher_page.EnsureSettings()
+        this.switcher_page.dirty := false
         if reloaded {
-            this.switcher_status.Value := RabbitI18n.Text("controls.schemes_saved")
+            this.switcher_page.status.Value := RabbitI18n.Text("controls.schemes_saved")
             this.footer_status.Value := RabbitI18n.Text("controls.install_done")
         } else {
             this.footer_status.Value := RabbitI18n.Text("controls.install_reload_error")
@@ -2093,16 +1331,13 @@ class RabbitSettingsWindow extends Gui {
         try {
             this.maintenance_draft := {
                 appearance_dirty: this.appearance_page.dirty,
-                switcher_dirty: this.switcher_dirty,
+                switcher_dirty: this.switcher_page.dirty,
                 behavior_dirty: this.behavior_page.dirty,
                 application_dirty: this.application_page.dirty,
                 rime_depot_dirty: this.depot_tab.dirty
             }
             this.appearance_page.DetachModel()
-            if this.switcher_model {
-                this.switcher_model.Dispose()
-                this.switcher_model := 0
-            }
+            this.switcher_page.DetachModel()
             this.behavior_page.DetachModel()
             this.application_page.DetachModel()
             this.dictionary_page.DetachModel()
@@ -2130,7 +1365,7 @@ class RabbitSettingsWindow extends Gui {
         try {
             this.appearance_page.Resume(workflow, draft && draft.appearance_dirty)
             if draft && draft.switcher_dirty {
-                this.switcher_model := workflow.CreateSwitcherSettingsModel()
+                this.switcher_page.Resume()
             }
             if draft && draft.behavior_dirty {
                 this.behavior_page.Resume()
@@ -2193,7 +1428,7 @@ class RabbitSettingsWindow extends Gui {
         WinGetPos(&x, &y, , , "ahk_id " . this.Hwnd)
         switch this.selected_page {
             case 1: tab := this.appearance_page.SelectedTab()
-            case 2: tab := this.switcher_tabs.Value
+            case 2: tab := this.switcher_page.SelectedTab()
             case 3: tab := this.behavior_page.SelectedTab()
         }
         return {page_id: RabbitSettingsWindow.pages[this.selected_page].id,
@@ -2208,8 +1443,7 @@ class RabbitSettingsWindow extends Gui {
             case 1:
                 this.appearance_page.SelectTab(state.tab)
             case 2:
-                this.switcher_tabs.Choose(state.tab)
-                this.OnSwitcherTabChanged()
+                this.switcher_page.SelectTab(state.tab)
             case 3:
                 this.behavior_page.SelectTab(state.tab)
         }
@@ -2288,7 +1522,7 @@ class RabbitSettingsWindow extends Gui {
                 }
             } finally {
                 try {
-                    this.DisposeSwitcherSettings()
+                    this.switcher_page.Dispose()
                 } finally {
                     try {
                         this.behavior_page.Dispose()

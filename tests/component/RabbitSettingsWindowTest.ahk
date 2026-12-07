@@ -101,9 +101,9 @@ TestSettingsWindowUsesPageSpecificHeights() {
 
         window.SelectPage(2)
         AssertEqual(700, window.GetPageWindowHeight(), "The switcher page used the wrong window height.")
-        AssertTrue(window.switcher_tabs.Visible, "The switcher page did not show its tabs.")
-        AssertEqual(1, window.switcher_tabs.Value, "The switcher page did not select the schema tab.")
-        window.switcher_tabs.GetPos(, , , &tabs_height)
+        AssertTrue(window.switcher_page.tabs.Visible, "The switcher page did not show its tabs.")
+        AssertEqual(1, window.switcher_page.tabs.Value, "The switcher page did not select the schema tab.")
+        window.switcher_page.tabs.GetPos(, , , &tabs_height)
         AssertEqual(450, tabs_height, "The behavior layout changed the switcher tab height.")
 
         window.SelectPage(4)
@@ -157,7 +157,7 @@ TestSettingsWindowCreatesPagesLazily() {
     try {
         AssertEqual(1, window.page_controls_created.Count,
             "The settings window eagerly created inactive pages.")
-        AssertTrue(!HasProp(window, "switcher_group"),
+        AssertTrue(!HasProp(window.switcher_page, "tabs"),
             "The settings window created switcher controls before first use.")
         AssertTrue(!HasProp(window.behavior_page, "tabs"),
             "The settings window created behavior controls before first use.")
@@ -182,6 +182,8 @@ TestSettingsWindowRejectsInvalidPage() {
         window.Dispose()
         window.Dispose()
     }
+    AssertTrue(!window.switcher_page.depot_tab && !window.switcher_page.owner,
+        "Closing the switcher retained the settings window through its downloader tab.")
 }
 
 TestSettingsWindowMaintenanceActions() {
@@ -685,23 +687,23 @@ TestSettingsWindowSavesSwitcherSettings() {
     local window := RabbitSettingsWindow(workflow)
     try {
         AssertTrue(window.SelectPage(2), "The settings window rejected the switcher page.")
-        AssertEqual(2, window.switcher_list.GetCount(), "The switcher page showed the wrong schema count.")
-        AssertEqual("default · schema_list", RabbitConfigToolTip.GetText(window.switcher_list),
+        AssertEqual(2, window.switcher_page.list.GetCount(), "The switcher page showed the wrong schema count.")
+        AssertEqual("default · schema_list", RabbitConfigToolTip.GetText(window.switcher_page.list),
             "The schema list did not expose its configuration path.")
-        window.switcher_tabs.Choose(2)
-        window.OnSwitcherTabChanged()
-        AssertTrue(window.switcher_caption.Visible, "The switcher menu tab did not show its caption field.")
-        AssertEqual("default · switcher/caption", RabbitConfigToolTip.GetText(window.switcher_caption),
+        window.switcher_page.tabs.Choose(2)
+        window.switcher_page.OnTabChanged()
+        AssertTrue(window.switcher_page.caption.Visible, "The switcher menu tab did not show its caption field.")
+        AssertEqual("default · switcher/caption", RabbitConfigToolTip.GetText(window.switcher_page.caption),
             "The switcher caption did not expose its configuration path.")
-        AssertEqual(1, window.switcher_save_list.GetCount(), "The switcher menu tab lost discovered options.")
-        AssertTrue(window.switcher_prefix.Enabled, "Folded option formatting was unexpectedly disabled.")
-        window.switcher_fold_options.Value := false
-        window.OnSwitcherFoldChanged()
-        AssertTrue(!window.switcher_prefix.Enabled, "Disabling folding left folded formatting enabled.")
-        window.switcher_list.Modify(1, "-Check")
-        window.switcher_list.Modify(2, "Check")
-        window.switcher_hotkeys.Value := "F4"
-        window.MarkSwitcherDirty()
+        AssertEqual(1, window.switcher_page.save_list.GetCount(), "The switcher menu tab lost discovered options.")
+        AssertTrue(window.switcher_page.prefix.Enabled, "Folded option formatting was unexpectedly disabled.")
+        window.switcher_page.fold_options.Value := false
+        window.switcher_page.OnSwitcherFoldChanged()
+        AssertTrue(!window.switcher_page.prefix.Enabled, "Disabling folding left folded formatting enabled.")
+        window.switcher_page.list.Modify(1, "-Check")
+        window.switcher_page.list.Modify(2, "Check")
+        window.switcher_page.hotkeys.Value := "F4"
+        window.switcher_page.MarkSwitcherDirty()
         AssertTrue(window.ApplyAllPendingSettings(), "The switcher page failed to save valid settings.")
     } finally {
         window.Dispose()
@@ -718,11 +720,11 @@ TestSettingsWindowExposesSchemaSettings() {
     local window := RabbitSettingsWindow(RabbitSettingsSwitcherWorkflowProbe(calls))
     try {
         AssertTrue(window.SelectPage(2), "The settings window rejected the switcher page.")
-        AssertTrue(window.switcher_schema_settings.Visible, "The schema-settings action was not shown.")
-        AssertTrue(window.switcher_schema_settings.Enabled, "The highlighted schema could not open settings.")
-        window.switcher_list.Modify(2, "Select Focus")
-        window.OnSwitcherSchemaSelected(2)
-        AssertTrue(window.switcher_schema_settings.Enabled, "Changing the highlighted schema disabled its settings.")
+        AssertTrue(window.switcher_page.schema_settings.Visible, "The schema-settings action was not shown.")
+        AssertTrue(window.switcher_page.schema_settings.Enabled, "The highlighted schema could not open settings.")
+        window.switcher_page.list.Modify(2, "Select Focus")
+        window.switcher_page.OnSwitcherSchemaSelected(2)
+        AssertTrue(window.switcher_page.schema_settings.Enabled, "Changing the highlighted schema disabled its settings.")
     } finally {
         window.Dispose()
     }
@@ -734,15 +736,15 @@ TestSettingsWindowReordersSelectedSchemas() {
     local window := RabbitSettingsWindow(RabbitSettingsSwitcherWorkflowProbe(calls))
     try {
         AssertTrue(window.SelectPage(2), "The settings window rejected the switcher page.")
-        window.switcher_list.Modify(2, "Check Select Focus")
-        window.UpdateSwitcherMoveButtons(2, 1)
-        AssertTrue(window.switcher_move_up.Enabled, "The second selected schema could not move up.")
-        AssertTrue(window.MoveSwitcherSchema(-1), "The selected schema failed to move up.")
-        schema_ids := window.SelectedSchemaIds()
+        window.switcher_page.list.Modify(2, "Check Select Focus")
+        window.switcher_page.UpdateSwitcherMoveButtons(2, 1)
+        AssertTrue(window.switcher_page.move_up.Enabled, "The second selected schema could not move up.")
+        AssertTrue(window.switcher_page.MoveSwitcherSchema(-1), "The selected schema failed to move up.")
+        schema_ids := window.switcher_page.SelectedSchemaIds()
         AssertEqual("schema_b", schema_ids[1], "Moving up did not update the first schema.")
         AssertEqual("schema_a", schema_ids[2], "Moving up did not update the second schema.")
-        AssertTrue(!window.switcher_move_up.Enabled, "The first selected schema could still move up.")
-        AssertTrue(window.switcher_move_down.Enabled, "The first selected schema could not move down.")
+        AssertTrue(!window.switcher_page.move_up.Enabled, "The first selected schema could still move up.")
+        AssertTrue(window.switcher_page.move_down.Enabled, "The first selected schema could not move down.")
     } finally {
         window.Dispose()
     }
@@ -760,12 +762,12 @@ TestDarkSwitcherUsesThemedOptionHeaders() {
         RabbitSettingsDarkThemeProbe
     )
     try {
-        window.switcher_tabs.Choose(2)
-        window.OnSwitcherTabChanged()
-        AssertTrue(window.switcher_option_name_header.Visible, "The dark option-name header stayed hidden.")
-        AssertTrue(window.switcher_option_source_header.Visible, "The dark option-source header stayed hidden.")
-        window.switcher_option_name_header.GetPos(, &name_y)
-        window.switcher_save_list.GetPos(, &list_y)
+        window.switcher_page.tabs.Choose(2)
+        window.switcher_page.OnTabChanged()
+        AssertTrue(window.switcher_page.option_name_header.Visible, "The dark option-name header stayed hidden.")
+        AssertTrue(window.switcher_page.option_source_header.Visible, "The dark option-source header stayed hidden.")
+        window.switcher_page.option_name_header.GetPos(, &name_y)
+        window.switcher_page.save_list.GetPos(, &list_y)
         AssertEqual(24, list_y - name_y, "The dark option list did not start below its themed header.")
     } finally {
         window.Dispose()
@@ -922,11 +924,11 @@ TestSettingsPreflight() {
     try {
         window.appearance_page.dirty := true
         window.SelectPage(2)
-        window.switcher_list.Modify(0, "-Check")
-        window.MarkSwitcherDirty()
+        window.switcher_page.list.Modify(0, "-Check")
+        window.switcher_page.MarkSwitcherDirty()
         AssertTrue(!window.ApplyAllPendingSettings(), "Saving without any schema unexpectedly succeeded.")
         AssertEqual("create_style,create_model", JoinSettingsWorkflowCalls(calls), "Preflight wrote a partial draft.")
-        AssertTrue(window.appearance_page.dirty && window.switcher_dirty, "Preflight discarded an unsaved page.")
+        AssertTrue(window.appearance_page.dirty && window.switcher_page.dirty, "Preflight discarded an unsaved page.")
     } finally {
         window.Dispose()
     }
@@ -958,7 +960,7 @@ TestSettingsWindowUsesGlobalApplyAction() {
         )
         AssertTrue(!HasProp(window, "close_button"), "The settings window retained a redundant close button.")
         AssertTrue(window.SelectPage(2), "The settings window rejected the switcher page.")
-        window.switcher_dirty := true
+        window.switcher_page.dirty := true
         AssertTrue(window.SelectPage(5), "The settings window rejected the dictionary page.")
         AssertTrue(window.apply_button.Visible, "Changing pages hid the global apply button.")
         AssertTrue(window.apply_button.Enabled, "A dirty non-current page did not enable apply.")
@@ -1001,7 +1003,7 @@ TestSettingsWindowSavesAllSettingsOnClose() {
         AssertTrue(window.SelectPage(3), "The settings window rejected the behavior page.")
         AssertTrue(window.SelectPage(4), "The settings window rejected the application page.")
         window.appearance_page.dirty := true
-        window.switcher_dirty := true
+        window.switcher_page.dirty := true
         window.behavior_page.dirty := true
         window.application_page.dirty := true
         window.application_page.changes["code.exe"] := { reset: false, ascii_mode: false }

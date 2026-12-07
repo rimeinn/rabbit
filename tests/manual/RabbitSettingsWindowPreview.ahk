@@ -53,11 +53,11 @@ RunSettingsWindowPreview() {
             window.appearance_page.floating_preedit.Value := true
             window.appearance_page.OnControlsChanged()
             window.SelectPage(2)
-            window.switcher_tabs.Choose(2)
-            window.OnSwitcherTabChanged()
-            AssertTrue(window.switcher_caption.Visible, "The switcher menu tab did not become visible.")
+            window.switcher_page.tabs.Choose(2)
+            window.switcher_page.OnTabChanged()
+            AssertTrue(window.switcher_page.caption.Visible, "The switcher menu tab did not become visible.")
             AssertTrue(
-                window.switcher_save_list.GetCount() > 0,
+                window.switcher_page.save_list.GetCount() > 0,
                 "The switcher menu tab did not discover any schema options."
             )
             window.SelectPage(3)

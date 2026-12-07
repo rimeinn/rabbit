@@ -86,7 +86,6 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
                 RabbitI18n.Text("recognizer.tab")]
         )
         this.tabs.OnEvent("Change", (*) => this.OnTabChanged())
-        this.group := this.tabs
 
         this.tabs.UseTab(1)
         this.language_label := this.owner.AddText("x260 y174 w100 h22 Hidden", RabbitI18n.Text("language.label"))
