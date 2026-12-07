@@ -52,16 +52,16 @@ TestMaintenanceDraftPreservation() {
     try {
         local hwnd := window.Hwnd
         window.selected_page := 3
-        window.behavior_dirty := true
-        window.menu_labels_values := ["draft"]
-        window.behavior_model := RabbitDraftModelProbe()
+        window.behavior_page.dirty := true
+        window.behavior_page.menu_labels_values := ["draft"]
+        window.behavior_page.model := RabbitDraftModelProbe()
         AssertTrue(window.PrepareForMaintenance(), "The settings window could not detach its backend.")
-        AssertTrue(!window.behavior_model, "The old behavior model survived maintenance preparation.")
+        AssertTrue(!window.behavior_page.model, "The old behavior model survived maintenance preparation.")
         window.ResumeAfterMaintenance(workflow, 0)
         AssertEqual(hwnd, window.Hwnd, "Maintenance replaced the top-level settings window.")
-        AssertTrue(window.behavior_model is RabbitDraftModelProbe, "The behavior model was not rebound.")
-        AssertEqual("draft", window.menu_labels_values[1], "The unsaved behavior draft was overwritten.")
-        AssertTrue(window.behavior_dirty, "The unsaved behavior draft lost its dirty state.")
+        AssertTrue(window.behavior_page.model is RabbitDraftModelProbe, "The behavior model was not rebound.")
+        AssertEqual("draft", window.behavior_page.menu_labels_values[1], "The unsaved behavior draft was overwritten.")
+        AssertTrue(window.behavior_page.dirty, "The unsaved behavior draft lost its dirty state.")
     } finally {
         window.Dispose()
     }

@@ -124,9 +124,9 @@ TestSettingsWindowUsesPageSpecificHeights() {
 
         window.SelectPage(3)
         AssertEqual(666, window.GetPageWindowHeight(), "The behavior page used the wrong window height.")
-        AssertTrue(window.behavior_tabs.Visible, "The behavior page did not show its tabs.")
-        AssertEqual(1, window.behavior_tabs.Value, "The behavior page did not select the general tab.")
-        window.behavior_tabs.GetPos(, , , &tabs_height)
+        AssertTrue(window.behavior_page.tabs.Visible, "The behavior page did not show its tabs.")
+        AssertEqual(1, window.behavior_page.tabs.Value, "The behavior page did not select the general tab.")
+        window.behavior_page.tabs.GetPos(, , , &tabs_height)
         AssertEqual(456, tabs_height, "The behavior tab did not use its compact height.")
 
         window.SelectPage(1)
@@ -159,14 +159,14 @@ TestSettingsWindowCreatesPagesLazily() {
             "The settings window eagerly created inactive pages.")
         AssertTrue(!HasProp(window, "switcher_group"),
             "The settings window created switcher controls before first use.")
-        AssertTrue(!HasProp(window, "behavior_tabs"),
+        AssertTrue(!HasProp(window.behavior_page, "tabs"),
             "The settings window created behavior controls before first use.")
         AssertTrue(window.SelectPage(7), "The settings window rejected its lazy about page.")
         AssertTrue(HasProp(window, "about_page"),
             "Opening the about page did not create its controls.")
         AssertEqual(2, window.page_controls_created.Count,
             "Opening one page created unrelated page controls.")
-        AssertTrue(!HasProp(window, "behavior_tabs"),
+        AssertTrue(!HasProp(window.behavior_page, "tabs"),
             "Opening the about page also created behavior controls.")
     } finally {
         window.Dispose()
@@ -646,7 +646,7 @@ TestSettingsWindowDefersInitialPreview() {
         window.GetAppearancePreviewLabels()
         AssertEqual("create_style,read_labels", JoinSettingsWorkflowCalls(calls),
             "The preview labels were not cached independently of the behavior model.")
-        AssertTrue(!window.behavior_model, "Reading preview labels initialized the behavior model.")
+        AssertTrue(!window.behavior_page.model, "Reading preview labels initialized the behavior model.")
     } finally {
         window.Dispose()
     }
@@ -661,8 +661,8 @@ TestSettingsWindowPreviewsPendingLabels() {
     try {
         window.SelectPage(3)
         window.SelectPage(1)
-        window.menu_labels_values := ["壹", "贰", "叁", "肆", "伍"]
-        window.RefreshMenuLabels()
+        window.behavior_page.menu_labels_values := ["壹", "贰", "叁", "肆", "伍"]
+        window.behavior_page.RefreshMenuLabels()
         AssertTrue(window.appearance_page.RenderPreview(), "The appearance page failed to refresh its preview.")
         AssertEqual(
             "壹",
@@ -778,17 +778,17 @@ TestSettingsWindowSavesBehaviorSettings() {
     local window := RabbitSettingsWindow(workflow)
     try {
         AssertTrue(window.SelectPage(3), "The settings window rejected the behavior page.")
-        window.behavior_tabs.Choose(1)
-        window.OnBehaviorTabChanged()
-        AssertTrue(window.language_choice.Visible, "Language control is hidden on the general tab.")
-        AssertTrue(!HasProp(window, "language_help"), "The general tab retained the language behavior hint.")
+        window.behavior_page.tabs.Choose(1)
+        window.behavior_page.OnTabChanged()
+        AssertTrue(window.behavior_page.language_choice.Visible, "Language control is hidden on the general tab.")
+        AssertTrue(!HasProp(window.behavior_page, "language_help"), "The general tab retained the language behavior hint.")
         local bypass_x, bypass_y, global_ascii_width, global_ascii_x, global_ascii_y
         local language_y, language_choice_y, behavior_y
-        window.language_label.GetPos(, &language_y)
-        window.language_choice.GetPos(, &language_choice_y)
-        window.behavior_rabbit_group.GetPos(, &behavior_y)
-        window.global_ascii.GetPos(&global_ascii_x, &global_ascii_y, &global_ascii_width)
-        window.bypass_password_fields.GetPos(&bypass_x, &bypass_y)
+        window.behavior_page.language_label.GetPos(, &language_y)
+        window.behavior_page.language_choice.GetPos(, &language_choice_y)
+        window.behavior_page.rabbit_group.GetPos(, &behavior_y)
+        window.behavior_page.global_ascii.GetPos(&global_ascii_x, &global_ascii_y, &global_ascii_width)
+        window.behavior_page.bypass_password_fields.GetPos(&bypass_x, &bypass_y)
         AssertTrue(Abs(language_y - language_choice_y) <= 4,
             "Language label and picker were not placed on the same row.")
         AssertTrue(language_choice_y < behavior_y, "The language picker was placed below Rabbit behavior controls.")
@@ -796,16 +796,16 @@ TestSettingsWindowSavesBehaviorSettings() {
         AssertEqual(global_ascii_y, bypass_y, "The password bypass control did not share the global-ASCII row.")
         AssertTrue(global_ascii_x + global_ascii_width < bypass_x,
             "The password bypass control overlapped the global-ASCII control.")
-        AssertEqual("密码输入时绕过 Rime", window.bypass_password_fields.Text,
+        AssertEqual("密码输入时绕过 Rime", window.behavior_page.bypass_password_fields.Text,
             "The password bypass label was not shortened.")
-        AssertEqual(1, window.language_choice.Value, "Language did not default to follow system.")
-        window.language_choice.Choose(3)
-        AssertEqual("en-US", window.GetBehaviorValues().language, "Language selection used the wrong code.")
-        window.show_tips.Value := false
-        window.global_ascii.Value := true
-        window.OnBehaviorChanged()
+        AssertEqual(1, window.behavior_page.language_choice.Value, "Language did not default to follow system.")
+        window.behavior_page.language_choice.Choose(3)
+        AssertEqual("en-US", window.behavior_page.GetValues().language, "Language selection used the wrong code.")
+        window.behavior_page.show_tips.Value := false
+        window.behavior_page.global_ascii.Value := true
+        window.behavior_page.OnBehaviorChanged()
         AssertTrue(window.ApplyAllPendingSettings(), "The behavior page failed to save valid settings.")
-        AssertEqual("en-US", window.behavior_model.saved_language, "Language did not reach the save model.")
+        AssertEqual("en-US", window.behavior_page.model.saved_language, "Language did not reach the save model.")
     } finally {
         window.Dispose()
     }
@@ -937,9 +937,9 @@ TestSettingsResetReload() {
     local window := RabbitSettingsWindow(RabbitSettingsBehaviorWorkflowProbe(calls))
     try {
         window.SelectPage(3)
-        window.RestoreMenuLabels()
+        window.behavior_page.RestoreMenuLabels()
         AssertTrue(window.ApplyAllPendingSettings(), "A reset could not be saved.")
-        AssertTrue(!window.menu_labels_reset && !window.behavior_dirty, "A saved reset remained pending.")
+        AssertTrue(!window.behavior_page.menu_labels_reset && !window.behavior_page.dirty, "A saved reset remained pending.")
         AssertEqual("create_behavior,save_behavior:1:0,deploy,load_behavior", JoinSettingsWorkflowCalls(calls),
             "The reset did not load the deployed defaults.")
     } finally {
@@ -1002,7 +1002,7 @@ TestSettingsWindowSavesAllSettingsOnClose() {
         AssertTrue(window.SelectPage(4), "The settings window rejected the application page.")
         window.appearance_page.dirty := true
         window.switcher_dirty := true
-        window.behavior_dirty := true
+        window.behavior_page.dirty := true
         window.application_page.dirty := true
         window.application_page.changes["code.exe"] := { reset: false, ascii_mode: false }
         AssertTrue(window.OnClose(), "The settings window did not handle a saved close.")
@@ -1494,33 +1494,33 @@ TestSettingsWindowDefaultBehaviorControls() {
     local window := RabbitSettingsWindow(RabbitSettingsBehaviorWorkflowProbe(calls))
     try {
         AssertTrue(window.SelectPage(3), "The settings window rejected the behavior page.")
-        window.behavior_tabs.Choose(3)
-        window.OnBehaviorTabChanged()
-        AssertEqual(5, window.menu_page_size.Value, "The behavior page showed the wrong page size.")
-        AssertEqual(1, window.binding_list.GetCount(), "The behavior page showed the wrong binding count.")
-        AssertEqual("5", RabbitSettingsEditCue(window.menu_page_size), "The page-size placeholder was wrong.")
-        AssertEqual(0, SendMessage(LB_GETCOUNT, 0, 0, window.menu_labels.Hwnd),
+        window.behavior_page.tabs.Choose(3)
+        window.behavior_page.OnTabChanged()
+        AssertEqual(5, window.behavior_page.menu_page_size.Value, "The behavior page showed the wrong page size.")
+        AssertEqual(1, window.behavior_page.binding_list.GetCount(), "The behavior page showed the wrong binding count.")
+        AssertEqual("5", RabbitSettingsEditCue(window.behavior_page.menu_page_size), "The page-size placeholder was wrong.")
+        AssertEqual(0, SendMessage(LB_GETCOUNT, 0, 0, window.behavior_page.menu_labels.Hwnd),
             "The candidate-label list showed unexpected entries.")
         AssertEqual(
             "例如：Control+Shift+F12",
-            RabbitSettingsEditCue(window.suspend_hotkey),
+            RabbitSettingsEditCue(window.behavior_page.suspend_hotkey),
             "The suspend-hotkey placeholder was wrong."
         )
-        window.behavior_tabs.Choose(2)
-        window.OnBehaviorTabChanged()
-        AssertTrue(window.binding_list.Visible, "The key-binding tab did not show the binding list.")
-        AssertTrue(!window.menu_page_size.Visible, "The key-binding tab left general controls visible.")
-        window.behavior_tabs.Choose(3)
-        window.OnBehaviorTabChanged()
-        window.menu_page_size.Value := 7
-        window.menu_labels_values := ["①", "②"]
-        window.RefreshMenuLabels(2)
-        window.menu_alternative_select_keys.Value := "asdfg"
-        window.menu_page_down_cycle.Value := true
-        window.suspend_hotkey.Value := "Control+Shift+F12"
-        window.clipboard_mode.Choose(2)
-        window.OnClipboardModeChanged()
-        local values := window.GetBehaviorValues()
+        window.behavior_page.tabs.Choose(2)
+        window.behavior_page.OnTabChanged()
+        AssertTrue(window.behavior_page.binding_list.Visible, "The key-binding tab did not show the binding list.")
+        AssertTrue(!window.behavior_page.menu_page_size.Visible, "The key-binding tab left general controls visible.")
+        window.behavior_page.tabs.Choose(3)
+        window.behavior_page.OnTabChanged()
+        window.behavior_page.menu_page_size.Value := 7
+        window.behavior_page.menu_labels_values := ["①", "②"]
+        window.behavior_page.RefreshMenuLabels(2)
+        window.behavior_page.menu_alternative_select_keys.Value := "asdfg"
+        window.behavior_page.menu_page_down_cycle.Value := true
+        window.behavior_page.suspend_hotkey.Value := "Control+Shift+F12"
+        window.behavior_page.clipboard_mode.Choose(2)
+        window.behavior_page.OnClipboardModeChanged()
+        local values := window.behavior_page.GetValues()
         AssertEqual(7, values.page_size, "The behavior page returned the wrong page size.")
         AssertEqual(
             2,
@@ -1533,29 +1533,29 @@ TestSettingsWindowDefaultBehaviorControls() {
         AssertEqual("inline_ascii", values.switch_key["Shift_L"], "The behavior page returned the wrong switch action.")
         AssertTrue(values.good_old_caps_lock, "The behavior page returned the wrong Caps Lock compatibility value.")
         AssertTrue(
-            window.SwitchActionIndex("set_ascii_mode", window.ascii_switch_controls["Shift_L"].values),
+            window.behavior_page.SwitchActionIndex("set_ascii_mode", window.behavior_page.ascii_switch_controls["Shift_L"].values),
             "A regular switch key did not offer the set-ASCII action."
         )
         AssertTrue(
-            window.SwitchActionIndex("unset_ascii_mode", window.ascii_switch_controls["Shift_R"].values),
+            window.behavior_page.SwitchActionIndex("unset_ascii_mode", window.behavior_page.ascii_switch_controls["Shift_R"].values),
             "A regular switch key did not offer the unset-ASCII action."
         )
         AssertEqual(
             0,
-            window.SwitchActionIndex("set_ascii_mode", window.ascii_switch_controls["Caps_Lock"].values),
+            window.behavior_page.SwitchActionIndex("set_ascii_mode", window.behavior_page.ascii_switch_controls["Caps_Lock"].values),
             "Caps Lock offered an action that librime coerces to clear."
         )
-        window.SelectAsciiSwitchAction(window.ascii_switch_controls["Shift_L"], "future_action")
-        values := window.GetBehaviorValues()
+        window.behavior_page.SelectAsciiSwitchAction(window.behavior_page.ascii_switch_controls["Shift_L"], "future_action")
+        values := window.behavior_page.GetValues()
         AssertEqual(
             "future_action",
             values.switch_key["Shift_L"],
             "The behavior page replaced an unknown switch action."
         )
-        window.ascii_switch_controls["Caps_Lock"].dropdown.Choose(1)
-        window.OnAsciiSwitchChanged("Caps_Lock")
+        window.behavior_page.ascii_switch_controls["Caps_Lock"].dropdown.Choose(1)
+        window.behavior_page.OnAsciiSwitchChanged("Caps_Lock")
         AssertTrue(
-            !window.good_old_caps_lock.Enabled,
+            !window.behavior_page.good_old_caps_lock.Enabled,
             "Disabling the Caps Lock switch left its compatibility option enabled."
         )
         AssertEqual(
@@ -1564,13 +1564,13 @@ TestSettingsWindowDefaultBehaviorControls() {
             "The behavior page returned the wrong suspend hotkey."
         )
         AssertEqual(0, values.send_by_clipboard_length, "The always-use clipboard mode was encoded incorrectly.")
-        AssertTrue(!window.clipboard_length.Enabled, "The always-use mode left the threshold enabled.")
-        window.menu_page_size.Value := ""
-        window.menu_labels_values := []
-        window.RefreshMenuLabels()
-        window.menu_alternative_select_keys.Value := ""
-        window.menu_page_down_cycle.Value := false
-        values := window.GetBehaviorValues()
+        AssertTrue(!window.behavior_page.clipboard_length.Enabled, "The always-use mode left the threshold enabled.")
+        window.behavior_page.menu_page_size.Value := ""
+        window.behavior_page.menu_labels_values := []
+        window.behavior_page.RefreshMenuLabels()
+        window.behavior_page.menu_alternative_select_keys.Value := ""
+        window.behavior_page.menu_page_down_cycle.Value := false
+        values := window.behavior_page.GetValues()
         AssertEqual(5, values.page_size, "An empty page size did not use its placeholder value.")
         AssertEqual(0, values.alternative_select_labels.Length, "An empty label field created custom labels.")
         AssertEqual("", values.alternative_select_keys, "An empty selection-key field did not remain empty.")
@@ -1579,45 +1579,53 @@ TestSettingsWindowDefaultBehaviorControls() {
     }
 }
 
+AssertInvalidBehaviorDraft(page, message) {
+    try {
+        page.GetValues()
+    } catch ValueError {
+        return
+    }
+    throw Error(message)
+}
+
 TestSettingsWindowMenuControls() {
     static LB_GETCOUNT := 0x018B
     local calls := [], values, window := RabbitSettingsWindow(RabbitSettingsBehaviorWorkflowProbe(calls))
     try {
         AssertTrue(window.SelectPage(3), "The settings window rejected the behavior page.")
-        window.behavior_tabs.Choose(3)
-        window.OnBehaviorTabChanged()
-        AssertTrue(window.menu_group.Visible, "The menu settings group stayed hidden.")
-        AssertTrue(window.menu_alternative_select_keys.Visible, "The candidate selection-key control stayed hidden.")
+        window.behavior_page.tabs.Choose(3)
+        window.behavior_page.OnTabChanged()
+        AssertTrue(window.behavior_page.menu_group.Visible, "The menu settings group stayed hidden.")
+        AssertTrue(window.behavior_page.menu_alternative_select_keys.Visible, "The candidate selection-key control stayed hidden.")
         AssertEqual(
             "1234567890",
-            RabbitSettingsEditCue(window.menu_alternative_select_keys),
+            RabbitSettingsEditCue(window.behavior_page.menu_alternative_select_keys),
             "The empty selection-key field did not show its cue."
         )
-        AssertEqual("循环翻页", window.menu_page_down_cycle.Text, "The page-cycle label changed unexpectedly.")
-        AssertTrue(!window.menu_page_down_cycle.Value, "The page-cycle control showed the wrong default.")
-        window.menu_labels_values := ["①", "②", "③"]
-        window.RefreshMenuLabels(2)
-        AssertEqual(3, SendMessage(LB_GETCOUNT, 0, 0, window.menu_labels.Hwnd),
+        AssertEqual("循环翻页", window.behavior_page.menu_page_down_cycle.Text, "The page-cycle label changed unexpectedly.")
+        AssertTrue(!window.behavior_page.menu_page_down_cycle.Value, "The page-cycle control showed the wrong default.")
+        window.behavior_page.menu_labels_values := ["①", "②", "③"]
+        window.behavior_page.RefreshMenuLabels(2)
+        AssertEqual(3, SendMessage(LB_GETCOUNT, 0, 0, window.behavior_page.menu_labels.Hwnd),
             "The candidate-label list showed the wrong item count.")
-        AssertTrue(window.MoveMenuLabel(-1), "The candidate-label list could not move an item upward.")
-        AssertEqual("②", window.menu_labels_values[1], "The candidate-label list changed order incorrectly.")
-        AssertTrue(window.DeleteMenuLabel(), "The candidate-label list could not delete an item.")
-        AssertEqual(2, window.menu_labels_values.Length, "The candidate-label list did not delete one item.")
-        AssertTrue(window.RestoreMenuLabels(), "The candidate-label list could not stage a reset.")
-        AssertTrue(window.menu_labels_reset, "The candidate-label reset was not staged.")
+        AssertTrue(window.behavior_page.MoveMenuLabel(-1), "The candidate-label list could not move an item upward.")
+        AssertEqual("②", window.behavior_page.menu_labels_values[1], "The candidate-label list changed order incorrectly.")
+        AssertTrue(window.behavior_page.DeleteMenuLabel(), "The candidate-label list could not delete an item.")
+        AssertEqual(2, window.behavior_page.menu_labels_values.Length, "The candidate-label list did not delete one item.")
+        AssertTrue(window.behavior_page.RestoreMenuLabels(), "The candidate-label list could not stage a reset.")
+        AssertTrue(window.behavior_page.menu_labels_reset, "The candidate-label reset was not staged.")
         AssertTrue(
-            InStr(window.menu_help.Value, "保存后") = 1,
+            InStr(window.behavior_page.menu_help.Value, "保存后") = 1,
             "The candidate-label reset did not update its pending status."
         )
 
-        window.menu_alternative_select_keys.Value := "aa"
-        AssertThrows(
-            window.GetBehaviorValues.Bind(window),
+        window.behavior_page.menu_alternative_select_keys.Value := "aa"
+        AssertInvalidBehaviorDraft(window.behavior_page,
             "The menu control accepted duplicate candidate selection keys."
         )
-        window.menu_alternative_select_keys.Value := "asdfg"
-        window.menu_page_down_cycle.Value := true
-        values := window.GetBehaviorValues()
+        window.behavior_page.menu_alternative_select_keys.Value := "asdfg"
+        window.behavior_page.menu_page_down_cycle.Value := true
+        values := window.behavior_page.GetValues()
         AssertEqual("asdfg", values.alternative_select_keys, "The menu control returned the wrong selection keys.")
         AssertTrue(values.page_down_cycle, "The menu control returned the wrong page-cycle value.")
     } finally {
@@ -1630,51 +1638,51 @@ TestSettingsWindowPunctuatorControls() {
     local window := RabbitSettingsWindow(RabbitSettingsBehaviorWorkflowProbe(calls))
     try {
         AssertTrue(window.SelectPage(3), "The settings window rejected the behavior page.")
-        window.behavior_tabs.Choose(4)
-        window.OnBehaviorTabChanged()
-        AssertTrue(!HasProp(window, "punctuator_help"), "The punctuation tab retained its ownership hint.")
+        window.behavior_page.tabs.Choose(4)
+        window.behavior_page.OnTabChanged()
+        AssertTrue(!HasProp(window.behavior_page, "punctuator_help"), "The punctuation tab retained its ownership hint.")
         AssertTrue(
-            !HasProp(window.punctuator_control_map[RabbitPunctuatorMap.FULL_SHAPE_PATH], "hint"),
+            !HasProp(window.behavior_page.punctuator_control_map[RabbitPunctuatorMap.FULL_SHAPE_PATH], "hint"),
             "The full-shape punctuation card retained its ownership hint."
         )
         AssertTrue(
-            window.punctuator_control_map[RabbitPunctuatorMap.FULL_SHAPE_PATH].edit.Visible,
+            window.behavior_page.punctuator_control_map[RabbitPunctuatorMap.FULL_SHAPE_PATH].edit.Visible,
             "The full-shape punctuation editor stayed hidden."
         )
         AssertEqual(
             "1 个映射项",
-            window.punctuator_control_map[RabbitPunctuatorMap.FULL_SHAPE_PATH].summary.Value,
+            window.behavior_page.punctuator_control_map[RabbitPunctuatorMap.FULL_SHAPE_PATH].summary.Value,
             "The native punctuation editor did not summarize its map."
         )
         AssertTrue(
-            window.RestorePunctuatorMap(RabbitPunctuatorMap.FULL_SHAPE_PATH),
+            window.behavior_page.RestorePunctuatorMap(RabbitPunctuatorMap.FULL_SHAPE_PATH),
             "The native punctuation editor could not stage a reset."
         )
-        AssertEqual("空格标点", window.punctuator_use_space.Text,
+        AssertEqual("空格标点", window.behavior_page.punctuator_use_space.Text,
             "The punctuation space setting label is unclear.")
-        AssertEqual("default · punctuator/use_space", RabbitConfigToolTip.GetText(window.punctuator_use_space),
+        AssertEqual("default · punctuator/use_space", RabbitConfigToolTip.GetText(window.behavior_page.punctuator_use_space),
             "The punctuation space setting did not expose its configuration path.")
-        AssertTrue(!window.punctuator_use_space.Value, "The punctuation spacing control showed the wrong value.")
-        AssertEqual(".:", window.punctuator_digit_separators.Value,
+        AssertTrue(!window.behavior_page.punctuator_use_space.Value, "The punctuation spacing control showed the wrong value.")
+        AssertEqual(".:", window.behavior_page.punctuator_digit_separators.Value,
             "The digit separator control showed the wrong value.")
-        AssertEqual(1, window.punctuator_digit_separator_action.Value,
+        AssertEqual(1, window.behavior_page.punctuator_digit_separator_action.Value,
             "The digit separator action did not default to forward.")
-        window.punctuator_digit_separator_action_label.GetPos(
+        window.behavior_page.punctuator_digit_separator_action_label.GetPos(
             &action_label_x, , &action_label_width
         )
-        window.punctuator_digit_separator_action.GetPos(
+        window.behavior_page.punctuator_digit_separator_action.GetPos(
             &action_dropdown_x, , &action_dropdown_width
         )
         AssertTrue(action_label_width >= 110, "The digit separator action label remained too narrow.")
         AssertEqual(action_label_x + action_label_width + 6, action_dropdown_x,
             "The digit separator action label overlapped its dropdown.")
         AssertEqual(110, action_dropdown_width, "The digit separator action dropdown changed width.")
-        window.punctuator_digit_separator_action.Choose(2)
-        values := window.GetBehaviorValues()
+        window.behavior_page.punctuator_digit_separator_action.Choose(2)
+        values := window.behavior_page.GetValues()
         AssertEqual("commit", values.punctuator_digit_separator_action,
             "The digit separator action dropdown returned the wrong value.")
-        window.punctuator_digit_separators.Value := "a"
-        AssertThrows(window.GetBehaviorValues.Bind(window),
+        window.behavior_page.punctuator_digit_separators.Value := "a"
+        AssertInvalidBehaviorDraft(window.behavior_page,
             "The native digit separator control accepted a non-punctuation value.")
         AssertTrue(
             values.punctuator_reset_fields.Has(RabbitPunctuatorMap.FULL_SHAPE_PATH),
@@ -1690,26 +1698,26 @@ TestSettingsWindowRecognizerControls() {
     local window := RabbitSettingsWindow(RabbitSettingsBehaviorWorkflowProbe(calls))
     try {
         AssertTrue(window.SelectPage(3), "The settings window rejected the behavior page.")
-        window.behavior_tabs.Choose(5)
-        window.OnBehaviorTabChanged()
-        AssertTrue(window.recognizer_use_space.Visible, "The recognizer spacing control stayed hidden.")
-        window.recognizer_control_map.patterns.group.GetPos(, , , &pattern_card_height)
-        window.punctuator_control_map[RabbitPunctuatorMap.FULL_SHAPE_PATH].group.GetPos(, , , &punctuator_card_height)
+        window.behavior_page.tabs.Choose(5)
+        window.behavior_page.OnTabChanged()
+        AssertTrue(window.behavior_page.recognizer_use_space.Visible, "The recognizer spacing control stayed hidden.")
+        window.behavior_page.recognizer_control_map.patterns.group.GetPos(, , , &pattern_card_height)
+        window.behavior_page.punctuator_control_map[RabbitPunctuatorMap.FULL_SHAPE_PATH].group.GetPos(, , , &punctuator_card_height)
         AssertEqual(punctuator_card_height, pattern_card_height,
             "The recognizer-pattern card did not match the punctuation-map card height.")
-        AssertEqual("识别空格", window.recognizer_use_space.Text,
+        AssertEqual("识别空格", window.behavior_page.recognizer_use_space.Text,
             "The recognizer space setting label is unclear.")
-        AssertEqual("default · recognizer/use_space", RabbitConfigToolTip.GetText(window.recognizer_use_space),
+        AssertEqual("default · recognizer/use_space", RabbitConfigToolTip.GetText(window.behavior_page.recognizer_use_space),
             "The recognizer space setting did not expose its configuration path.")
-        AssertTrue(window.recognizer_control_map.patterns.edit.Visible,
+        AssertTrue(window.behavior_page.recognizer_control_map.patterns.edit.Visible,
             "The recognizer pattern editor stayed hidden.")
         AssertEqual(
             "2 个模式",
-            window.recognizer_control_map.patterns.summary.Value,
+            window.behavior_page.recognizer_control_map.patterns.summary.Value,
             "The recognizer editor did not summarize its patterns."
         )
-        AssertTrue(window.RestoreRecognizerPatterns(), "The recognizer editor could not stage a reset.")
-        values := window.GetBehaviorValues()
+        AssertTrue(window.behavior_page.RestoreRecognizerPatterns(), "The recognizer editor could not stage a reset.")
+        values := window.behavior_page.GetValues()
         AssertTrue(values.recognizer_reset_fields.Has(RabbitRecognizerPatterns.PATH),
             "The recognizer reset did not reach behavior values.")
     } finally {
