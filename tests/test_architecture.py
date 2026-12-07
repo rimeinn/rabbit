@@ -79,12 +79,31 @@ class ModuleDependenciesTest(unittest.TestCase):
         self.write("Lib/RabbitBehaviorSettingsPage.ahk", "this.show_tips := this.owner.AddCheckbox()\n")
         self.write(
             "Lib/RabbitExampleSettingsPage.ahk",
-            "this.owner.SWITCHER_PAGE.Load()\nowner.appearance_font.Value := 1\nthis.owner.show_tips.Value := 1\n",
+            "this.owner.SWITCHER_PAGE.Load()\nowner.appearance_font.Value := 1\nthis.owner.show_tips.Value := 1\n"
+            "owner.model_pages[1].EnsureSettings()\n",
         )
         _, errors = check(self.root)
-        self.assertEqual(len(errors), 3)
-        for field in ("switcher_page", "appearance_font", "show_tips"):
+        self.assertEqual(len(errors), 4)
+        for field in ("switcher_page", "appearance_font", "show_tips", "model_pages"):
             self.assertTrue(any(field in error.lower() for error in errors), errors)
+
+    def test_settings_tab_obeys_page_boundaries_and_owns_its_controls(self):
+        self.write("Lib/RabbitRimeDepotSettingsTab.ahk", """
+this.url_edit := this.owner.AddEdit()
+this.owner.MODEL_PAGES[2].Load()
+RabbitRimeDepotSettings.Save(api, values)
+""")
+        self.write("Lib/RabbitSwitcherSettingsPage.ahk", """
+#Include RabbitRimeDepotSettingsTab.ahk
+owner.url_edit.Value := "example"
+""")
+        _, errors = check(self.root)
+        self.assertEqual(len(errors), 4, errors)
+        for violation in (
+            "owner.MODEL_PAGES", "RabbitRimeDepotSettings.Save",
+            "depend on rabbitrimedepotsettingstab", "owner.url_edit",
+        ):
+            self.assertTrue(any(violation in error for error in errors), errors)
 
     def test_settings_page_rejects_model_construction_storage_and_deployment(self):
         for call in (
@@ -122,9 +141,14 @@ class ModuleDependenciesTest(unittest.TestCase):
 
     def test_settings_page_uses_owner_coordination_and_workflow_models(self):
         self.write("Lib/RabbitSettingsWindow.ahk", "    ApplyAllPendingSettings() {\n    }\n")
+        self.write("Lib/RabbitRimeDepotSettingsTab.ahk", """
+this.owner.workflow.SaveRimeDepotSettings(values)
+this.owner.SetRimeDepotStatus("owner.model_pages[1]") ; owner.model_pages
+""")
         self.write("Lib/RabbitExampleSettingsPage.ahk", """
 class RabbitExampleSettingsPage {
     Load(owner) {
+        this.depot_tab.EnsureSettings()
         this.label := owner.AddText("owner.application_page")
         this.status := owner.AddText(owner.status)
         this.model := owner.workflow.CreateBehaviorSettingsModel()

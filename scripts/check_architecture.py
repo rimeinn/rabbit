@@ -18,13 +18,13 @@ INCLUDE = re.compile(r"^[ \t]*#Include(?:Again)?[ \t]+(.+)", re.I | re.M)
 # Backtick escapes the following character inside either kind of quoted string.
 NON_CODE = re.compile(r'''(?m)"(?:\x60.|[^"\n])*"|'(?:\x60.|[^'\n])*'|(?:^|(?<=\s));[^\n]*''')
 
-# Settings pages receive their models from the workflow. Only the window
-# coordinates a deployment, even when a page requests one through its owner.
-SETTINGS_UI = re.compile(r"Rabbit(?:\w+SettingsPage|SettingsWindow)", re.I)
+# Settings pages and their tabs receive models from the workflow. Only the
+# window coordinates deployment, even when a page requests it through its owner.
+SETTINGS_UI = re.compile(r"Rabbit(?:\w+Settings(?:Page|Tab)|SettingsWindow)", re.I)
 APPLY_METHOD = re.compile(r"\bApply(?:CurrentPage|\w*Settings)\b", re.I)
 PAGE_CONTROL = re.compile(r"\bthis\.(\w+)\s*:=\s*(?:this\.)?owner\.Add\w*\(", re.I)
 OWNER_MEMBER = re.compile(r"\bowner\.(\w+)", re.I)
-PAGE_FIELD = re.compile(r"(?:appearance|switcher|behavior|application|dictionary|(?:rime_)?depot)_", re.I)
+PAGE_FIELD = re.compile(r"model_pages$|(?:appearance|switcher|behavior|application|dictionary|(?:rime_)?depot)_", re.I)
 DIRECT_ACCESS = re.compile(
     r"""(?:
         (?<![\w.])(?:
