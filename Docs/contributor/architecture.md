@@ -87,7 +87,26 @@ Rabbit.ahk
 现代设置窗口由 `RabbitApplication` 中的 `RabbitSettingsController` 持有。重复打开时会激活同一个窗口并切换页面；
 维护期间窗口保留 HWND 和草稿，但暂时释放 Rime／Levers 后端模型，运行时恢复后重新绑定。
 
-维护入口如下：
+### 设置页的并行开发边界
+
+按业务页面分配工作。每页在自己的模块内创建控件、维护草稿、注册主题并处理事件。`RabbitSettingsWindow` 负责导航、首次安装、保存顺序、子窗口互斥和维护恢复。页面通过注入的工作流获取模型。跨页数据由窗口协调，例如外观预览需要候选标签时，窗口优先读取行为页草稿，必要时才通过工作流轻量读取。
+
+| 修改范围 | 控件和草稿 | 数据与业务规则 |
+| --- | --- | --- |
+| 配色、排版与预览 | `RabbitAppearanceSettingsPage` | `UIStyleSettings`、`RabbitUIStyleSnapshot`、`RabbitColorScheme` |
+| 输入方案、切换菜单与方案编辑 | `RabbitSwitcherSettingsPage` | `RabbitSwitcherSettingsModel`、`RabbitSchemaSettingsModel` |
+| 下载器连接选项 | `RabbitRimeDepotSettingsTab` | `RabbitRimeDepotSettings`。独立下载窗口通过已接受的快照读取配置 |
+| 按键、候选菜单与识别规则 | `RabbitBehaviorSettingsPage` | `RabbitBehaviorSettingsModel` 和对应字段类型 |
+| 按应用切换中英文 | `RabbitApplicationSettingsPage` | `RabbitApplicationSettingsModel`、`RabbitApplicationAsciiRules` |
+| 用户词典操作 | `RabbitDictionarySettingsPage` | `RabbitDictionarySettingsModel`。通过维护任务执行，独立于设置保存 |
+
+`ApplyAllPendingSettings` 先检查所有待保存模型。页面的 `PrepareSave` 返回本批要写入的值并声明部署范围。窗口按导航顺序调用 `Save`，最后写入下载选项，汇总为一次部署。`AcceptSave` 清除本批草稿，返回值表示同步宿主是否还要调用 `Reload`。异步宿主提交成功后保留待激活计划，维护完成时重新绑定模型。跨文件写入无法原子回滚，写入失败时必须保留草稿以便重试。
+
+`RabbitModelSettingsPage` 负责绑定和释放通用后端模型。维护前只解绑模型，恢复时重新绑定有草稿的页面并加载当前页。没有未保存修改的后台页面等下次选中再加载。外观页额外保留配色增删补丁和当前选择。下载器有独立草稿，不能阻止同页方案列表更新。
+
+改动页面边界后运行 `python scripts/check_architecture.py` 和 `python -m unittest discover -s tests -p test_architecture.py`。组件测试覆盖正常保存、首次安装、模型重绑与重试，真实配置兼容性由 `RabbitSettingsPersistenceTests.ahk` 验证。
+
+### 维护入口
 
 | 入口 | 工作流 |
 | --- | --- |
