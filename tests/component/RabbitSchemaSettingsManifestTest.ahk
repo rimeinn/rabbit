@@ -26,6 +26,7 @@ RunTest("schema settings parse file fields", TestSchemaSettingsFileManifest.Bind
 RunTest("schema settings parse ordered list fields", TestSchemaSettingsListManifest.Bind())
 RunTest("punctuator maps validate and use a dedicated editor", TestPunctuatorMapEditor.Bind())
 RunTest("recognizer patterns validate and use a dedicated editor", TestRecognizerPatternEditor.Bind())
+RunTest("map editors keep native light headers and independent drafts", TestMapEditorDraft.Bind())
 RunTest("switch lists validate and use inline state editing", TestSwitchListEditor.Bind())
 RunTest("engine lists validate and use a compact editor", TestEngineListsEditor.Bind())
 RunTest("bundled schema settings fallback is valid", TestBundledSchemaSettingsFallback.Bind())
@@ -427,8 +428,10 @@ TestPunctuatorMapEditor() {
             RabbitPunctuatorMap.FULL_SHAPE_PATH,
             value,
             0,
-            (*) => true
+            (*) => true,
+            RabbitSchemaMapDarkTheme
         )
+        AssertMapEditorHeaders(dialog, [132, 126, 342])
         AssertEqual(3, dialog.list.GetCount(), "The punctuation editor lost map entries.")
         AssertEqual("(", dialog.list.GetText(1, 1), "The punctuation editor changed map order.")
         entry_dialog := RabbitPunctuatorEntryDialog(
@@ -468,7 +471,8 @@ TestRecognizerPatternEditor() {
             RabbitRecognizerPatterns.Validate.Bind(Map("tag", Map("nested", true))),
             "The recognizer pattern validator accepted a nested definition."
         )
-        dialog := RabbitRecognizerPatternsDialog(owner, value, (*) => true)
+        dialog := RabbitRecognizerPatternsDialog(owner, value, (*) => true, RabbitSchemaMapDarkTheme)
+        AssertMapEditorHeaders(dialog, [180, 480])
         AssertEqual(2, dialog.list.GetCount(), "The recognizer editor lost pattern entries.")
         AssertEqual("email", dialog.list.GetText(1, 1), "The recognizer editor changed pattern order.")
         entry_dialog := RabbitRecognizerPatternEntryDialog(dialog, "email", value["email"], (*) => true)
@@ -479,6 +483,55 @@ TestRecognizerPatternEditor() {
         if entry_dialog {
             entry_dialog.Dispose()
         }
+        if dialog {
+            dialog.Dispose()
+        }
+        owner.Destroy()
+    }
+}
+
+class RabbitSchemaMapDarkTheme extends RabbitWindowThemeController {
+    static Prepare() {
+        return true
+    }
+}
+
+AssertMapEditorHeaders(dialog, widths) {
+    local header, index, x, y, width, height, list_x, list_y
+    AssertTrue(WinGetStyle("ahk_id " . dialog.list.Hwnd) & 0x4000, "A dark editor kept its native header.")
+    AssertEqual(widths.Length, dialog.headers.Length, "A dark editor lost a replacement column header.")
+    dialog.list.GetPos(&list_x, &list_y)
+    for index, header in dialog.headers {
+        AssertEqual("surface", dialog.window_theme.roles[header.Hwnd], "A map header lost its theme role.")
+        header.GetPos(&x, &y, &width, &height)
+        AssertEqual(list_x, x, "A map header shifted away from its column.")
+        AssertEqual(widths[index], width, "A map header has the wrong width.")
+        AssertEqual(list_y, y + height, "A map header overlaps the first row.")
+        list_x += width
+    }
+}
+
+TestMapEditorDraft() {
+    local owner := Gui(), dialog := 0, original := Map("(", Map("pair", ["（", "）"]))
+    local light_theme := (window, reader) => RabbitWindowThemeController(window, reader)
+    try {
+        dialog := RabbitPunctuatorMapDialog(owner, RabbitPunctuatorMap.FULL_SHAPE_PATH, original, 0,
+            (*) => false, light_theme)
+        AssertTrue(!(WinGetStyle("ahk_id " . dialog.list.Hwnd) & 0x4000), "A light map editor hid its native header.")
+        AssertEqual(0, dialog.headers.Length, "A light map editor drew duplicate headers.")
+        dialog.entries[1].value["pair"][1] := "【"
+        AssertEqual("（", original["("]["pair"][1], "A nested edit mutated the caller's map.")
+        AssertTrue(!dialog.ApplyEntry(0), "Cancelling added an entry.")
+        AssertTrue(dialog.ApplyEntry({key: "a", value: "A"}), "Adding a valid entry failed.")
+        AssertEqual(2, dialog.list.GetNext(0), "Adding an entry lost selection.")
+        AssertTrue(!dialog.ApplyEntry({key: "A", value: "other"}), "A duplicate key was accepted.")
+        AssertTrue(dialog.ApplyEntry({key: "a", value: "B"}, 2), "The current key was rejected during editing.")
+        AssertTrue(dialog.DeleteEntry(), "Deleting the selection failed.")
+        AssertEqual(1, dialog.list.GetNext(0), "Deleting the final entry lost selection.")
+        AssertTrue(dialog.SaveMap(), "A map edit could not be saved.")
+        AssertEqual(1, dialog.result.Count, "A deleted entry returned after saving.")
+        AssertEqual("【", dialog.result["("]["pair"][1], "Saving discarded a nested definition.")
+    } finally {
         if dialog {
             dialog.Dispose()
         }

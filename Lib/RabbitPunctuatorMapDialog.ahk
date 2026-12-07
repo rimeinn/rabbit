@@ -16,6 +16,7 @@
  */
 
 #Include RabbitDialogPlacement.ahk
+#Include RabbitMapEditorDialog.ahk
 #Include RabbitPunctuatorMap.ahk
 #Include RabbitStringListItemDialog.ahk
 #Include RabbitWindowTheme.ahk
@@ -24,10 +25,7 @@
 #Include RabbitConfigValue.ahk
 #Include RabbitUIStyle.ahk
 
-class RabbitPunctuatorMapDialog extends Gui {
-    static WINDOW_WIDTH := 640
-    static WINDOW_HEIGHT := 470
-
+class RabbitPunctuatorMapDialog extends RabbitMapEditorDialog {
     __New(
         owner,
         path,
@@ -36,228 +34,43 @@ class RabbitPunctuatorMapDialog extends Gui {
         dark_mode_reader := RabbitIsUserDarkMode,
         theme_factory := RabbitWindowThemeController
     ) {
-        local definition, entry, factory, initial_dark_mode := false
-        if !RabbitPunctuatorMap.IsEditablePath(path) {
-            throw ValueError(RabbitI18n.Text("punctuator.map_invalid"))
-        }
-        if !(value is Map) {
-            value := Map()
-        }
-        value := RabbitPunctuatorMap.Validate(value, path)
-        if HasMethod(theme_factory, "Prepare") {
-            initial_dark_mode := !!theme_factory.Prepare()
-        }
-        super.__New(
-            "+Owner" . owner.Hwnd . " -MinimizeBox -MaximizeBox",
-            RabbitI18n.Text("punctuator.editor_title", Map("map", RabbitPunctuatorMap.PathLabel(path))),
-            this
-        )
-        this.owner_window := owner
+        local label, layout
         this.path := path
         this.rime_api := rime_api
-        this.entries := []
-        for definition, entry in value {
-            this.entries.Push({key: definition, value: RabbitConfigValue.Clone(entry)})
+        value := this.ValidateMap(value is Map ? value : Map())
+        label := Map("map", RabbitPunctuatorMap.PathLabel(path))
+        layout := {
+            title: RabbitI18n.Text("punctuator.editor_title", label),
+            hint: RabbitI18n.Text("punctuator.editor_hint", label),
+            width: 640, list_y: 64, list_height: 280, actions_y: 354, buttons_y: 430,
+            columns: [
+                {label: RabbitI18n.Text("punctuator.trigger"), width: 132},
+                {label: RabbitI18n.Text("punctuator.definition_type"), width: 126},
+                {label: RabbitI18n.Text("punctuator.output"), width: 330}
+            ],
+            select_message: RabbitI18n.Text("punctuator.select_entry"),
+            duplicate_message: RabbitI18n.Text("punctuator.key_duplicate")
         }
-        this.result := 0
-        this.disposed := false
-        this.MarginX := 20
-        this.MarginY := 18
-        if initial_dark_mode {
-            this.BackColor := RabbitWindowThemeController.DARK_BACKGROUND
-        }
-        this.SetFont(
-            "s10" . (initial_dark_mode ? " c" . RabbitWindowThemeController.DARK_TEXT : ""),
-            "Microsoft YaHei UI"
-        )
-
-        this.AddText(
-            "x20 y18 w590 h38",
-            RabbitI18n.Text("punctuator.editor_hint", Map("map", RabbitPunctuatorMap.PathLabel(path)))
-        )
-        this.list := this.AddListView(
-            "x20 y64 w600 h280 -Multi NoSort" . (initial_dark_mode ? " -Hdr" : ""),
-            [
-                RabbitI18n.Text("punctuator.trigger"),
-                RabbitI18n.Text("punctuator.definition_type"),
-                RabbitI18n.Text("punctuator.output"),
-            ]
-        )
-        this.list.OnEvent("DoubleClick", (ctrl, row) => this.EditEntry(row))
-        if initial_dark_mode {
-            this.trigger_header := this.AddText(
-                "x20 y64 w132 h24 +0x200 c" . RabbitWindowThemeController.DARK_TEXT
-                    . " Background" . RabbitWindowThemeController.DARK_SURFACE,
-                "  " . RabbitI18n.Text("punctuator.trigger")
-            )
-            this.type_header := this.AddText(
-                "x152 y64 w126 h24 +0x200 c" . RabbitWindowThemeController.DARK_TEXT
-                    . " Background" . RabbitWindowThemeController.DARK_SURFACE,
-                "  " . RabbitI18n.Text("punctuator.definition_type")
-            )
-            this.output_header := this.AddText(
-                "x278 y64 w342 h24 +0x200 c" . RabbitWindowThemeController.DARK_TEXT
-                    . " Background" . RabbitWindowThemeController.DARK_SURFACE,
-                "  " . RabbitI18n.Text("punctuator.output")
-            )
-        }
-        this.add_button := this.AddButton("x20 y354 w78 h32 +0x2000", RabbitI18n.Text("controls.add"))
-        this.add_button.OnEvent("Click", (*) => this.AddEntry())
-        this.edit_button := this.AddButton("x106 y354 w78 h32 +0x2000", RabbitI18n.Text("controls.edit"))
-        this.edit_button.OnEvent("Click", (*) => this.EditEntry())
-        this.delete_button := this.AddButton("x192 y354 w78 h32 +0x2000", RabbitI18n.Text("controls.delete"))
-        this.delete_button.OnEvent("Click", (*) => this.DeleteEntry())
-        this.status := this.AddText("x20 y398 w600 h24 cRed", "")
-        this.save_button := this.AddButton("x452 y430 w80 h32 Default +0x2000", RabbitI18n.Text("common.ok"))
-        this.save_button.OnEvent("Click", (*) => this.SaveMap())
-        this.cancel_button := this.AddButton("x540 y430 w80 h32 +0x2000", RabbitI18n.Text("common.cancel"))
-        this.cancel_button.OnEvent("Click", (*) => this.Dispose())
-        this.OnEvent("Close", (*) => this.Dispose())
-        this.OnEvent("Escape", (*) => this.Dispose())
-
-        factory := theme_factory
-        this.window_theme := factory(this, dark_mode_reader)
-        this.window_theme.RegisterError(this.status)
-        if initial_dark_mode {
-            this.window_theme.RegisterSurface(this.list)
-            this.window_theme.RegisterSurface(this.trigger_header, this.type_header, this.output_header)
-        }
-        this.window_theme.Register()
-        this.RefreshList()
+        super.__New(owner, value, layout, dark_mode_reader, theme_factory)
     }
 
-    ShowModal() {
-        RabbitDialogPlacement.ShowOnOwnerMonitor(
-            this,
-            this.owner_window.Hwnd,
-            "w" . RabbitPunctuatorMapDialog.WINDOW_WIDTH . " h" . RabbitPunctuatorMapDialog.WINDOW_HEIGHT
-        )
-        WinWaitClose("ahk_id " . this.Hwnd)
-        return this.result
+    ValidateMap(value) {
+        return RabbitPunctuatorMap.Validate(value, this.path)
     }
 
-    RefreshList(selected_row := 0) {
-        local entry, row
-        this.list.Delete()
-        for entry in this.entries {
-            row := this.list.Add(
-                "",
-                entry.key,
-                RabbitPunctuatorMap.DefinitionTypeLabel(entry.value),
-                RabbitPunctuatorMap.DefinitionSummary(entry.value)
-            )
-        }
-        this.list.ModifyCol(1, 132)
-        this.list.ModifyCol(2, 126)
-        this.list.ModifyCol(3, 330)
-        if selected_row && selected_row <= this.entries.Length {
-            this.list.Modify(selected_row, "Select Focus Vis")
-        }
-    }
-
-    AddEntry() {
-        local entry := RabbitPunctuatorEntryDialog(
-            this,
-            this.path,
+    AddRow(entry) {
+        this.list.Add(
             "",
-            0,
-            this.rime_api,
-            this.window_theme.dark_mode_reader
-        ).ShowModal()
-        if !entry {
-            return false
-        }
-        if this.HasEntryKey(entry.key) {
-            this.status.Value := RabbitI18n.Text("punctuator.key_duplicate")
-            return false
-        }
-        this.entries.Push(entry)
-        this.status.Value := ""
-        this.RefreshList(this.entries.Length)
-        return true
-    }
-
-    EditEntry(row := 0) {
-        local entry, edited
-        if !row {
-            row := this.list.GetNext(0)
-        }
-        if row < 1 || row > this.entries.Length {
-            this.status.Value := RabbitI18n.Text("punctuator.select_entry")
-            return false
-        }
-        entry := this.entries[row]
-        edited := RabbitPunctuatorEntryDialog(
-            this,
-            this.path,
             entry.key,
-            entry.value,
-            this.rime_api,
-            this.window_theme.dark_mode_reader
+            RabbitPunctuatorMap.DefinitionTypeLabel(entry.value),
+            RabbitPunctuatorMap.DefinitionSummary(entry.value)
+        )
+    }
+
+    PromptEntry(key := "", definition := 0) {
+        return RabbitPunctuatorEntryDialog(
+            this, this.path, key, definition, this.rime_api, this.window_theme.dark_mode_reader
         ).ShowModal()
-        if !edited {
-            return false
-        }
-        if this.HasEntryKey(edited.key, row) {
-            this.status.Value := RabbitI18n.Text("punctuator.key_duplicate")
-            return false
-        }
-        this.entries[row] := edited
-        this.status.Value := ""
-        this.RefreshList(row)
-        return true
-    }
-
-    DeleteEntry() {
-        local row := this.list.GetNext(0)
-        if row < 1 || row > this.entries.Length {
-            this.status.Value := RabbitI18n.Text("punctuator.select_entry")
-            return false
-        }
-        this.entries.RemoveAt(row)
-        this.status.Value := ""
-        this.RefreshList(Min(row, this.entries.Length))
-        return true
-    }
-
-    HasEntryKey(key, except_row := 0) {
-        local index, entry
-        for index, entry in this.entries {
-            if index != except_row && entry.key = key {
-                return true
-            }
-        }
-        return false
-    }
-
-    SaveMap() {
-        local entry, value := Map()
-        for entry in this.entries {
-            value[entry.key] := RabbitConfigValue.Clone(entry.value)
-        }
-        try {
-            this.result := RabbitPunctuatorMap.Validate(value, this.path)
-        } catch as err {
-            this.status.Value := err.Message
-            return false
-        }
-        this.Dispose()
-        return true
-    }
-
-    Dispose() {
-        if this.disposed {
-            return
-        }
-        this.disposed := true
-        try {
-            if this.window_theme {
-                this.window_theme.Dispose()
-                this.window_theme := 0
-            }
-        } finally {
-            try this.Destroy()
-        }
     }
 }
 
