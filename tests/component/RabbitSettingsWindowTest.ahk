@@ -56,6 +56,7 @@ RunTest("settings disposal releases all pages on error", TestSettingsDisposalFai
 RunTest("application draft survives a failed model rebind", TestApplicationDraftRebind.Bind())
 RunTest("failed dictionary population is retried", TestDictionaryModelRetry.Bind())
 RunTest("settings window embeds dictionary management", TestSettingsWindowEmbedsDictionaryManagement.Bind())
+RunTest("unavailable application model prevents earlier writes", TestSettingsModelPreflight.Bind())
 RunTest("settings validate all pages before writing", TestSettingsPreflight.Bind())
 RunTest("behavior resets reload after synchronous deployment", TestSettingsResetReload.Bind())
 RunTest("settings window uses a global apply action", TestSettingsWindowUsesGlobalApplyAction.Bind())
@@ -967,6 +968,29 @@ TestSettingsWindowEmbedsDictionaryManagement() {
     )
 }
 
+TestSettingsModelPreflight() {
+    local calls := [], workflow := RabbitSettingsCombinedWorkflowProbe(calls)
+    local window := RabbitSettingsWindow(workflow, RabbitSettingsCapturingAppearancePreview)
+    try {
+        window.SelectPage(4)
+        window.application_page.process.Value := "editor.exe"
+        AssertTrue(window.application_page.StageApplicationRule(), "Rule staging failed.")
+        window.appearance_page.dirty := true
+        window.application_page.DetachModel()
+        workflow.fail_application := true
+        calls.Length := 0
+        AssertTrue(!window.ApplyAllPendingSettings(), "Apply accepted a missing model.")
+        AssertEqual(0, calls.Length, "Apply wrote another page before acquiring all dirty models.")
+        AssertTrue(window.appearance_page.dirty && window.application_page.changes.Has("editor.exe"),
+            "Model failure discarded a draft.")
+        workflow.fail_application := false
+        AssertTrue(window.ApplyAllPendingSettings(), "Apply did not retry the detached model.")
+        AssertTrue(!window.HasUnsavedSettings(), "Retry left saved changes pending.")
+    } finally {
+        window.Dispose()
+    }
+}
+
 TestSettingsPreflight() {
     local calls := []
     local window := RabbitSettingsWindow(RabbitSettingsCombinedWorkflowProbe(calls))
@@ -1246,6 +1270,8 @@ class RabbitSettingsApplicationWorkflowProbe {
 }
 
 class RabbitSettingsCombinedWorkflowProbe {
+    fail_application := false
+
     __New(calls) {
         this.calls := calls
     }
@@ -1274,6 +1300,9 @@ class RabbitSettingsCombinedWorkflowProbe {
     }
 
     CreateApplicationSettingsModel() {
+        if this.fail_application {
+            throw Error("application model unavailable")
+        }
         this.calls.Push("create_application")
         return RabbitSettingsApplicationModelProbe(this.calls)
     }

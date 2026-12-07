@@ -22,6 +22,7 @@
 #Include RabbitModelSettingsPage.ahk
 
 class RabbitApplicationSettingsPage extends RabbitModelSettingsPage {
+    save_error_key := "controls.applications_save_error"
     factory_method := "CreateApplicationSettingsModel"
     unavailable_key := "controls.applications_unavailable"
     rules := Map()
@@ -204,14 +205,20 @@ class RabbitApplicationSettingsPage extends RabbitModelSettingsPage {
         this.owner.UpdateApplyButton()
     }
 
-    Save() {
-        return this.model && this.model.Save(this.changes)
+    PrepareSave(plan) {
+        plan.RequireRabbitConfig()
+        return this.changes
+    }
+
+    Save(changes) {
+        return this.model.Save(changes)
     }
 
     AcceptSave() {
         this.dirty := false
         this.changes := Map()
         this.status.Value := RabbitI18n.Text("controls.applications_saved")
+        return true
     }
 
     Reload() {

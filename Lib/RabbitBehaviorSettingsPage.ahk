@@ -29,6 +29,7 @@
 #Include RabbitStringListItemDialog.ahk
 
 class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
+    save_error_key := "controls.behavior_save_error"
     factory_method := "CreateBehaviorSettingsModel"
     unavailable_key := "controls.behavior_unavailable"
     loading := false
@@ -949,9 +950,6 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
 
     PrepareSave(plan) {
         local values := this.GetValues()
-        if !this.model && !this.EnsureSettings() {
-            throw Error(this.status.Value)
-        }
         plan.Merge(this.model.GetDeploymentPlan(values))
         return values
     }
@@ -961,9 +959,6 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
     }
 
     AcceptSave() {
-        if !this.dirty {
-            return false
-        }
         this.dirty := false
         this.status.Value := RabbitI18n.Text("controls.behavior_saved")
         return this.menu_labels_reset || this.punctuator_reset_fields.Count || this.recognizer_reset_fields.Count

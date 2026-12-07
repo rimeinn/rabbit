@@ -23,6 +23,7 @@
 #Include RabbitSchemaSettingsDialog.ahk
 
 class RabbitSwitcherSettingsPage extends RabbitModelSettingsPage {
+    save_error_key := "controls.schemes_save_error"
     factory_method := "CreateSwitcherSettingsModel"
     unavailable_key := "controls.schemes_unavailable"
     items := Map()
@@ -786,9 +787,6 @@ class RabbitSwitcherSettingsPage extends RabbitModelSettingsPage {
         if !values.schema_ids.Length {
             throw ValueError(RabbitI18n.Text("controls.need_scheme"))
         }
-        if !this.model && !this.EnsureSettings() {
-            throw Error(this.status.Value)
-        }
         if plan {
             plan.Merge(this.model.GetDeploymentPlan(values))
         }
@@ -802,5 +800,6 @@ class RabbitSwitcherSettingsPage extends RabbitModelSettingsPage {
     AcceptSave() {
         this.dirty := false
         this.status.Value := RabbitI18n.Text("controls.schemes_saved")
+        return false
     }
 }

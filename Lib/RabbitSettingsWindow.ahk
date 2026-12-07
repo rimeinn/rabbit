@@ -447,8 +447,13 @@ class RabbitSettingsWindow extends Gui {
     }
 
     HasUnsavedSettings() {
-        return this.appearance_page.dirty || this.switcher_page.dirty || this.behavior_page.dirty ||
-            this.application_page.dirty || this.depot_tab.dirty
+        local page
+        for page in this.model_pages {
+            if page.dirty {
+                return true
+            }
+        }
+        return this.depot_tab.dirty
     }
 
     PromptUnsavedSettings() {
@@ -474,9 +479,7 @@ class RabbitSettingsWindow extends Gui {
     }
 
     ApplyAllPendingSettings() {
-        local appearance_values := 0
-        local behavior_values := 0
-        local switcher_values := 0
+        local index, page, prepared := Map(), reload := []
         local rime_depot_values := 0
         local deployment_plan := RabbitDeploymentPlan()
         local deploy_result
@@ -492,31 +495,21 @@ class RabbitSettingsWindow extends Gui {
                 || this.Deploy(this.pending_plan) = 0
         }
 
-        if this.switcher_page.dirty {
-            try {
-                switcher_values := this.switcher_page.PrepareSave(deployment_plan)
-            } catch as err {
-                this.SelectPage(2)
-                this.switcher_page.status.Value := err.Message
-                return false
+        ; Validate the selected schemes first. Acquire every affected model
+        ; before the first write because Levers cannot roll back across files.
+        for index in [2, 1, 3, 4] {
+            page := this.model_pages[index]
+            if !page.dirty {
+                continue
             }
-        }
-        if this.appearance_page.dirty {
             try {
-                appearance_values := this.appearance_page.GetValues()
+                if !page.EnsureSettings() {
+                    throw Error(page.status.Value)
+                }
+                prepared[index] := page.PrepareSave(deployment_plan)
             } catch as err {
-                this.SelectPage(1)
-                this.appearance_page.status.Value := err.Message
-                return false
-            }
-            deployment_plan.RequireRabbitConfig()
-        }
-        if this.behavior_page.dirty {
-            try {
-                behavior_values := this.behavior_page.PrepareSave(deployment_plan)
-            } catch as err {
-                this.SelectPage(3)
-                this.behavior_page.status.Value := err.Message
+                this.SelectPage(index)
+                page.status.Value := err.Message
                 return false
             }
         }
@@ -532,42 +525,21 @@ class RabbitSettingsWindow extends Gui {
             }
             deployment_plan.RequireRabbitConfig()
         }
-        if this.application_page.dirty {
-            deployment_plan.RequireRabbitConfig()
-        }
 
         if !this.TryBeginParentOperation() {
             return false
         }
         this.footer_status.Value := RabbitI18n.Text("controls.saving_all")
         try {
-            if this.appearance_page.dirty && !this.appearance_page.Save(appearance_values) {
-                this.SelectPage(1)
-                this.appearance_page.status.Value := RabbitI18n.Text("controls.appearance_save_error")
-                return false
-            }
-            if this.switcher_page.dirty {
-                if !this.switcher_page.Save(switcher_values) {
-                    this.SelectPage(2)
-                    this.switcher_page.status.Value := RabbitI18n.Text("controls.schemes_save_error")
+            ; Write in navigation order, independently of validation priority.
+            for index, page in this.model_pages {
+                if prepared.Has(index) && !page.Save(prepared[index]) {
+                    this.SelectPage(index)
+                    page.status.Value := RabbitI18n.Text(page.save_error_key)
                     return false
                 }
             }
-            if this.behavior_page.dirty {
-                if !this.behavior_page.Save(behavior_values) {
-                    this.SelectPage(3)
-                    this.behavior_page.status.Value := RabbitI18n.Text("controls.behavior_save_error")
-                    return false
-                }
-            }
-            if this.application_page.dirty {
-                if !this.application_page.Save() {
-                    this.SelectPage(4)
-                    this.application_page.status.Value := RabbitI18n.Text("controls.applications_save_error")
-                    return false
-                }
-            }
-            if this.depot_tab.dirty && !this.depot_tab.Save(rime_depot_values) {
+            if rime_depot_values && !this.depot_tab.Save(rime_depot_values) {
                 this.ShowRimeDepotSettingsError(RabbitI18n.Text("depot.settings_save_error"))
                 return false
             }
@@ -578,28 +550,19 @@ class RabbitSettingsWindow extends Gui {
                 return false
             }
 
-            if this.appearance_page.dirty {
-                this.appearance_page.AcceptSave()
+            ; Accept every saved draft before a fallible refresh. Only the
+            ; synchronous host needs to reload models here.
+            for index, page in this.model_pages {
+                if prepared.Has(index) && page.AcceptSave() {
+                    reload.Push(page)
+                }
             }
-            if this.switcher_page.dirty {
-                this.switcher_page.AcceptSave()
-            }
-            local reload_behavior := this.behavior_page.AcceptSave()
-            local reload_applications := this.application_page.dirty
-            if this.application_page.dirty {
-                this.application_page.AcceptSave()
-            }
-            if this.depot_tab.dirty {
+            if rime_depot_values {
                 this.AcceptDepotDraft(rime_depot_values)
             }
-            ; Accept every saved draft before a fallible refresh. Worker deployments
-            ; rebind models during maintenance instead of reading stale defaults here.
             if !HasMethod(this.workflow, "Submit") {
-                if reload_behavior {
-                    this.behavior_page.Reload()
-                }
-                if reload_applications {
-                    this.application_page.Reload()
+                for page in reload {
+                    page.Reload()
                 }
             }
             this.footer_status.Opt("cGray")
@@ -638,7 +601,7 @@ class RabbitSettingsWindow extends Gui {
         this.footer_status.Value := RabbitI18n.Text("controls.install_saving")
         try {
             if !this.switcher_page.Save(values, true) {
-                this.switcher_page.status.Value := RabbitI18n.Text("controls.schemes_save_error")
+                this.switcher_page.status.Value := RabbitI18n.Text(this.switcher_page.save_error_key)
                 return false
             }
             this.switcher_page.ResetAfterInstall()

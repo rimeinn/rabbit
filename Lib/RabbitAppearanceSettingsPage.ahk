@@ -29,6 +29,7 @@
 #Include RabbitConfigToolTip.ahk
 
 class RabbitAppearanceSettingsPage {
+    save_error_key := "controls.appearance_save_error"
     preview_error := ""
     detached_scheme_changes := 0
 
@@ -1343,10 +1344,12 @@ class RabbitAppearanceSettingsPage {
         }
     }
 
+    PrepareSave(plan) {
+        plan.RequireRabbitConfig()
+        return this.GetValues()
+    }
+
     Save(values) {
-        if !this.settings && !this.EnsureSettings() {
-            return false
-        }
         if HasMethod(this.settings, "SetStyleValues") {
             this.settings.SetStyleValues(values)
         }
@@ -1369,6 +1372,7 @@ class RabbitAppearanceSettingsPage {
         this.dirty := false
         this.selection_dirty := false
         this.status.Value := RabbitI18n.Text("controls.appearance_saved")
+        return false
     }
 
     DetachModel() {
