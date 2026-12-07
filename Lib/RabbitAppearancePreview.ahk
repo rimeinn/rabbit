@@ -20,6 +20,8 @@
 #Include RabbitI18n.ahk
 
 class RabbitAppearancePreview {
+    error_status := 0
+
     static REFRESH_INTERVAL := 100
 
     __New(owner, candidate_box_factory := CandidateBox) {
@@ -53,6 +55,7 @@ class RabbitAppearancePreview {
             this.caret_gui := 0
         }
         this.owner := 0
+        this.error_status := 0
     }
 
     Render(style, select_labels := 0) {
@@ -112,8 +115,8 @@ class RabbitAppearancePreview {
             }
         } catch as err {
             this.HideWindows()
-            if this.owner && HasProp(this.owner, "appearance_status") {
-                this.owner.appearance_status.Value := RabbitI18n.Text("messages.preview_error", Map("reason", err.Message))
+            if this.error_status && this.error_status.Gui = this.owner {
+                this.error_status.Value := RabbitI18n.Text("messages.preview_error", Map("reason", err.Message))
             }
         }
     }

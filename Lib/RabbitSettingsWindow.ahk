@@ -50,7 +50,6 @@ class RabbitSettingsWindow extends Gui {
     deploying := false
 
     static WINDOW_WIDTH := 820
-    static APPEARANCE_HEIGHT := 580
     static BEHAVIOR_HEIGHT := 666
     ; Leave a padded action row below the switcher tab control.  The nested
     ; downloader tab remains inside the existing input-schemes page so the
@@ -113,25 +112,6 @@ class RabbitSettingsWindow extends Gui {
         }
     }
 
-    static CalculateAppearanceLayout(dark_mode, height := 0) {
-        local color_actions_y, color_list_y
-        if !height {
-            height := RabbitSettingsWindow.APPEARANCE_HEIGHT
-        }
-        ; Anchor the bottom controls to the page edge so the color list absorbs height changes.
-        color_list_y := dark_mode ? 240 : 216
-        color_actions_y := height - 182
-        return {
-            tabs_height: height - 210,
-            color_list_y: color_list_y,
-            color_list_height: Max(1, color_actions_y - 12 - color_list_y),
-            color_actions_y: color_actions_y,
-            color_details_y: height - 140,
-            typesetting_layout_height: height - 440,
-            status_y: height - 72
-        }
-    }
-
     __New(
         workflow := 0,
         preview_factory := RabbitAppearancePreview,
@@ -142,8 +122,7 @@ class RabbitSettingsWindow extends Gui {
         load_after_show := false,
         rime_depot_factory := 0
     ) {
-        local appearance_layout, initial_dark_mode := false, initial_page, index, factory
-        local surface_options := ""
+        local initial_dark_mode := false, initial_page, index, factory
         local page_names := []
         initial_page := RabbitSettingsWindow.PageIndex(initial_page_id)
         if !initial_page {
@@ -155,7 +134,6 @@ class RabbitSettingsWindow extends Gui {
         if HasMethod(theme_factory, "Prepare") {
             initial_dark_mode := !!theme_factory.Prepare()
         }
-        appearance_layout := RabbitSettingsWindow.CalculateAppearanceLayout(initial_dark_mode)
         super.__New("-MaximizeBox -MinimizeBox", RabbitI18n.Text("settings.title"), this)
         this.workflow := workflow
         this.close_prompt := close_prompt
@@ -214,7 +192,6 @@ class RabbitSettingsWindow extends Gui {
             "s10" . (initial_dark_mode ? " c" . RabbitWindowThemeController.DARK_TEXT : ""),
             "Microsoft YaHei UI"
         )
-        surface_options := initial_dark_mode ? " cF0F0F0 Background2B2B2B" : ""
         this.MarginX := 20
         this.MarginY := 20
 
@@ -238,120 +215,7 @@ class RabbitSettingsWindow extends Gui {
         this.page_description := this.AddText("x230 y72 w570 h36 cGray", "")
         this.header_divider := this.AddText("x230 y112 w570 h1 +0x10")
 
-        this.appearance_tabs := this.AddTab3(
-            Format("x230 y136 w570 h{} Hidden", appearance_layout.tabs_height)
-                . (initial_dark_mode ? " cF0F0F0 Background202020" : ""),
-            [RabbitI18n.Text("controls.colors"), RabbitI18n.Text("controls.fonts"), RabbitI18n.Text("controls.layout"),
-                RabbitI18n.Text("controls.preedit_group")]
-        )
-        this.appearance_tabs.OnEvent("Change", (*) => this.OnAppearanceTabChanged())
-        this.appearance_tabs.UseTab(1)
-        this.appearance_target_label := this.AddText("x250 y178 w80 h22 Hidden",
-            RabbitI18n.Text("controls.appearance_target"))
-        this.appearance_target := this.AddDropDownList(
-            "x334 y174 w200 Choose1 Hidden",
-            [RabbitI18n.Text("controls.light"), RabbitI18n.Text("controls.dark")]
-        )
-        this.appearance_target.OnEvent("Change", (*) => this.OnAppearanceTargetChange())
-        this.appearance_follow_light := this.AddCheckbox("x552 y174 w228 h24 Hidden",
-            RabbitI18n.Text("controls.follow_light"))
-        this.appearance_follow_light.OnEvent("Click", (*) => this.appearance_page.OnFollowLightChange())
-        this.appearance_list := this.AddListView(
-            Format(
-                "x250 y{} w530 h{}{}",
-                appearance_layout.color_list_y,
-                appearance_layout.color_list_height,
-                initial_dark_mode ? " -Hdr" : ""
-            )
-                . " -Multi NoSort Hidden",
-            [RabbitI18n.Text("controls.current"), RabbitI18n.Text("controls.scheme_name"), RabbitI18n.Text("controls.scheme_id"), RabbitI18n.Text("controls.source")]
-        )
-        this.appearance_current_header := this.AddText(
-            "x250 y216 w54 h24 +0x200 Hidden" . surface_options,
-            " " . RabbitI18n.Text("controls.current")
-        )
-        this.appearance_name_header := this.AddText(
-            "x304 y216 w210 h24 +0x200 Hidden" . surface_options,
-            " " . RabbitI18n.Text("controls.scheme_name")
-        )
-        this.appearance_id_header := this.AddText(
-            "x514 y216 w156 h24 +0x200 Hidden" . surface_options,
-            " " . RabbitI18n.Text("controls.scheme_id")
-        )
-        this.appearance_source_header := this.AddText(
-            "x670 y216 w90 h24 +0x200 Hidden" . surface_options,
-            " " . RabbitI18n.Text("controls.source")
-        )
-        this.appearance_list.OnEvent("ItemSelect", (ctrl, row, selected) =>
-            selected ? this.OnAppearanceSelectionChange() : 0)
-        this.appearance_list.OnEvent("DoubleClick", (ctrl, row) => this.appearance_page.EditColorScheme(row))
-        this.appearance_add := this.AddButton(
-            Format("x250 y{} w86 h32 Hidden", appearance_layout.color_actions_y),
-            RabbitI18n.Text("controls.new")
-        )
-        this.appearance_add.OnEvent("Click", (*) => this.appearance_page.AddColorScheme())
-        this.appearance_copy := this.AddButton(
-            Format("x344 y{} w86 h32 Hidden", appearance_layout.color_actions_y),
-            RabbitI18n.Text("controls.copy")
-        )
-        this.appearance_copy.OnEvent("Click", (*) => this.appearance_page.CopyColorScheme())
-        this.appearance_edit := this.AddButton(
-            Format("x438 y{} w86 h32 Hidden", appearance_layout.color_actions_y),
-            RabbitI18n.Text("controls.view_edit")
-        )
-        this.appearance_edit.OnEvent("Click", (*) => this.appearance_page.EditColorScheme())
-        this.appearance_delete := this.AddButton(
-            Format("x532 y{} w86 h32 Hidden", appearance_layout.color_actions_y),
-            RabbitI18n.Text("controls.delete")
-        )
-        this.appearance_delete.OnEvent("Click", (*) => this.appearance_page.DeleteColorScheme())
-        this.appearance_use := this.AddButton(
-            Format("x626 y{} w86 h32 Hidden", appearance_layout.color_actions_y),
-            RabbitI18n.Text("controls.set_current")
-        )
-        this.appearance_use.OnEvent("Click", (*) => this.appearance_page.UseSelectedColorScheme())
-        this.appearance_details := this.AddText(
-            Format("x250 y{} w530 h48 Hidden", appearance_layout.color_details_y),
-            ""
-        )
-
-        this.appearance_typesetting_controls := []
-        this.appearance_font_controls := []
-        this.appearance_preedit_controls := []
-        this.appearance_typesetting_created := false
-        this.appearance_tabs.UseTab()
-
-        this.appearance_color_controls := [
-            this.appearance_target_label,
-            this.appearance_target,
-            this.appearance_follow_light,
-            this.appearance_list,
-            this.appearance_add,
-            this.appearance_copy,
-            this.appearance_edit,
-            this.appearance_delete,
-            this.appearance_use,
-            this.appearance_details,
-        ]
-        if initial_dark_mode {
-            this.appearance_color_controls.InsertAt(
-                1,
-                this.appearance_current_header,
-                this.appearance_name_header,
-                this.appearance_id_header,
-                this.appearance_source_header
-            )
-        }
-        this.appearance_status := this.AddText(
-            Format("x230 y{} w570 h20 Hidden", appearance_layout.status_y),
-            ""
-        )
-        this.appearance_page := RabbitAppearanceSettingsPage(
-            this,
-            workflow,
-            preview_factory
-        )
-        this.ApplyAppearanceConfigToolTips()
+        this.appearance_page := RabbitAppearanceSettingsPage(this, workflow, preview_factory)
 
         this.placeholder := this.AddGroupBox("x230 y136 w570 h290", RabbitI18n.Text("controls.page_content"))
         this.placeholder_text := this.AddText(
@@ -393,24 +257,6 @@ class RabbitSettingsWindow extends Gui {
             }
         }
         return 0
-    }
-
-    ApplyAppearanceConfigToolTips() {
-        RabbitConfigToolTip.Apply("rabbit", "style/color_scheme_dark", this.appearance_follow_light)
-        this.UpdateAppearanceColorSchemeToolTips()
-    }
-
-    UpdateAppearanceColorSchemeToolTips() {
-        local color_scheme_id := "<方案 ID>"
-        local row := this.appearance_list.GetNext(0)
-        local style_path := this.appearance_target.Value = 2 ? "style/color_scheme_dark" : "style/color_scheme"
-        if row {
-            color_scheme_id := this.appearance_list.GetText(row, 3)
-        }
-        RabbitConfigToolTip.Apply("rabbit", style_path,
-            this.appearance_target_label, this.appearance_target, this.appearance_use)
-        RabbitConfigToolTip.Apply("rabbit", "preset_color_schemes/" . color_scheme_id, this.appearance_list,
-            this.appearance_add, this.appearance_copy, this.appearance_edit, this.appearance_delete)
     }
 
     EnsurePageControls(index) {
@@ -455,12 +301,7 @@ class RabbitSettingsWindow extends Gui {
         local path
         switch index {
             case 1:
-                this.window_theme.RegisterSurface(
-                    this.appearance_current_header,
-                    this.appearance_name_header,
-                    this.appearance_id_header,
-                    this.appearance_source_header
-                )
+                this.appearance_page.RegisterTheme(this.window_theme)
             case 2:
                 this.window_theme.RegisterMuted(
                     this.switcher_schema_help,
@@ -1159,495 +1000,6 @@ class RabbitSettingsWindow extends Gui {
         this.operation_status := this.AddText("x254 y302 w520 h28 Hidden", "")
     }
 
-    EnsureAppearanceTypesettingControls() {
-        local appearance_layout, controls_elapsed, controls_started_at := A_TickCount
-        local loading, populate_elapsed, populate_started_at, theme_elapsed, theme_started_at
-        if this.appearance_typesetting_created {
-            return false
-        }
-        appearance_layout := RabbitSettingsWindow.CalculateAppearanceLayout(this.initial_dark_mode)
-        this.appearance_tabs.UseTab(2)
-        this.appearance_font_label := this.AddText("x260 y196 w72 h22 Hidden",
-            RabbitI18n.Text("controls.candidate_font"))
-        this.appearance_font := this.AddComboBox("x334 y192 w320 r10 Hidden", [])
-        this.appearance_font.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_font.OnCommand(
-            RabbitAppearanceSettingsPage.CBN_DROPDOWN,
-            (*) => this.appearance_page.LoadFontChoices(this.appearance_font)
-        )
-        this.appearance_font_point_label := this.AddText("x664 y196 w42 h22 Hidden",
-            RabbitI18n.Text("controls.font_size"))
-        this.appearance_font_point := this.AddEdit("x708 y192 w58 r1 Number -Multi Hidden")
-        this.appearance_font_point.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_preedit_font_label := this.AddText("x260 y226 w72 h22 Hidden",
-            RabbitI18n.Text("controls.preedit_font"))
-        this.appearance_preedit_font := this.AddComboBox("x334 y222 w432 r10 Hidden", [])
-        this.appearance_preedit_font.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_preedit_font.OnCommand(
-            RabbitAppearanceSettingsPage.CBN_DROPDOWN,
-            (*) => this.appearance_page.LoadFontChoices(this.appearance_preedit_font)
-        )
-        this.appearance_label_font_label := this.AddText("x260 y256 w72 h22 Hidden", RabbitI18n.Text("controls.labels"))
-        this.appearance_label_font := this.AddComboBox("x334 y252 w320 r10 Hidden", [])
-        this.appearance_label_font.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_label_font.OnCommand(
-            RabbitAppearanceSettingsPage.CBN_DROPDOWN,
-            (*) => this.appearance_page.LoadFontChoices(this.appearance_label_font)
-        )
-        this.appearance_label_font_point_label := this.AddText("x664 y268 w42 h22 Hidden",
-            RabbitI18n.Text("controls.font_size"))
-        this.appearance_label_font_point := this.AddEdit("x708 y252 w58 r1 Number -Multi Hidden")
-        this.appearance_label_font_point.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_comment_font_label := this.AddText("x260 y286 w72 h22 Hidden",
-            RabbitI18n.Text("controls.comment_font"))
-        this.appearance_comment_font := this.AddComboBox("x334 y282 w320 r10 Hidden", [])
-        this.appearance_comment_font.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_comment_font.OnCommand(
-            RabbitAppearanceSettingsPage.CBN_DROPDOWN,
-            (*) => this.appearance_page.LoadFontChoices(this.appearance_comment_font)
-        )
-        this.appearance_comment_font_point_label := this.AddText("x664 y304 w42 h22 Hidden",
-            RabbitI18n.Text("controls.font_size"))
-        this.appearance_comment_font_point := this.AddEdit("x708 y282 w58 r1 Number -Multi Hidden")
-        this.appearance_comment_font_point.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_label_format_label := this.AddText("x260 y316 w72 h22 Hidden",
-            RabbitI18n.Text("controls.label_format"))
-        this.appearance_label_format := this.AddEdit("x334 y312 w288 r1 -Multi Hidden")
-        this.appearance_label_format.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_advanced_font := this.AddButton(
-            "x634 y310 w132 h30 Hidden",
-            RabbitI18n.Text("controls.advanced_fonts")
-        )
-        this.appearance_advanced_font.OnEvent("Click", (*) => this.OpenAdvancedFontSettings())
-
-        this.appearance_tabs.UseTab(3)
-        this.appearance_layout_type_label := this.AddText("x260 y382 w72 h22 Hidden",
-            RabbitI18n.Text("controls.candidate_layout"))
-        this.appearance_layout_type := this.AddDropDownList(
-            "x334 y378 w160 Choose1 Hidden",
-            [RabbitI18n.Text("controls.stacked"), RabbitI18n.Text("controls.flow"), RabbitI18n.Text("controls.vertical")]
-        )
-        this.appearance_layout_type.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_align_type_label := this.AddText("x510 y382 w72 h22 Hidden",
-            RabbitI18n.Text("controls.alignment"))
-        this.appearance_align_type := this.AddDropDownList(
-            "x584 y378 w182 Choose1 Hidden",
-            [RabbitI18n.Text("controls.top"), RabbitI18n.Text("controls.center"), RabbitI18n.Text("controls.bottom")]
-        )
-        this.appearance_align_type.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_margin_x_label := this.AddText("x260 y410 w112 h22 Hidden",
-            RabbitI18n.Text("controls.margin_x"))
-        this.appearance_margin_x := this.AddEdit("x374 y406 w80 r1 Number -Multi Hidden")
-        this.appearance_margin_x.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_margin_y_label := this.AddText("x478 y410 w112 h22 Hidden",
-            RabbitI18n.Text("controls.margin_y"))
-        this.appearance_margin_y := this.AddEdit("x592 y406 w80 r1 Number -Multi Hidden")
-        this.appearance_margin_y.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_tabs.UseTab(4)
-        this.appearance_preedit_margin_x_label := this.AddText("x260 y438 w112 h22 Hidden",
-            RabbitI18n.Text("controls.preedit_margin_x"))
-        this.appearance_preedit_margin_x := this.AddEdit("x374 y434 w80 r1 Number -Multi Hidden")
-        this.appearance_preedit_margin_x.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_preedit_margin_y_label := this.AddText("x478 y438 w112 h22 Hidden",
-            RabbitI18n.Text("controls.preedit_margin_y"))
-        this.appearance_preedit_margin_y := this.AddEdit("x592 y434 w80 r1 Number -Multi Hidden")
-        this.appearance_preedit_margin_y.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_tabs.UseTab(3)
-        this.appearance_candidate_padding_x_label := this.AddText(
-            "x260 y466 w112 h22 Hidden",
-            RabbitI18n.Text("controls.padding_x")
-        )
-        this.appearance_candidate_padding_x := this.AddEdit("x374 y462 w80 r1 Number -Multi Hidden")
-        this.appearance_candidate_padding_x.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_candidate_padding_y_label := this.AddText(
-            "x478 y466 w112 h22 Hidden",
-            RabbitI18n.Text("controls.padding_y")
-        )
-        this.appearance_candidate_padding_y := this.AddEdit("x592 y462 w80 r1 Number -Multi Hidden")
-        this.appearance_candidate_padding_y.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_candidate_spacing_label := this.AddText("x260 y494 w72 h22 Hidden",
-            RabbitI18n.Text("controls.spacing"))
-        this.appearance_candidate_spacing := this.AddEdit("x334 y490 w120 r1 Number -Multi Hidden")
-        this.appearance_candidate_spacing.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_border_width_label := this.AddText("x478 y494 w72 h22 Hidden",
-            RabbitI18n.Text("controls.border"))
-        this.appearance_border_width := this.AddEdit("x552 y490 w120 r1 Number -Multi Hidden")
-        this.appearance_border_width.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_corner_radius_label := this.AddText("x260 y522 w72 h22 Hidden",
-            RabbitI18n.Text("controls.corner"))
-        this.appearance_corner_radius := this.AddEdit("x334 y518 w120 r1 Number -Multi Hidden")
-        this.appearance_corner_radius.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_round_corner_label := this.AddText("x478 y522 w112 h22 Hidden",
-            RabbitI18n.Text("controls.round_corner"))
-        this.appearance_round_corner := this.AddEdit("x592 y518 w80 r1 Number -Multi Hidden")
-        this.appearance_round_corner.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_tabs.UseTab(4)
-        this.appearance_preedit_border_width_label := this.AddText("x260 y550 w92 h22 Hidden",
-            RabbitI18n.Text("controls.preedit_border_width"))
-        this.appearance_preedit_border_width := this.AddEdit("x356 y546 w58 r1 Number -Multi Hidden")
-        this.appearance_preedit_border_width.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_preedit_corner_radius_label := this.AddText("x428 y550 w92 h22 Hidden",
-            RabbitI18n.Text("controls.preedit_corner_radius"))
-        this.appearance_preedit_corner_radius := this.AddEdit("x524 y546 w58 r1 Number -Multi Hidden")
-        this.appearance_preedit_corner_radius.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_preedit_round_corner_label := this.AddText("x596 y550 w92 h22 Hidden",
-            RabbitI18n.Text("controls.preedit_round_corner"))
-        this.appearance_preedit_round_corner := this.AddEdit("x692 y546 w58 r1 Number -Multi Hidden")
-        this.appearance_preedit_round_corner.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_tabs.UseTab(3)
-        this.appearance_min_width_label := this.AddText("x260 y578 w112 h22 Hidden",
-            RabbitI18n.Text("controls.min_width"))
-        this.appearance_min_width := this.AddEdit("x374 y574 w80 r1 Number -Multi Hidden")
-        this.appearance_min_width.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_min_height_label := this.AddText("x478 y578 w112 h22 Hidden",
-            RabbitI18n.Text("controls.min_height"))
-        this.appearance_min_height := this.AddEdit("x592 y574 w80 r1 Number -Multi Hidden")
-        this.appearance_min_height.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_flow_rows_label := this.AddText("x260 y606 w72 h22 Hidden",
-            RabbitI18n.Text("controls.flow_rows"))
-        this.appearance_flow_rows := this.AddEdit("x334 y602 w120 r1 Number -Multi Hidden")
-        this.appearance_flow_rows.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_vertical_direction := this.AddCheckbox(
-            "x478 y604 w288 h24 Hidden",
-            RabbitI18n.Text("controls.vertical_ltr")
-        )
-        this.appearance_vertical_direction.OnEvent("Click", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_tabs.UseTab(4)
-        this.appearance_preedit_type_label := this.AddText("x260 y634 w112 h22 Hidden",
-            RabbitI18n.Text("controls.preedit_type"))
-        this.appearance_preedit_type := this.AddDropDownList(
-            "x374 y630 w180 Choose1 Hidden",
-            [RabbitI18n.Text("controls.preedit_composition"), RabbitI18n.Text("controls.preedit_preview")]
-        )
-        this.appearance_preedit_type.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_floating_preedit := this.AddCheckbox(
-            "x260 y634 w190 h24 Hidden",
-            RabbitI18n.Text("controls.floating_preedit")
-        )
-        this.appearance_floating_preedit.OnEvent("Click", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_floating_opacity_label := this.AddText("x478 y636 w72 h22 Hidden",
-            RabbitI18n.Text("controls.opacity"))
-        this.appearance_floating_opacity := this.AddEdit("x552 y632 w60 r1 Number -Multi Hidden")
-        this.appearance_floating_opacity.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_floating_height_label := this.AddText("x628 y636 w72 h22 Hidden",
-            RabbitI18n.Text("controls.floating_height"))
-        this.appearance_floating_height := this.AddEdit("x702 y632 w64 r1 Number -Multi Hidden")
-        this.appearance_floating_height.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_tabs.UseTab(3)
-        this.appearance_shadow_radius_label := this.AddText("x260 y662 w72 h22 Hidden",
-            RabbitI18n.Text("controls.shadow_radius"))
-        this.appearance_shadow_radius := this.AddEdit("x334 y658 w80 r1 -Multi Hidden")
-        this.appearance_shadow_radius.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_shadow_offset_x_label := this.AddText("x424 y662 w72 h22 Hidden",
-            RabbitI18n.Text("controls.shadow_x"))
-        this.appearance_shadow_offset_x := this.AddEdit("x498 y658 w80 r1 -Multi Hidden")
-        this.appearance_shadow_offset_x.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_shadow_offset_y_label := this.AddText("x588 y662 w72 h22 Hidden",
-            RabbitI18n.Text("controls.shadow_y"))
-        this.appearance_shadow_offset_y := this.AddEdit("x662 y658 w80 r1 -Multi Hidden")
-        this.appearance_shadow_offset_y.OnEvent("Change", (*) => this.OnAppearanceControlsChanged())
-        this.appearance_tabs.UseTab()
-        this.appearance_typesetting_controls := [
-            this.appearance_font_label,
-            this.appearance_font,
-            this.appearance_font_point_label,
-            this.appearance_font_point,
-            this.appearance_preedit_font_label,
-            this.appearance_preedit_font,
-            this.appearance_label_font_label,
-            this.appearance_label_font,
-            this.appearance_label_font_point_label,
-            this.appearance_label_font_point,
-            this.appearance_comment_font_label,
-            this.appearance_comment_font,
-            this.appearance_comment_font_point_label,
-            this.appearance_comment_font_point,
-            this.appearance_label_format_label,
-            this.appearance_label_format,
-            this.appearance_advanced_font,
-            this.appearance_layout_type_label,
-            this.appearance_layout_type,
-            this.appearance_align_type_label,
-            this.appearance_align_type,
-            this.appearance_margin_x_label,
-            this.appearance_margin_x,
-            this.appearance_margin_y_label,
-            this.appearance_margin_y,
-            this.appearance_preedit_margin_x_label,
-            this.appearance_preedit_margin_x,
-            this.appearance_preedit_margin_y_label,
-            this.appearance_preedit_margin_y,
-            this.appearance_candidate_padding_x_label,
-            this.appearance_candidate_padding_x,
-            this.appearance_candidate_padding_y_label,
-            this.appearance_candidate_padding_y,
-            this.appearance_candidate_spacing_label,
-            this.appearance_candidate_spacing,
-            this.appearance_shadow_radius_label,
-            this.appearance_shadow_radius,
-            this.appearance_shadow_offset_x_label,
-            this.appearance_shadow_offset_x,
-            this.appearance_shadow_offset_y_label,
-            this.appearance_shadow_offset_y,
-            this.appearance_border_width_label,
-            this.appearance_border_width,
-            this.appearance_corner_radius_label,
-            this.appearance_corner_radius,
-            this.appearance_round_corner_label,
-            this.appearance_round_corner,
-            this.appearance_preedit_border_width_label,
-            this.appearance_preedit_border_width,
-            this.appearance_preedit_corner_radius_label,
-            this.appearance_preedit_corner_radius,
-            this.appearance_preedit_round_corner_label,
-            this.appearance_preedit_round_corner,
-            this.appearance_min_width_label,
-            this.appearance_min_width,
-            this.appearance_min_height_label,
-            this.appearance_min_height,
-            this.appearance_flow_rows_label,
-            this.appearance_flow_rows,
-            this.appearance_vertical_direction,
-            this.appearance_preedit_type_label,
-            this.appearance_preedit_type,
-            this.appearance_floating_preedit,
-            this.appearance_floating_opacity_label,
-            this.appearance_floating_opacity,
-            this.appearance_floating_height_label,
-            this.appearance_floating_height,
-        ]
-        this.ApplyAppearanceTypesettingConfigToolTips()
-        this.LayoutPreeditControls()
-        controls_elapsed := A_TickCount - controls_started_at
-        this.appearance_typesetting_created := true
-        populate_started_at := A_TickCount
-        if this.appearance_page.settings {
-            loading := this.appearance_page.loading
-            this.appearance_page.loading := true
-            try {
-                this.appearance_page.PopulateStyle(this.appearance_page.style)
-            } finally {
-                this.appearance_page.loading := loading
-            }
-            this.appearance_page.UpdateConditionalControls()
-        }
-        populate_elapsed := A_TickCount - populate_started_at
-        theme_started_at := A_TickCount
-        if HasProp(this, "window_theme") && this.window_theme {
-            this.window_theme.Apply()
-        }
-        theme_elapsed := A_TickCount - theme_started_at
-        RabbitDebug(
-            Format(
-                "typesetting controls initialized: total_ms={} create_ms={} populate_ms={} theme_ms={}",
-                A_TickCount - controls_started_at,
-                controls_elapsed,
-                populate_elapsed,
-                theme_elapsed
-            ),
-            Format("RabbitSettingsWindow.ahk:{}", A_LineNumber),
-            1
-        )
-        return true
-    }
-
-    ApplyAppearanceTypesettingConfigToolTips() {
-        local controls, label_name, name, path
-        for name, path in Map(
-            "font", "style/font_face",
-            "font_point", "style/font_point",
-            "preedit_font", "style/preedit_font_face",
-            "label_font", "style/label_font_face",
-            "label_font_point", "style/label_font_point",
-            "comment_font", "style/comment_font_face",
-            "comment_font_point", "style/comment_font_point",
-            "label_format", "style/label_format",
-            "layout_type", "style/layout/type",
-            "align_type", "style/layout/align_type",
-            "margin_x", "style/layout/margin_x",
-            "margin_y", "style/layout/margin_y",
-            "preedit_margin_x", "style/layout/preedit_margin_x",
-            "preedit_margin_y", "style/layout/preedit_margin_y",
-            "candidate_padding_x", "style/layout/candidate_padding_x",
-            "candidate_padding_y", "style/layout/candidate_padding_y",
-            "candidate_spacing", "style/layout/candidate_spacing",
-            "border_width", "style/layout/border_width",
-            "corner_radius", "style/layout/corner_radius",
-            "round_corner", "style/layout/round_corner",
-            "preedit_border_width", "style/layout/preedit_border_width",
-            "preedit_corner_radius", "style/layout/preedit_corner_radius",
-            "preedit_round_corner", "style/layout/preedit_round_corner",
-            "min_width", "style/layout/min_width",
-            "min_height", "style/layout/min_height",
-            "flow_rows", "style/layout/flow_rows",
-            "vertical_direction", "style/vertical_text_left_to_right",
-            "preedit_type", "style/preedit_type",
-            "floating_preedit", "style/floating_preedit",
-            "floating_opacity", "style/floating_preedit_opacity",
-            "floating_height", "style/floating_preedit_min_height",
-            "shadow_radius", "style/layout/shadow_radius",
-            "shadow_offset_x", "style/layout/shadow_offset_x",
-            "shadow_offset_y", "style/layout/shadow_offset_y"
-        ) {
-            controls := [this.%"appearance_" . name%]
-            label_name := "appearance_" . name . "_label"
-            if HasProp(this, label_name) {
-                controls.InsertAt(1, this.%label_name%)
-            }
-            RabbitConfigToolTip.Apply("rabbit", path, controls*)
-        }
-    }
-
-    LayoutPreeditControls() {
-        local name, pair, row, col, label, edit, width, measured, label_width := 112
-        local ctrl, y, preedit_handles := Map(), common_controls := []
-        for ctrl in this.appearance_typesetting_controls {
-            if ctrl.Type = "Edit" {
-                ctrl.Move(, , , 24)
-            }
-        }
-        local common_rows := [
-            ["margin_x", "margin_y"],
-            ["candidate_padding_x", "candidate_padding_y"],
-            ["candidate_spacing", "border_width"],
-            ["corner_radius", "round_corner"],
-            ["min_width", "min_height"]
-        ]
-        for name, y in Map("preedit_font", 232, "label_font", 268, "comment_font", 304, "label_format", 340) {
-            this.%"appearance_" . name . "_label"%.Move(, y)
-            this.%"appearance_" . name%.Move(, y - 4)
-        }
-        this.appearance_label_font_point.Move(, 264)
-        this.appearance_comment_font_point.Move(, 300)
-        this.appearance_advanced_font.Move(, 334)
-        this.LayoutFontControls()
-        this.appearance_layout_type_label.Move(, 196)
-        this.appearance_layout_type.Move(, 192)
-        this.appearance_align_type_label.Move(, 196)
-        this.appearance_align_type.Move(, 192)
-        for row, pair in common_rows {
-            for col, name in pair {
-                label := this.%"appearance_" . name . "_label"%
-                edit := this.%"appearance_" . name%
-                label.Move(, 232 + (row - 1) * 32)
-                edit.Move(, 228 + (row - 1) * 32)
-            }
-        }
-        for pair in common_rows {
-            for name in pair {
-                label := this.%"appearance_" . name . "_label"%
-                measured := this.AddText("Hidden", label.Text)
-                measured.GetPos(, , &width)
-                label_width := Max(label_width, width + 8)
-            }
-        }
-        for row, pair in common_rows {
-            for col, name in pair {
-                this.%"appearance_" . name . "_label"%.Move(260 + (col - 1) * 254, , label_width)
-                this.%"appearance_" . name%.Move(260 + (col - 1) * 254 + label_width, ,
-                    Max(48, 244 - label_width))
-            }
-        }
-        label_width := 112
-        this.appearance_flow_rows_label.Move(, 392)
-        this.appearance_flow_rows.Move(, 388)
-        this.appearance_vertical_direction.Move(, 390)
-        for name in ["shadow_radius", "shadow_offset_x", "shadow_offset_y"] {
-            this.%"appearance_" . name . "_label"%.Move(, 428)
-            this.%"appearance_" . name%.Move(, 424)
-        }
-        this.appearance_preedit_controls := [
-            this.appearance_preedit_type_label,
-            this.appearance_preedit_type,
-            this.appearance_floating_preedit,
-        ]
-        measured := this.AddText("Hidden", this.appearance_preedit_type_label.Text)
-        measured.GetPos(, , &width)
-        label_width := Max(112, width + 8)
-        this.appearance_preedit_type_label.Move(260, 196, label_width)
-        this.appearance_preedit_type.Move(260 + label_width, 192, Min(220, 506 - label_width))
-        this.appearance_floating_preedit.Move(260, 226, 506)
-        label_width := 112
-        local pairs := [
-            ["floating_opacity", "floating_height"],
-            ["preedit_margin_x", "preedit_margin_y"],
-            ["preedit_border_width", "preedit_corner_radius"],
-            ["preedit_round_corner"]
-        ]
-        for pair in pairs {
-            for name in pair {
-                label := this.%"appearance_" . name . "_label"%
-                measured := this.AddText("Hidden", label.Text)
-                measured.GetPos(, , &width)
-                label_width := Max(label_width, width + 8)
-            }
-        }
-        for row, pair in pairs {
-            for col, name in pair {
-                label := this.%"appearance_" . name . "_label"%
-                edit := this.%"appearance_" . name%
-                label.Move(260 + (col - 1) * 254, 260 + (row - 1) * 28, label_width, 22)
-                edit.Move(260 + (col - 1) * 254 + label_width, 256 + (row - 1) * 28,
-                    Max(48, 244 - label_width))
-                this.appearance_preedit_controls.Push(label, edit)
-            }
-        }
-        this.appearance_tabs.UseTab(4)
-        this.appearance_preedit_hint := this.AddText("x260 y380 w510 h32 Hidden",
-            RabbitI18n.Text("controls.preedit_hint"))
-        this.appearance_tabs.UseTab()
-        this.appearance_preedit_controls.Push(this.appearance_preedit_hint)
-        for ctrl in this.appearance_preedit_controls {
-            preedit_handles[ctrl.Hwnd] := true
-        }
-        for ctrl in this.appearance_typesetting_controls {
-            if !preedit_handles.Has(ctrl.Hwnd) {
-                common_controls.Push(ctrl)
-            }
-        }
-        ; Font controls precede the first layout label in creation order.
-        local collecting_fonts := true
-        this.appearance_typesetting_controls := []
-        for ctrl in common_controls {
-            if ctrl = this.appearance_layout_type_label {
-                collecting_fonts := false
-            }
-            if collecting_fonts {
-                this.appearance_font_controls.Push(ctrl)
-            } else {
-                this.appearance_typesetting_controls.Push(ctrl)
-            }
-        }
-    }
-
-    LayoutFontControls() {
-        local name, label, measured, width, label_width := 72, size_width, button_width, input_x
-        ; Measure localized text with the dialog font rather than assuming Chinese label lengths.
-        for name in ["font", "preedit_font", "label_font", "comment_font", "label_format"] {
-            label := this.%"appearance_" . name . "_label"%
-            measured := this.AddText("Hidden", label.Text)
-            measured.GetPos(, , &width)
-            label_width := Max(label_width, width + 8)
-        }
-        input_x := 260 + label_width
-        measured := this.AddText("Hidden", this.appearance_font_point_label.Text)
-        measured.GetPos(, , &width)
-        size_width := Max(42, width + 8)
-        for name in ["font_point", "label_font_point", "comment_font_point"] {
-            this.%"appearance_" . name . "_label"%.Move(708 - size_width, , size_width)
-        }
-        for name in ["font", "preedit_font", "label_font", "comment_font", "label_format"] {
-            this.%"appearance_" . name . "_label"%.Move(260, , label_width)
-            this.%"appearance_" . name%.Move(input_x, ,
-                (name = "preedit_font" ? 766 : 698 - size_width) - input_x)
-        }
-        measured := this.AddText("Hidden", this.appearance_advanced_font.Text)
-        measured.GetPos(, , &width)
-        button_width := Max(180, width + 32)
-        this.appearance_advanced_font.Move(766 - button_width, , button_width)
-        this.appearance_label_format.Move(input_x, , 754 - button_width - input_x)
-    }
-
     AddAsciiSwitchControl(key, label, x, y) {
         local labels := key = "Caps_Lock"
             ? RabbitSettingsWindow.CAPS_LOCK_ACTION_LABELS
@@ -1705,7 +1057,7 @@ class RabbitSettingsWindow extends Gui {
         this.SetPlaceholderVisible(
             index != 1 && index != 2 && index != 3 && index != 4 && index != 5 && index != 6 && index != 7
         )
-        this.SetAppearanceVisible(index = 1)
+        this.appearance_page.SetVisible(index = 1)
         this.SetSwitcherVisible(index = 2)
         this.SetBehaviorVisible(index = 3)
         this.SetApplicationVisible(index = 4)
@@ -1733,9 +1085,9 @@ class RabbitSettingsWindow extends Gui {
 
     LoadPageSettings(index) {
         if index = 1 {
-            this.EnsureAppearanceSettings()
+            this.appearance_page.EnsureSettings()
             if this.window_shown {
-                this.PreviewAppearance()
+                this.appearance_page.RenderPreview()
             }
         } else if index = 2 {
             this.EnsureSwitcherSettings()
@@ -1774,7 +1126,7 @@ class RabbitSettingsWindow extends Gui {
             index := this.selected_page
         }
         if index = 1 {
-            return RabbitSettingsWindow.APPEARANCE_HEIGHT
+            return RabbitAppearanceSettingsPage.HEIGHT
         }
         if index = 2 {
             return RabbitSettingsWindow.SWITCHER_HEIGHT
@@ -1822,21 +1174,6 @@ class RabbitSettingsWindow extends Gui {
     SetPlaceholderVisible(visible) {
         this.placeholder.Visible := visible
         this.placeholder_text.Visible := visible
-    }
-
-    SetAppearanceVisible(visible) {
-        this.appearance_page.SetVisible(visible)
-    }
-
-    SetAppearanceTabControlsVisible(visible) {
-        this.appearance_page.SetTabControlsVisible(visible)
-    }
-
-    OnAppearanceTabChanged() {
-        if this.appearance_tabs.Value >= 2 {
-            this.EnsureAppearanceTypesettingControls()
-        }
-        this.appearance_page.OnTabChanged()
     }
 
     SetSwitcherVisible(visible) {
@@ -2000,84 +1337,6 @@ class RabbitSettingsWindow extends Gui {
         return this.RunOwnedDialog(FileSelect.Bind(options, root_dir_or_file, title, filter))
     }
 
-    EnsureAppearanceSettings() {
-        return this.appearance_page.EnsureSettings()
-    }
-
-    CreateAppearancePreview() {
-        this.appearance_page.CreatePreview()
-    }
-
-    PopulateAppearanceSettings() {
-        this.appearance_page.PopulateSettings()
-        if this.window_shown {
-            this.PreviewAppearance()
-        }
-    }
-
-    PopulateAppearanceColorList() {
-        this.appearance_page.PopulateColorList()
-    }
-
-    PopulateAppearanceStyle(style) {
-        this.EnsureAppearanceTypesettingControls()
-        this.appearance_page.PopulateStyle(style)
-    }
-
-    SetAppearanceFontValue(ctrl, value) {
-        this.appearance_page.SetFontValue(ctrl, value)
-    }
-
-    static GetInstalledFontFaces() {
-        return RabbitAppearanceSettingsPage.GetInstalledFontFaces()
-    }
-
-    OnAppearanceTargetChange() {
-        this.appearance_page.OnTargetChange()
-        this.UpdateAppearanceColorSchemeToolTips()
-    }
-
-    OnAppearanceSelectionChange() {
-        this.appearance_page.OnSelectionChange()
-        this.UpdateAppearanceColorSchemeToolTips()
-    }
-
-    ShowAppearanceDetails(index) {
-        this.appearance_page.ShowDetails(index)
-    }
-
-    OnAppearanceControlsChanged() {
-        this.appearance_page.OnControlsChanged()
-    }
-
-    OpenAdvancedFontSettings() {
-        return this.appearance_page.OpenAdvancedFontSettings()
-    }
-
-    UpdateAppearanceConditionalControls() {
-        this.appearance_page.UpdateConditionalControls()
-    }
-
-    MarkAppearanceDirty() {
-        this.appearance_page.MarkDirty()
-    }
-
-    GetAppearanceValues() {
-        return this.appearance_page.GetValues()
-    }
-
-    ReadAppearanceNumber(ctrl, name, minimum, maximum) {
-        return this.appearance_page.ReadNumber(ctrl, name, minimum, maximum)
-    }
-
-    FindAppearancePreset(color_scheme_id) {
-        return this.appearance_page.FindPreset(color_scheme_id)
-    }
-
-    PreviewAppearance(values := 0) {
-        return this.appearance_page.RenderPreview(values)
-    }
-
     GetAppearancePreviewLabels() {
         local labels := []
         if HasProp(this, "menu_labels_values") {
@@ -2161,10 +1420,10 @@ class RabbitSettingsWindow extends Gui {
         }
         if this.appearance_page.dirty {
             try {
-                appearance_values := this.GetAppearanceValues()
+                appearance_values := this.appearance_page.GetValues()
             } catch as err {
                 this.SelectPage(1)
-                this.appearance_status.Value := err.Message
+                this.appearance_page.status.Value := err.Message
                 return false
             }
             deployment_plan.RequireRabbitConfig()
@@ -2202,7 +1461,7 @@ class RabbitSettingsWindow extends Gui {
         try {
             if this.appearance_page.dirty && !this.appearance_page.Save(appearance_values) {
                 this.SelectPage(1)
-                this.appearance_status.Value := RabbitI18n.Text("controls.appearance_save_error")
+                this.appearance_page.status.Value := RabbitI18n.Text("controls.appearance_save_error")
                 return false
             }
             if this.switcher_dirty {
@@ -2238,9 +1497,7 @@ class RabbitSettingsWindow extends Gui {
             }
 
             if this.appearance_page.dirty {
-                this.appearance_page.dirty := false
-                this.appearance_page.selection_dirty := false
-                this.appearance_status.Value := RabbitI18n.Text("controls.appearance_saved")
+                this.appearance_page.AcceptSave()
             }
             if this.switcher_dirty {
                 this.switcher_dirty := false
@@ -4300,7 +3557,7 @@ class RabbitSettingsWindow extends Gui {
         if this.initial_page_load_pending {
             SetTimer(this.initial_page_load_callback, -1)
         } else if this.selected_page = 1 {
-            this.PreviewAppearance()
+            this.appearance_page.RenderPreview()
         }
     }
 
@@ -4521,10 +3778,7 @@ class RabbitSettingsWindow extends Gui {
                 application_dirty: this.application_dirty,
                 rime_depot_dirty: this.rime_depot_dirty
             }
-            if this.appearance_page && this.appearance_page.settings {
-                this.appearance_page.settings.Dispose()
-                this.appearance_page.settings := 0
-            }
+            this.appearance_page.DetachModel()
             if this.switcher_model {
                 this.switcher_model.Dispose()
                 this.switcher_model := 0
@@ -4557,18 +3811,13 @@ class RabbitSettingsWindow extends Gui {
             return
         }
         this.workflow := workflow
-        if this.appearance_page {
-            this.appearance_page.workflow := workflow
-        }
         this.maintenance_active := false
         this.parent_operation_busy := false
         this.Opt("-Disabled")
         local draft := this.maintenance_draft
         this.maintenance_draft := 0
         try {
-            if draft && draft.appearance_dirty && this.appearance_page {
-                this.appearance_page.settings := workflow.CreateUIStyleSettings()
-            }
+            this.appearance_page.Resume(workflow, draft && draft.appearance_dirty)
             if draft && draft.switcher_dirty {
                 this.switcher_model := workflow.CreateSwitcherSettingsModel()
             }
@@ -4630,7 +3879,7 @@ class RabbitSettingsWindow extends Gui {
         local x, y, tab := 0
         WinGetPos(&x, &y, , , "ahk_id " . this.Hwnd)
         switch this.selected_page {
-            case 1: tab := this.appearance_tabs.Value
+            case 1: tab := this.appearance_page.SelectedTab()
             case 2: tab := this.switcher_tabs.Value
             case 3: tab := this.behavior_tabs.Value
         }
@@ -4644,8 +3893,7 @@ class RabbitSettingsWindow extends Gui {
         }
         switch this.selected_page {
             case 1:
-                this.appearance_tabs.Choose(state.tab)
-                this.OnAppearanceTabChanged()
+                this.appearance_page.SelectTab(state.tab)
             case 2:
                 this.switcher_tabs.Choose(state.tab)
                 this.OnSwitcherTabChanged()

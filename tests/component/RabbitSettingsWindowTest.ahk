@@ -135,9 +135,9 @@ TestSettingsWindowUsesPageSpecificHeights() {
 }
 
 TestAppearanceColorLayoutGrowsWithPage() {
-    local compact := RabbitSettingsWindow.CalculateAppearanceLayout(false, 660)
-    local expanded := RabbitSettingsWindow.CalculateAppearanceLayout(false, 724)
-    local dark := RabbitSettingsWindow.CalculateAppearanceLayout(true, 724)
+    local compact := RabbitAppearanceSettingsPage.CalculateLayout(false, 660)
+    local expanded := RabbitAppearanceSettingsPage.CalculateLayout(false, 724)
+    local dark := RabbitAppearanceSettingsPage.CalculateLayout(true, 724)
     AssertEqual(64, expanded.tabs_height - compact.tabs_height,
         "The appearance tabs did not grow with the page.")
     AssertEqual(64, expanded.color_list_height - compact.color_list_height,
@@ -204,9 +204,9 @@ TestSettingsWindowSavesAppearanceSettings() {
     local window := RabbitSettingsWindow(workflow)
     try {
         AssertEqual(2, window.appearance_page.presets.Length, "The appearance page showed the wrong preset count.")
-        AssertEqual(1, window.appearance_list.GetNext(0), "The appearance page did not select the active preset.")
-        window.appearance_list.Modify(2, "Select Focus")
-        window.OnAppearanceSelectionChange()
+        AssertEqual(1, window.appearance_page.list.GetNext(0), "The appearance page did not select the active preset.")
+        window.appearance_page.list.Modify(2, "Select Focus")
+        window.appearance_page.OnSelectionChange()
         window.appearance_page.UseSelectedColorScheme()
         AssertTrue(window.ApplyAllPendingSettings(), "The appearance page failed to save valid settings.")
     } finally {
@@ -226,20 +226,20 @@ TestSettingsWindowExposesAppearanceControls() {
     local font_edit_hwnd, font_group_width, height_label_width, layout_group_width, opacity_label_width, tabs_width
     local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls))
     try {
-        color_layout := RabbitSettingsWindow.CalculateAppearanceLayout(window.initial_dark_mode)
-        AssertEqual(1, window.appearance_tabs.Value, "The appearance page did not start on the color tab.")
-        AssertTrue(!window.appearance_typesetting_created,
+        color_layout := RabbitAppearanceSettingsPage.CalculateLayout(window.initial_dark_mode)
+        AssertEqual(1, window.appearance_page.tabs.Value, "The appearance page did not start on the color tab.")
+        AssertTrue(!window.appearance_page.typesetting_created,
             "The appearance page eagerly created its inactive typesetting controls.")
-        AssertTrue(!HasProp(window, "appearance_font"),
+        AssertTrue(!HasProp(window.appearance_page, "font"),
             "The inactive typesetting tab exposed controls before first use.")
         AssertTrue(
-            !HasProp(window, "appearance_preview_img"),
+            !HasProp(window.appearance_page, "preview_img"),
             "The appearance page retained its embedded bitmap preview."
         )
-        window.appearance_tabs.GetPos(, , &tabs_width)
-        window.appearance_list.GetPos(, &color_list_y, &color_list_width, &color_list_height)
-        window.appearance_add.GetPos(, &color_actions_y)
-        window.appearance_details.GetPos(, &color_details_y)
+        window.appearance_page.tabs.GetPos(, , &tabs_width)
+        window.appearance_page.list.GetPos(, &color_list_y, &color_list_width, &color_list_height)
+        window.appearance_page.add.GetPos(, &color_actions_y)
+        window.appearance_page.details.GetPos(, &color_details_y)
         AssertEqual(570, tabs_width, "The appearance tabs did not fill the main content width.")
         AssertTrue(color_list_width >= 500, "The color scheme list did not use the available width.")
         AssertEqual(color_layout.color_list_height, color_list_height,
@@ -248,105 +248,105 @@ TestSettingsWindowExposesAppearanceControls() {
             "The color scheme list did not stop before the action row.")
         AssertEqual(42, color_details_y - color_actions_y,
             "The color scheme details did not follow the action row.")
-        window.appearance_tabs.Choose(2)
-        window.OnAppearanceTabChanged()
-        AssertTrue(window.appearance_typesetting_created,
+        window.appearance_page.tabs.Choose(2)
+        window.appearance_page.OnTabChanged()
+        AssertTrue(window.appearance_page.typesetting_created,
             "The typesetting controls were not created when their tab was opened.")
-        AssertTrue(window.appearance_font.Visible, "The typography tab did not show font controls.")
-        AssertEqual("rabbit · style/font_face", RabbitConfigToolTip.GetText(window.appearance_font),
+        AssertTrue(window.appearance_page.font.Visible, "The typography tab did not show font controls.")
+        AssertEqual("rabbit · style/font_face", RabbitConfigToolTip.GetText(window.appearance_page.font),
             "The candidate-font control did not expose its configuration path.")
-        font_edit_hwnd := DllCall("User32\GetWindow", "Ptr", window.appearance_font.Hwnd, "UInt", 5, "Ptr")
+        font_edit_hwnd := DllCall("User32\GetWindow", "Ptr", window.appearance_page.font.Hwnd, "UInt", 5, "Ptr")
         AssertTrue(font_edit_hwnd, "The candidate-font combo box did not expose its editable child control.")
         AssertEqual("rabbit · style/font_face", RabbitConfigToolTip.GetTextByHwnd(window.Hwnd, font_edit_hwnd),
             "The candidate-font edit control did not expose its configuration path.")
-        AssertTrue(!window.appearance_list.Visible, "The typography tab left color controls visible.")
-        AssertEqual(0, GetComboBoxItemCount(window.appearance_font),
+        AssertTrue(!window.appearance_page.list.Visible, "The typography tab left color controls visible.")
+        AssertEqual(0, GetComboBoxItemCount(window.appearance_page.font),
             "The typography tab eagerly populated the candidate font list.")
-        AssertEqual(0, GetComboBoxItemCount(window.appearance_preedit_font),
+        AssertEqual(0, GetComboBoxItemCount(window.appearance_page.preedit_font),
             "The typography tab eagerly populated the preedit font list.")
-        AssertEqual(0, GetComboBoxItemCount(window.appearance_label_font),
+        AssertEqual(0, GetComboBoxItemCount(window.appearance_page.label_font),
             "The typography tab eagerly populated the label font list.")
-        AssertEqual(0, GetComboBoxItemCount(window.appearance_comment_font),
+        AssertEqual(0, GetComboBoxItemCount(window.appearance_page.comment_font),
             "The typography tab eagerly populated the comment font list.")
-        window.appearance_tabs.GetPos(, , &font_group_width)
-        window.appearance_tabs.GetPos(, , &layout_group_width)
+        window.appearance_page.tabs.GetPos(, , &font_group_width)
+        window.appearance_page.tabs.GetPos(, , &layout_group_width)
         AssertTrue(font_group_width >= 530, "The font group did not fill the appearance tab.")
         AssertTrue(layout_group_width >= 530, "The layout group did not fill the appearance tab.")
-        window.appearance_floating_opacity_label.GetPos(, , &opacity_label_width)
-        window.appearance_floating_height_label.GetPos(, , &height_label_width)
+        window.appearance_page.floating_opacity_label.GetPos(, , &opacity_label_width)
+        window.appearance_page.floating_height_label.GetPos(, , &height_label_width)
         AssertTrue(opacity_label_width >= 72, "The floating opacity label remained too narrow.")
         AssertTrue(height_label_width >= 72, "The floating height label remained too narrow.")
-        window.appearance_tabs.Choose(3)
-        window.OnAppearanceTabChanged()
-        window.appearance_shadow_radius.Value := 8
-        window.appearance_shadow_offset_x.Value := -4
-        window.appearance_shadow_offset_y.Value := 3
-        local shadow_values := window.GetAppearanceValues()
+        window.appearance_page.tabs.Choose(3)
+        window.appearance_page.OnTabChanged()
+        window.appearance_page.shadow_radius.Value := 8
+        window.appearance_page.shadow_offset_x.Value := -4
+        window.appearance_page.shadow_offset_y.Value := 3
+        local shadow_values := window.appearance_page.GetValues()
         AssertEqual(8, shadow_values["shadow_radius"], "The radius control was not read.")
         AssertEqual(-4, shadow_values["shadow_offset_x"], "The offset control rejected negative values.")
         local shadow_y, shadow_h, group_y, group_h
-        window.appearance_shadow_radius.GetPos(, &shadow_y, , &shadow_h)
-        window.appearance_tabs.GetPos(, &group_y, , &group_h)
+        window.appearance_page.shadow_radius.GetPos(, &shadow_y, , &shadow_h)
+        window.appearance_page.tabs.GetPos(, &group_y, , &group_h)
         AssertTrue(shadow_y + shadow_h <= group_y + group_h, "Shadow controls overflowed the layout group.")
 
         AssertEqual(
             "候选及高亮圆角：",
-            window.appearance_round_corner_label.Text,
+            window.appearance_page.round_corner_label.Text,
             "The candidate and highlight corner label is inaccurate."
         )
-        AssertEqual("窗口水平边距：", window.appearance_margin_x_label.Text,
+        AssertEqual("窗口水平边距：", window.appearance_page.margin_x_label.Text,
             "The horizontal margin label is unclear.")
-        AssertEqual("窗口垂直边距：", window.appearance_margin_y_label.Text,
+        AssertEqual("窗口垂直边距：", window.appearance_page.margin_y_label.Text,
             "The vertical margin label is unclear.")
-        AssertEqual("水平边距：", window.appearance_preedit_margin_x_label.Text,
+        AssertEqual("水平边距：", window.appearance_page.preedit_margin_x_label.Text,
             "The preedit horizontal margin control is missing.")
-        AssertEqual("垂直边距：", window.appearance_preedit_margin_y_label.Text,
+        AssertEqual("垂直边距：", window.appearance_page.preedit_margin_y_label.Text,
             "The preedit vertical margin control is missing.")
-        AssertEqual("边框宽度：", window.appearance_preedit_border_width_label.Text,
+        AssertEqual("边框宽度：", window.appearance_page.preedit_border_width_label.Text,
             "The preedit border control is missing.")
-        AssertEqual("窗口圆角：", window.appearance_preedit_corner_radius_label.Text,
+        AssertEqual("窗口圆角：", window.appearance_page.preedit_corner_radius_label.Text,
             "The preedit corner control is missing.")
-        AssertEqual("高亮圆角：", window.appearance_preedit_round_corner_label.Text,
+        AssertEqual("高亮圆角：", window.appearance_page.preedit_round_corner_label.Text,
             "The preedit highlight corner control is missing.")
-        AssertEqual("预编辑内容：", window.appearance_preedit_type_label.Text,
+        AssertEqual("预编辑内容：", window.appearance_page.preedit_type_label.Text,
             "The preedit type control is missing.")
-        AssertEqual("候选水平内边距：", window.appearance_candidate_padding_x_label.Text,
+        AssertEqual("候选水平内边距：", window.appearance_page.candidate_padding_x_label.Text,
             "The horizontal candidate padding control is missing.")
-        AssertEqual("候选垂直内边距：", window.appearance_candidate_padding_y_label.Text,
+        AssertEqual("候选垂直内边距：", window.appearance_page.candidate_padding_y_label.Text,
             "The vertical candidate padding control is missing.")
-        AssertEqual("候选间距：", window.appearance_candidate_spacing_label.Text,
+        AssertEqual("候选间距：", window.appearance_page.candidate_spacing_label.Text,
             "The candidate spacing control is missing.")
-        AssertTrue(window.appearance_align_type.Enabled, "Stacked layout did not enable alignment.")
-        AssertTrue(window.appearance_min_width.Enabled, "Stacked layout did not enable its minimum width.")
-        AssertTrue(!window.appearance_min_height.Enabled, "Stacked layout enabled vertical text minimum height.")
+        AssertTrue(window.appearance_page.align_type.Enabled, "Stacked layout did not enable alignment.")
+        AssertTrue(window.appearance_page.min_width.Enabled, "Stacked layout did not enable its minimum width.")
+        AssertTrue(!window.appearance_page.min_height.Enabled, "Stacked layout enabled vertical text minimum height.")
 
-        window.appearance_layout_type.Choose(2)
-        window.OnAppearanceControlsChanged()
-        AssertTrue(window.appearance_align_type.Enabled, "Flow layout did not enable alignment.")
-        AssertTrue(window.appearance_flow_rows.Enabled, "Flow layout did not enable expanded pages.")
-        AssertTrue(!window.appearance_min_width.Enabled, "Flow layout enabled stacked minimum width.")
-        AssertTrue(!window.appearance_min_height.Enabled, "Flow layout enabled vertical text minimum height.")
+        window.appearance_page.layout_type.Choose(2)
+        window.appearance_page.OnControlsChanged()
+        AssertTrue(window.appearance_page.align_type.Enabled, "Flow layout did not enable alignment.")
+        AssertTrue(window.appearance_page.flow_rows.Enabled, "Flow layout did not enable expanded pages.")
+        AssertTrue(!window.appearance_page.min_width.Enabled, "Flow layout enabled stacked minimum width.")
+        AssertTrue(!window.appearance_page.min_height.Enabled, "Flow layout enabled vertical text minimum height.")
         AssertTrue(
-            !window.appearance_vertical_direction.Enabled,
+            !window.appearance_page.vertical_direction.Enabled,
             "Flow layout enabled the vertical text direction setting."
         )
 
-        window.appearance_layout_type.Choose(3)
-        window.OnAppearanceControlsChanged()
-        AssertTrue(!window.appearance_align_type.Enabled, "Vertical text layout enabled alignment.")
-        AssertTrue(!window.appearance_min_width.Enabled, "Vertical text layout enabled stacked minimum width.")
-        AssertTrue(window.appearance_min_height.Enabled, "Vertical text layout did not enable its minimum height.")
+        window.appearance_page.layout_type.Choose(3)
+        window.appearance_page.OnControlsChanged()
+        AssertTrue(!window.appearance_page.align_type.Enabled, "Vertical text layout enabled alignment.")
+        AssertTrue(!window.appearance_page.min_width.Enabled, "Vertical text layout enabled stacked minimum width.")
+        AssertTrue(window.appearance_page.min_height.Enabled, "Vertical text layout did not enable its minimum height.")
 
-        window.appearance_layout_type.Choose(2)
-        window.OnAppearanceControlsChanged()
+        window.appearance_page.layout_type.Choose(2)
+        window.appearance_page.OnControlsChanged()
 
-        window.appearance_tabs.Choose(4)
-        window.OnAppearanceTabChanged()
-        window.appearance_preedit_type.Choose(2)
-        window.appearance_floating_preedit.Value := true
-        window.OnAppearanceControlsChanged()
+        window.appearance_page.tabs.Choose(4)
+        window.appearance_page.OnTabChanged()
+        window.appearance_page.preedit_type.Choose(2)
+        window.appearance_page.floating_preedit.Value := true
+        window.appearance_page.OnControlsChanged()
         AssertTrue(
-            window.appearance_floating_opacity.Enabled,
+            window.appearance_page.floating_opacity.Enabled,
             "Floating preedit did not enable its opacity setting."
         )
         AssertTrue(
@@ -377,8 +377,8 @@ TestSettingsWindowBrowsesColorSchemes() {
     local calls := []
     local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls))
     try {
-        window.appearance_list.Modify(2, "Select Focus")
-        window.OnAppearanceSelectionChange()
+        window.appearance_page.list.Modify(2, "Select Focus")
+        window.appearance_page.OnSelectionChange()
         AssertTrue(!window.appearance_page.dirty, "Browsing a scheme changed the pending settings.")
         AssertTrue(window.appearance_page.UseSelectedColorScheme(), "The selected scheme could not be activated.")
         AssertTrue(window.appearance_page.dirty, "Activating a scheme did not mark the page dirty.")
@@ -420,13 +420,13 @@ TestSettingsWindowRestoresDarkSchemeFollowing() {
     local calls := []
     local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls))
     try {
-        window.appearance_target.Choose(2)
-        window.OnAppearanceTargetChange()
-        AssertTrue(window.appearance_follow_light.Value, "Dark mode did not start by following the light scheme.")
-        window.appearance_list.Modify(2, "Select Focus")
+        window.appearance_page.target.Choose(2)
+        window.appearance_page.OnTargetChange()
+        AssertTrue(window.appearance_page.follow_light.Value, "Dark mode did not start by following the light scheme.")
+        window.appearance_page.list.Modify(2, "Select Focus")
         AssertTrue(window.appearance_page.UseSelectedColorScheme(), "A dark scheme could not be staged.")
         AssertEqual("theme_b", window.appearance_page.dark_scheme, "The wrong dark scheme was staged.")
-        window.appearance_follow_light.Value := true
+        window.appearance_page.follow_light.Value := true
         window.appearance_page.OnFollowLightChange()
         AssertEqual("", window.appearance_page.dark_scheme, "Dark mode did not return to following light mode.")
     } finally {
@@ -442,18 +442,18 @@ TestSettingsWindowContainsPreviewFailures() {
     )
     try {
         AssertTrue(
-            InStr(window.appearance_status.Value, "无法显示预览：") != 1,
+            InStr(window.appearance_page.status.Value, "无法显示预览：") != 1,
             "The settings window rendered its preview before it was shown."
         )
-        AssertTrue(!window.PreviewAppearance(), "The appearance page ignored a preview failure.")
+        AssertTrue(!window.appearance_page.RenderPreview(), "The appearance page ignored a preview failure.")
         AssertTrue(
-            InStr(window.appearance_status.Value, "无法显示预览：") = 1,
+            InStr(window.appearance_page.status.Value, "无法显示预览：") = 1,
             "The settings window did not report a requested preview failure."
         )
-        window.appearance_target.Choose(2)
-        window.OnAppearanceTargetChange()
+        window.appearance_page.target.Choose(2)
+        window.appearance_page.OnTargetChange()
         AssertTrue(
-            InStr(window.appearance_status.Value, "无法显示预览：") = 1,
+            InStr(window.appearance_page.status.Value, "无法显示预览：") = 1,
             "The settings window let an event-driven preview failure escape."
         )
     } finally {
@@ -504,21 +504,21 @@ TestSettingsWindowLoadsFontChoicesLazily() {
     local expected_font, item_count, list_height, list_hwnd
     local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe([]))
     try {
-        window.appearance_tabs.Choose(2)
-        window.OnAppearanceTabChanged()
+        window.appearance_page.tabs.Choose(2)
+        window.appearance_page.OnTabChanged()
         Gui.Prototype.Show.Call(window, "NA x-32000 y-32000")
         expected_font := window.appearance_page.style.font_face
         AssertEqual(
             expected_font,
-            window.appearance_font.Text,
+            window.appearance_page.font.Text,
             "The unloaded font list did not preserve the configured font text."
         )
-        ControlShowDropDown(window.appearance_font)
-        item_count := GetComboBoxItemCount(window.appearance_font)
+        ControlShowDropDown(window.appearance_page.font)
+        item_count := GetComboBoxItemCount(window.appearance_page.font)
         AssertTrue(item_count > 0, "The first drop-down did not populate the candidate font list.")
-        AssertEqual(1, SendMessage(CB_GETDROPPEDSTATE, 0, 0, window.appearance_font.Hwnd),
+        AssertEqual(1, SendMessage(CB_GETDROPPEDSTATE, 0, 0, window.appearance_page.font.Hwnd),
             "The candidate font list did not remain expanded after lazy loading.")
-        list_hwnd := RabbitWindowThemeNative.GetComboBoxListHwnd(window.appearance_font.Hwnd)
+        list_hwnd := RabbitWindowThemeNative.GetComboBoxListHwnd(window.appearance_page.font.Hwnd)
         AssertTrue(list_hwnd, "The expanded font combo box did not expose its list window.")
         AssertEqual(item_count, SendMessage(LB_GETCOUNT, 0, 0, list_hwnd),
             "The visible font list did not receive the combo box items.")
@@ -527,20 +527,20 @@ TestSettingsWindowLoadsFontChoicesLazily() {
             Format("The populated font list remained too short to show items: {} px.", list_height))
         AssertEqual(
             expected_font,
-            window.appearance_font.Text,
+            window.appearance_page.font.Text,
             "Populating the candidate font list changed the configured font text."
         )
         AssertTrue(
-            window.appearance_page.loaded_font_controls.Has(window.appearance_font.Hwnd),
+            window.appearance_page.loaded_font_controls.Has(window.appearance_page.font.Hwnd),
             "The populated font list was not marked as loaded."
         )
-        AssertEqual(0, GetComboBoxItemCount(window.appearance_preedit_font),
+        AssertEqual(0, GetComboBoxItemCount(window.appearance_page.preedit_font),
             "Opening one font list populated another font control.")
-        ControlHideDropDown(window.appearance_font)
-        ControlShowDropDown(window.appearance_font)
+        ControlHideDropDown(window.appearance_page.font)
+        ControlShowDropDown(window.appearance_page.font)
         AssertEqual(
             item_count,
-            GetComboBoxItemCount(window.appearance_font),
+            GetComboBoxItemCount(window.appearance_page.font),
             "Opening an already loaded font list populated it again."
         )
     } finally {
@@ -557,19 +557,19 @@ TestSettingsWindowOpensAdvancedFontEditor() {
     local calls := []
     local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls))
     try {
-        window.appearance_tabs.Choose(2)
-        window.OnAppearanceTabChanged()
+        window.appearance_page.tabs.Choose(2)
+        window.appearance_page.OnTabChanged()
         AssertEqual(
             "高级字体设置…",
-            window.appearance_advanced_font.Text,
+            window.appearance_page.advanced_font.Text,
             "The typography page used the wrong advanced font action."
         )
         RabbitSettingsAdvancedFontDialogProbe.last_values := 0
         window.appearance_page.font_dialog_factory := RabbitSettingsAdvancedFontDialogProbe
-        AssertTrue(window.OpenAdvancedFontSettings(), "The appearance page rejected advanced font edits.")
+        AssertTrue(window.appearance_page.OpenAdvancedFontSettings(), "The appearance page rejected advanced font edits.")
         AssertEqual(
             "Segoe UI Emoji:1f300:1faff, Microsoft YaHei UI",
-            window.appearance_font.Text,
+            window.appearance_page.font.Text,
             "The advanced font result did not update the candidate font control."
         )
         AssertEqual(
@@ -591,10 +591,10 @@ TestColorSchemeDialogPreviewsPendingTypesetting() {
     local calls := []
     local window := RabbitSettingsWindow(RabbitSettingsAppearanceWorkflowProbe(calls))
     try {
-        window.appearance_tabs.Choose(2)
-        window.OnAppearanceTabChanged()
-        window.appearance_floating_preedit.Value := true
-        window.OnAppearanceControlsChanged()
+        window.appearance_page.tabs.Choose(2)
+        window.appearance_page.OnTabChanged()
+        window.appearance_page.floating_preedit.Value := true
+        window.appearance_page.OnControlsChanged()
         RabbitSettingsCancelingColorSchemeDialogProbe.last_preview_style_overrides := 0
         window.appearance_page.dialog_factory := RabbitSettingsCancelingColorSchemeDialogProbe
         AssertTrue(!window.appearance_page.EditColorScheme(), "The canceling color scheme dialog returned a result.")
@@ -614,10 +614,10 @@ TestSettingsWindowPreviewsBrowsedColorScheme() {
         RabbitSettingsCapturingAppearancePreview
     )
     try {
-        AssertTrue(!window.appearance_typesetting_created,
+        AssertTrue(!window.appearance_page.typesetting_created,
             "The regression test unexpectedly created the typesetting controls.")
-        window.appearance_list.Modify(2, "Select Focus")
-        window.OnAppearanceSelectionChange()
+        window.appearance_page.list.Modify(2, "Select Focus")
+        window.appearance_page.OnSelectionChange()
         AssertEqual(
             0xff202020,
             RabbitSettingsCapturingAppearancePreview.last_style.back_color,
@@ -661,7 +661,7 @@ TestSettingsWindowPreviewsPendingLabels() {
         window.SelectPage(1)
         window.menu_labels_values := ["壹", "贰", "叁", "肆", "伍"]
         window.RefreshMenuLabels()
-        AssertTrue(window.PreviewAppearance(), "The appearance page failed to refresh its preview.")
+        AssertTrue(window.appearance_page.RenderPreview(), "The appearance page failed to refresh its preview.")
         AssertEqual(
             "壹",
             RabbitSettingsCapturingAppearancePreview.last_labels[1],

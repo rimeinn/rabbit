@@ -46,12 +46,12 @@ RunSettingsWindowPreview() {
             AssertColorSchemeBrowsingPreview(window)
             window.appearance_page.dialog_factory := RabbitSettingsAutoClosingColorSchemeDialog
             window.appearance_page.EditColorScheme(1)
-            window.appearance_tabs.Choose(2)
-            window.OnAppearanceTabChanged()
-            window.appearance_layout_type.Choose(2)
-            window.OnAppearanceControlsChanged()
-            window.appearance_floating_preedit.Value := true
-            window.OnAppearanceControlsChanged()
+            window.appearance_page.tabs.Choose(2)
+            window.appearance_page.OnTabChanged()
+            window.appearance_page.layout_type.Choose(2)
+            window.appearance_page.OnControlsChanged()
+            window.appearance_page.floating_preedit.Value := true
+            window.appearance_page.OnControlsChanged()
             window.SelectPage(2)
             window.switcher_tabs.Choose(2)
             window.OnSwitcherTabChanged()
@@ -89,8 +89,8 @@ AssertColorSchemeBrowsingPreview(window) {
         }
     }
     AssertTrue(selected_index, "The real settings data has no distinct color scheme for preview testing.")
-    window.appearance_list.Modify(selected_index, "Select Focus")
-    window.OnAppearanceSelectionChange()
+    window.appearance_page.list.Modify(selected_index, "Select Focus")
+    window.appearance_page.OnSelectionChange()
     AssertEqual(
         window.appearance_page.presets[selected_index].style.%field_name%,
         window.appearance_page.preview.style.%field_name%,
