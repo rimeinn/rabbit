@@ -23,7 +23,8 @@
 #Include RabbitConfigValue.ahk
 #Include RabbitDeploymentPlan.ahk
 #Include RabbitI18n.ahk
-#Include RabbitApplicationAsciiRules.ahk
+#Include RabbitApplicationSettingsPage.ahk
+#Include RabbitDictionarySettingsPage.ahk
 #Include RabbitKeyBindingDialog.ahk
 #Include RabbitMenuSettings.ahk
 #Include RabbitPunctuatorMapDialog.ahk
@@ -148,14 +149,10 @@ class RabbitSettingsWindow extends Gui {
         this.punctuator_reset_fields := Map()
         this.recognizer_patterns := Map()
         this.recognizer_reset_fields := Map()
-        this.application_model := 0
-        this.application_rules := Map()
-        this.application_changes := Map()
-        this.application_loading := false
-        this.application_dirty := false
+        this.application_page := RabbitApplicationSettingsPage(this)
         this.appearance_preview_labels := []
         this.appearance_preview_labels_loaded := false
-        this.dictionary_model := 0
+        this.dictionary_page := RabbitDictionarySettingsPage(this)
         this.switcher_model := 0
         this.switcher_items := Map()
         this.switcher_option_items := Map()
@@ -269,9 +266,9 @@ class RabbitSettingsWindow extends Gui {
             case 3:
                 this.CreateBehaviorControls()
             case 4:
-                this.CreateApplicationControls()
+                this.application_page.CreateControls()
             case 5:
-                this.CreateDictionaryControls()
+                this.dictionary_page.CreateControls()
             case 6:
                 this.CreateMaintenanceControls()
             case 7:
@@ -328,10 +325,7 @@ class RabbitSettingsWindow extends Gui {
                     this.binding_action_header
                 )
             case 4:
-                this.window_theme.RegisterSurface(
-                    this.application_process_header,
-                    this.application_mode_header
-                )
+                this.application_page.RegisterTheme(this.window_theme)
             case 7:
                 this.about_page.RegisterTheme(this.window_theme)
         }
@@ -919,72 +913,8 @@ class RabbitSettingsWindow extends Gui {
         } }
     }
 
-    CreateApplicationControls() {
-        local surface_options := this.initial_dark_mode ? " cF0F0F0 Background2B2B2B" : ""
-        this.application_group := this.AddGroupBox("x230 y136 w570 h290 Hidden", RabbitI18n.Text("pages.applications"))
-        this.application_process_header := this.AddText(
-            "x254 y174 w210 h24 +0x200 Hidden" . surface_options,
-            "  " . RabbitI18n.Text("controls.process")
-        )
-        this.application_mode_header := this.AddText(
-            "x464 y174 w110 h24 +0x200 Hidden" . surface_options,
-            "  " . RabbitI18n.Text("controls.default_mode")
-        )
-        this.application_list := this.AddListView(
-            (this.initial_dark_mode ? "x254 y198 w320 h150 -Hdr" : "x254 y174 w320 h174")
-                . " -Multi NoSort Hidden",
-            [RabbitI18n.Text("controls.process"), RabbitI18n.Text("controls.default_mode")]
-        )
-        this.application_list.OnEvent(
-            "ItemSelect",
-            (ctrl, row, selected) => this.OnApplicationSelection(row, selected)
-        )
-        this.application_process_label := this.AddText("x596 y176 w178 h22 Hidden",
-            RabbitI18n.Text("controls.process_filename"))
-        this.application_process := this.AddEdit("x596 y200 w178 r1 -Multi Hidden")
-        this.application_mode_label := this.AddText("x596 y238 w178 h22 Hidden", RabbitI18n.Text("controls.input_mode"))
-        this.application_mode := this.AddDropDownList("x596 y262 w178 Choose2 Hidden", [RabbitI18n.Text("controls.chinese"), RabbitI18n.Text("controls.english")])
-        this.application_update_button := this.AddButton("x596 y304 w178 h32 Hidden +0x2000",
-            RabbitI18n.Text("controls.update_rule"))
-        this.application_update_button.OnEvent("Click", (*) => this.StageApplicationRule())
-        this.application_reset_button := this.AddButton("x596 y346 w178 h32 Hidden +0x2000",
-            RabbitI18n.Text("controls.reset_rule"))
-        this.application_reset_button.OnEvent("Click", (*) => this.ResetSelectedApplicationRule())
-        this.application_status := this.AddText("x254 y390 w320 h24 Hidden", "")
-        this.UpdateApplicationConfigToolTips()
-    }
-
     CreateAboutControls() {
         this.about_page := RabbitAboutPage(this, 230, 136, 570, this.ShowMessage.Bind(this))
-    }
-
-    CreateDictionaryControls() {
-        this.dictionary_group := this.AddGroupBox("x230 y136 w570 h290 Hidden", RabbitI18n.Text("pages.dictionary"))
-        this.dictionary_list_label := this.AddText("x254 y170 w218 h22 Hidden",
-            RabbitI18n.Text("controls.dictionary_list"))
-        this.dictionary_list := this.AddListBox("x254 y194 w218 h204 -Multi Hidden")
-        this.dictionary_list.OnEvent("Change", (*) => this.OnDictionarySelectionChange())
-        this.dictionary_snapshot_text := this.AddText(
-            "x496 y170 w278 h44 Hidden",
-            RabbitI18n.Text("controls.snapshot_hint")
-        )
-        this.dictionary_backup := this.AddButton("x496 y220 w134 h32 Disabled Hidden +0x2000",
-            RabbitI18n.Text("controls.backup"))
-        this.dictionary_backup.OnEvent("Click", (*) => this.BackupSelectedDictionary())
-        this.dictionary_restore := this.AddButton("x640 y220 w134 h32 Disabled Hidden +0x2000",
-            RabbitI18n.Text("controls.restore"))
-        this.dictionary_restore.OnEvent("Click", (*) => this.RestoreDictionarySnapshot())
-        this.dictionary_table_text := this.AddText(
-            "x496 y270 w278 h44 Hidden",
-            RabbitI18n.Text("controls.text_table_hint")
-        )
-        this.dictionary_export := this.AddButton("x496 y320 w134 h32 Disabled Hidden +0x2000",
-            RabbitI18n.Text("controls.export"))
-        this.dictionary_export.OnEvent("Click", (*) => this.ExportSelectedDictionary())
-        this.dictionary_import := this.AddButton("x640 y320 w134 h32 Disabled Hidden +0x2000",
-            RabbitI18n.Text("controls.import"))
-        this.dictionary_import.OnEvent("Click", (*) => this.ImportSelectedDictionary())
-        this.dictionary_status := this.AddText("x496 y370 w278 h32 Hidden", "")
     }
 
     CreateMaintenanceControls() {
@@ -1060,8 +990,18 @@ class RabbitSettingsWindow extends Gui {
         this.appearance_page.SetVisible(index = 1)
         this.SetSwitcherVisible(index = 2)
         this.SetBehaviorVisible(index = 3)
-        this.SetApplicationVisible(index = 4)
-        this.SetDictionaryVisible(index = 5)
+        if index = 4 {
+            this.EnsurePageControls(4)
+        }
+        if this.page_controls_created.Has(4) {
+            this.application_page.SetVisible(index = 4)
+        }
+        if index = 5 {
+            this.EnsurePageControls(5)
+        }
+        if this.page_controls_created.Has(5) {
+            this.dictionary_page.SetVisible(index = 5)
+        }
         this.SetMaintenanceVisible(index = 6)
         this.SetAboutVisible(index = 7)
         this.ResizeForPage(index)
@@ -1097,9 +1037,9 @@ class RabbitSettingsWindow extends Gui {
         } else if index = 3 {
             this.EnsureBehaviorSettings()
         } else if index = 4 {
-            this.EnsureApplicationSettings()
+            this.application_page.EnsureSettings()
         } else if index = 5 {
-            this.EnsureDictionarySettings()
+            this.dictionary_page.EnsureSettings()
         }
     }
 
@@ -1257,45 +1197,6 @@ class RabbitSettingsWindow extends Gui {
         this.SetBehaviorTabControlsVisible(this.selected_page = 3)
     }
 
-    SetApplicationVisible(visible) {
-        if visible {
-            this.EnsurePageControls(4)
-        }
-        if !this.page_controls_created.Has(4) {
-            return
-        }
-        this.application_group.Visible := visible
-        this.application_process_header.Visible := visible && this.initial_dark_mode
-        this.application_mode_header.Visible := visible && this.initial_dark_mode
-        this.application_list.Visible := visible
-        this.application_process_label.Visible := visible
-        this.application_process.Visible := visible
-        this.application_mode_label.Visible := visible
-        this.application_mode.Visible := visible
-        this.application_update_button.Visible := visible
-        this.application_reset_button.Visible := visible
-        this.application_status.Visible := visible
-    }
-
-    SetDictionaryVisible(visible) {
-        if visible {
-            this.EnsurePageControls(5)
-        }
-        if !this.page_controls_created.Has(5) {
-            return
-        }
-        this.dictionary_group.Visible := visible
-        this.dictionary_list_label.Visible := visible
-        this.dictionary_list.Visible := visible
-        this.dictionary_snapshot_text.Visible := visible
-        this.dictionary_backup.Visible := visible
-        this.dictionary_restore.Visible := visible
-        this.dictionary_table_text.Visible := visible
-        this.dictionary_export.Visible := visible
-        this.dictionary_import.Visible := visible
-        this.dictionary_status.Visible := visible
-    }
-
     SetMaintenanceVisible(visible) {
         if visible {
             this.EnsurePageControls(6)
@@ -1359,7 +1260,7 @@ class RabbitSettingsWindow extends Gui {
 
     HasUnsavedSettings() {
         return this.appearance_page.dirty || this.switcher_dirty || this.behavior_dirty ||
-            this.application_dirty || this.rime_depot_dirty
+            this.application_page.dirty || this.rime_depot_dirty
     }
 
     PromptUnsavedSettings() {
@@ -1450,7 +1351,7 @@ class RabbitSettingsWindow extends Gui {
             }
             deployment_plan.RequireRabbitConfig()
         }
-        if this.application_dirty {
+        if this.application_page.dirty {
             deployment_plan.RequireRabbitConfig()
         }
 
@@ -1478,10 +1379,10 @@ class RabbitSettingsWindow extends Gui {
                     return false
                 }
             }
-            if this.application_dirty {
-                if !this.application_model || !this.application_model.Save(this.application_changes) {
+            if this.application_page.dirty {
+                if !this.application_page.Save() {
                     this.SelectPage(4)
-                    this.application_status.Value := RabbitI18n.Text("controls.applications_save_error")
+                    this.application_page.status.Value := RabbitI18n.Text("controls.applications_save_error")
                     return false
                 }
             }
@@ -1505,15 +1406,13 @@ class RabbitSettingsWindow extends Gui {
             }
             local reload_behavior := this.behavior_dirty && (this.menu_labels_reset
                 || this.punctuator_reset_fields.Count || this.recognizer_reset_fields.Count)
-            local reload_applications := this.application_dirty
+            local reload_applications := this.application_page.dirty
             if this.behavior_dirty {
                 this.behavior_dirty := false
                 this.behavior_status.Value := RabbitI18n.Text("controls.behavior_saved")
             }
-            if this.application_dirty {
-                this.application_dirty := false
-                this.application_changes := Map()
-                this.application_status.Value := RabbitI18n.Text("controls.applications_saved")
+            if this.application_page.dirty {
+                this.application_page.AcceptSave()
             }
             if this.rime_depot_dirty {
                 this.AcceptRimeDepotSettings(rime_depot_values)
@@ -1532,11 +1431,7 @@ class RabbitSettingsWindow extends Gui {
                     this.behavior_status.Value := RabbitI18n.Text("controls.behavior_saved")
                 }
                 if reload_applications {
-                    if !this.application_model.Load() {
-                        throw Error(RabbitI18n.Text("controls.rules_reload_error"))
-                    }
-                    this.PopulateApplicationSettings()
-                    this.application_status.Value := RabbitI18n.Text("controls.applications_saved")
+                    this.application_page.Reload()
                 }
             }
             this.footer_status.Opt("cGray")
@@ -1903,144 +1798,6 @@ class RabbitSettingsWindow extends Gui {
             recognizer_patterns: RabbitConfigValue.Clone(this.recognizer_patterns),
             recognizer_reset_fields: RabbitConfigValue.Clone(this.recognizer_reset_fields),
         }
-    }
-
-    EnsureApplicationSettings() {
-        if this.application_model {
-            return true
-        }
-        if !this.workflow || !HasMethod(this.workflow, "CreateApplicationSettingsModel") {
-            this.application_status.Value := RabbitI18n.Text("controls.applications_unavailable")
-            return false
-        }
-        try {
-            this.application_model := this.workflow.CreateApplicationSettingsModel()
-            this.PopulateApplicationSettings()
-            return true
-        } catch as err {
-            this.application_status.Value := err.Message
-            return false
-        }
-    }
-
-    PopulateApplicationSettings() {
-        local ascii_mode, process_name
-        local first_row := 0
-        this.application_loading := true
-        try {
-            this.application_list.Delete()
-            this.application_rules := Map()
-            this.application_changes := Map()
-            for process_name, ascii_mode in this.application_model.rules {
-                this.application_rules[process_name] := ascii_mode
-                if !first_row {
-                    first_row := this.application_list.Add("", process_name, this.ApplicationModeText(ascii_mode))
-                } else {
-                    this.application_list.Add("", process_name, this.ApplicationModeText(ascii_mode))
-                }
-            }
-            this.application_list.ModifyCol(1, 210)
-            this.application_list.ModifyCol(2, 86)
-            this.application_process.Value := ""
-            this.application_mode.Choose(2)
-            this.application_dirty := false
-            this.UpdateApplyButton()
-            this.application_status.Value := this.application_rules.Count ? "" : RabbitI18n.Text("controls.no_rules")
-        } finally {
-            this.application_loading := false
-        }
-        if first_row {
-            this.application_list.Modify(first_row, "Select Focus")
-            this.OnApplicationSelection(first_row, true)
-        }
-    }
-
-    ApplicationModeText(ascii_mode) {
-        return ascii_mode ? RabbitI18n.Text("controls.english") : RabbitI18n.Text("controls.chinese")
-    }
-
-    OnApplicationSelection(row, selected) {
-        local process_name
-        if this.application_loading || !selected || row < 1 {
-            return
-        }
-        process_name := this.application_list.GetText(row, 1)
-        if !this.application_rules.Has(process_name) {
-            return
-        }
-        this.application_process.Value := process_name
-        this.application_mode.Choose(this.application_rules[process_name] ? 2 : 1)
-        this.UpdateApplicationConfigToolTips(process_name)
-    }
-
-    StageApplicationRule() {
-        local ascii_mode, process_name, row
-        if !this.application_model {
-            return false
-        }
-        process_name := RabbitApplicationAsciiRules.NormalizeProcessName(this.application_process.Value)
-        if !RabbitApplicationAsciiRules.IsValidProcessName(process_name) {
-            this.application_status.Value := RabbitI18n.Text("controls.process_required")
-            return false
-        }
-        ascii_mode := this.application_mode.Value = 2
-        row := this.FindApplicationRow(process_name)
-        if row {
-            this.application_list.Modify(row, "", process_name, this.ApplicationModeText(ascii_mode))
-        } else {
-            row := this.application_list.Add("", process_name, this.ApplicationModeText(ascii_mode))
-        }
-        this.application_rules[process_name] := ascii_mode
-        this.application_changes[process_name] := { reset: false, ascii_mode: ascii_mode }
-        this.application_process.Value := process_name
-        this.application_list.Modify(row, "Select Focus Vis")
-        this.UpdateApplicationConfigToolTips(process_name)
-        this.MarkApplicationDirty(RabbitI18n.Text("controls.rules_dirty"))
-        return true
-    }
-
-    ResetSelectedApplicationRule() {
-        local process_name
-        local row := this.application_list.GetNext(0)
-        if !this.application_model {
-            return false
-        }
-        if !row {
-            this.application_status.Value := RabbitI18n.Text("controls.select_rule")
-            return false
-        }
-        process_name := this.application_list.GetText(row, 1)
-        this.application_changes[process_name] := { reset: true }
-        this.application_rules.Delete(process_name)
-        this.application_list.Delete(row)
-        this.application_process.Value := ""
-        this.application_mode.Choose(2)
-        this.UpdateApplicationConfigToolTips()
-        this.MarkApplicationDirty(RabbitI18n.Text("controls.reset_pending"))
-        return true
-    }
-
-    UpdateApplicationConfigToolTips(process_name := "<程序名>") {
-        local path := RabbitApplicationAsciiRules.Path(process_name)
-        RabbitConfigToolTip.Apply("rabbit", path, this.application_list, this.application_process_label,
-            this.application_process, this.application_mode_label, this.application_mode,
-            this.application_update_button, this.application_reset_button)
-    }
-
-    FindApplicationRow(process_name) {
-        Loop this.application_list.GetCount() {
-            if this.application_list.GetText(A_Index, 1) = process_name {
-                return A_Index
-            }
-        }
-        return 0
-    }
-
-    MarkApplicationDirty(message) {
-        this.application_dirty := true
-        this.application_status.Value := message
-        this.footer_status.Value := RabbitI18n.Text("controls.applications_dirty")
-        this.UpdateApplyButton()
     }
 
     EnsureRimeDepotSettings() {
@@ -3050,214 +2807,6 @@ class RabbitSettingsWindow extends Gui {
         }
     }
 
-    EnsureDictionarySettings() {
-        if this.dictionary_model {
-            return true
-        }
-        if !this.workflow || !HasMethod(this.workflow, "CreateDictionarySettingsModel") {
-            this.dictionary_status.Value := RabbitI18n.Text("controls.dictionaries_unavailable")
-            return false
-        }
-        try {
-            this.dictionary_model := this.workflow.CreateDictionarySettingsModel()
-            this.PopulateDictionarySettings()
-            return true
-        } catch as err {
-            this.dictionary_restore.Enabled := false
-            this.dictionary_status.Value := err.Message
-            return false
-        }
-    }
-
-    PopulateDictionarySettings() {
-        local dict_name
-        this.dictionary_list.Delete()
-        for dict_name in this.dictionary_model.dictionaries {
-            this.dictionary_list.Add([dict_name])
-        }
-        this.dictionary_list.Choose(0)
-        this.OnDictionarySelectionChange()
-        this.dictionary_restore.Enabled := true
-        this.dictionary_status.Value := this.dictionary_model.dictionaries.Length ? "" : RabbitI18n.Text("controls.no_dictionaries")
-    }
-
-    OnDictionarySelectionChange() {
-        local enabled := this.dictionary_list.Value > 0
-        this.dictionary_backup.Enabled := enabled
-        this.dictionary_export.Enabled := enabled
-        this.dictionary_import.Enabled := enabled
-    }
-
-    SelectedDictionaryName() {
-        local index := this.dictionary_list.Value
-        if !this.dictionary_model {
-            this.dictionary_status.Value := RabbitI18n.Text("controls.dictionary_access_error")
-            return ""
-        }
-        if index <= 0 || index > this.dictionary_model.dictionaries.Length {
-            this.dictionary_status.Value := RabbitI18n.Text("controls.select_dictionary")
-            return ""
-        }
-        return this.dictionary_list.Text
-    }
-
-    BackupSelectedDictionary() {
-        local dict_name, file, path
-        if this.IsRimeDepotBusy() {
-            this.footer_status.Value := RabbitI18n.Text("depot.busy")
-            return false
-        }
-        if !(dict_name := this.SelectedDictionaryName()) {
-            return false
-        }
-        try {
-            path := this.dictionary_model.GetUserDataSyncDir()
-            if !DirExist(path) {
-                DirCreate(path)
-            }
-            file := path . "\" . dict_name . ".userdb.txt"
-            this.dictionary_status.Value := RabbitI18n.Text("controls.backing_up")
-            if HasMethod(this.workflow, "RunDictionaryMaintenance") {
-                return this.SubmitDictionaryMaintenance(
-                    "backup",
-                    dict_name,
-                    "",
-                    RabbitI18n.Text("controls.backup_done"),
-                    RabbitI18n.Text("controls.backup_error"),
-                    file
-                )
-            }
-            if !this.dictionary_model.Backup(dict_name) {
-                throw Error(RabbitI18n.Text("controls.backup_error"))
-            }
-            if !FileExist(file) {
-                throw Error(RabbitI18n.Text("controls.backup_missing"))
-            }
-            this.dictionary_status.Value := RabbitI18n.Text("controls.backup_done")
-            Run("explorer.exe /select,`"" . file . "`"")
-            return true
-        } catch as err {
-            this.dictionary_status.Value := err.Message
-            return false
-        }
-    }
-
-    RestoreDictionarySnapshot() {
-        local selected_path
-        local filter := RabbitI18n.Text("controls.snapshot_filter")
-        if this.IsRimeDepotBusy() {
-            this.footer_status.Value := RabbitI18n.Text("depot.busy")
-            return false
-        }
-        if !this.dictionary_model {
-            this.dictionary_status.Value := RabbitI18n.Text("controls.dictionary_access_error")
-            return false
-        }
-        if !(selected_path := this.SelectFile("1", "", RabbitI18n.Text("controls.open"), filter)) {
-            return false
-        }
-        try {
-            this.dictionary_status.Value := RabbitI18n.Text("controls.restoring")
-            if HasMethod(this.workflow, "RunDictionaryMaintenance") {
-                return this.SubmitDictionaryMaintenance(
-                    "restore",
-                    "",
-                    selected_path,
-                    RabbitI18n.Text("controls.restore_done"),
-                    RabbitI18n.Text("controls.restore_error")
-                )
-            }
-            if !this.dictionary_model.Restore(selected_path) {
-                throw Error(RabbitI18n.Text("controls.restore_error"))
-            }
-            this.dictionary_status.Value := RabbitI18n.Text("controls.restore_done")
-            return true
-        } catch as err {
-            this.dictionary_status.Value := err.Message
-            return false
-        }
-    }
-
-    ExportSelectedDictionary() {
-        local dict_name, result, selected_path
-        local filter := RabbitI18n.Text("controls.text_filter")
-        if this.IsRimeDepotBusy() {
-            this.footer_status.Value := RabbitI18n.Text("depot.busy")
-            return false
-        }
-        if !(dict_name := this.SelectedDictionaryName()) {
-            return false
-        }
-        if !(selected_path := this.SelectFile("S18", dict_name . "_export.txt", RabbitI18n.Text("controls.save_as"), filter)) {
-            return false
-        }
-        if StrLower(SubStr(selected_path, -4)) != ".txt" {
-            selected_path .= ".txt"
-        }
-        try {
-            this.dictionary_status.Value := RabbitI18n.Text("controls.exporting")
-            if HasMethod(this.workflow, "RunDictionaryMaintenance") {
-                return this.SubmitDictionaryMaintenance(
-                    "export",
-                    dict_name,
-                    selected_path,
-                    RabbitI18n.Text("frontend.maintenance_done"),
-                    RabbitI18n.Text("controls.export_error"),
-                    selected_path
-                )
-            }
-            result := this.dictionary_model.Export(dict_name, selected_path)
-            if result < 0 {
-                throw Error(RabbitI18n.Text("controls.export_error"))
-            }
-            if !FileExist(selected_path) {
-                throw Error(RabbitI18n.Text("controls.export_missing"))
-            }
-            this.dictionary_status.Value := RabbitI18n.Text("messages.exported", Map("count", result))
-            Run("explorer.exe /select,`"" . selected_path . "`"")
-            return true
-        } catch as err {
-            this.dictionary_status.Value := err.Message
-            return false
-        }
-    }
-
-    ImportSelectedDictionary() {
-        local dict_name, result, selected_path
-        local filter := RabbitI18n.Text("controls.text_filter")
-        if this.IsRimeDepotBusy() {
-            this.footer_status.Value := RabbitI18n.Text("depot.busy")
-            return false
-        }
-        if !(dict_name := this.SelectedDictionaryName()) {
-            return false
-        }
-        if !(selected_path := this.SelectFile("1", dict_name . "_export.txt", RabbitI18n.Text("controls.open"), filter)) {
-            return false
-        }
-        try {
-            this.dictionary_status.Value := RabbitI18n.Text("controls.importing")
-            if HasMethod(this.workflow, "RunDictionaryMaintenance") {
-                return this.SubmitDictionaryMaintenance(
-                    "import",
-                    dict_name,
-                    selected_path,
-                    RabbitI18n.Text("frontend.maintenance_done"),
-                    RabbitI18n.Text("controls.import_error")
-                )
-            }
-            result := this.dictionary_model.Import(dict_name, selected_path)
-            if result < 0 {
-                throw Error(RabbitI18n.Text("controls.import_error"))
-            }
-            this.dictionary_status.Value := RabbitI18n.Text("messages.imported", Map("count", result))
-            return true
-        } catch as err {
-            this.dictionary_status.Value := err.Message
-            return false
-        }
-    }
-
     RunDeploy() {
         if this.IsRimeDepotBusy() {
             this.footer_status.Value := RabbitI18n.Text("depot.busy")
@@ -3630,46 +3179,6 @@ class RabbitSettingsWindow extends Gui {
         }
     }
 
-    SubmitDictionaryMaintenance(
-        action,
-        dictionary_name,
-        path,
-        success_message,
-        failure_message,
-        reveal_path := ""
-    ) {
-        local completion_callback := this.OnDictionaryMaintenanceComplete.Bind(
-            this,
-            success_message,
-            failure_message,
-            reveal_path
-        )
-        if !this.workflow.RunDictionaryMaintenance(
-            action,
-            dictionary_name,
-            path,
-            completion_callback
-        ) {
-            this.dictionary_status.Value := RabbitI18n.Text("models.maintenance_busy")
-            return false
-        }
-        return true
-    }
-
-    OnDictionaryMaintenanceComplete(success_message, failure_message, reveal_path, result, resumed) {
-        if this.disposed {
-            return
-        }
-        if result = 0 && resumed {
-            this.dictionary_status.Value := success_message
-            if reveal_path && FileExist(reveal_path) {
-                Run("explorer.exe /select,`"" . reveal_path . "`"")
-            }
-        } else {
-            this.dictionary_status.Value := failure_message
-        }
-    }
-
     OnInstallationDeploymentComplete(result, resumed) {
         this.FinishInstallationDeployment(result, resumed)
     }
@@ -3775,7 +3284,7 @@ class RabbitSettingsWindow extends Gui {
                 appearance_dirty: this.appearance_page.dirty,
                 switcher_dirty: this.switcher_dirty,
                 behavior_dirty: this.behavior_dirty,
-                application_dirty: this.application_dirty,
+                application_dirty: this.application_page.dirty,
                 rime_depot_dirty: this.rime_depot_dirty
             }
             this.appearance_page.DetachModel()
@@ -3787,14 +3296,8 @@ class RabbitSettingsWindow extends Gui {
                 this.behavior_model.Dispose()
                 this.behavior_model := 0
             }
-            if this.application_model {
-                this.application_model.Dispose()
-                this.application_model := 0
-            }
-            if this.dictionary_model {
-                this.dictionary_model.Dispose()
-                this.dictionary_model := 0
-            }
+            this.application_page.DetachModel()
+            this.dictionary_page.DetachModel()
             this.appearance_preview_labels_loaded := false
             return true
         } catch as err {
@@ -3825,7 +3328,7 @@ class RabbitSettingsWindow extends Gui {
                 this.behavior_model := workflow.CreateBehaviorSettingsModel()
             }
             if draft && draft.application_dirty {
-                this.application_model := workflow.CreateApplicationSettingsModel()
+                this.application_page.Resume()
             }
             local current_dirty := draft && (
                 (this.selected_page = 1 && draft.appearance_dirty)
@@ -3840,6 +3343,8 @@ class RabbitSettingsWindow extends Gui {
         } catch as err {
             this.footer_status.Opt("cRed")
             this.footer_status.Value := err.Message
+            this.UpdateApplyButton()
+            return
         }
         this.footer_status.Opt(result = 0 ? "cGray" : "cRed")
         this.footer_status.Value := result = 0
@@ -3985,16 +3490,10 @@ class RabbitSettingsWindow extends Gui {
                         }
                     } finally {
                         try {
-                            if this.application_model {
-                                this.application_model.Dispose()
-                                this.application_model := 0
-                            }
+                            this.application_page.Dispose()
                         } finally {
                             try {
-                                if this.dictionary_model {
-                                    this.dictionary_model.Dispose()
-                                    this.dictionary_model := 0
-                                }
+                                this.dictionary_page.Dispose()
                             } finally {
                                 try this.Destroy()
                                 finally {

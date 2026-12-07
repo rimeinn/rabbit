@@ -42,9 +42,9 @@ TestLocalizedSettingsControls() {
         AssertEqual("noop", RabbitSettingsWindow.SWITCH_ACTION_VALUES[1], "A persisted action was translated.")
         AssertEqual("Show input mode tips", window.show_tips.Text, "Behavior controls were not translated.")
         window.SelectPage(4)
-        AssertEqual("Add or update", window.application_update_button.Text, "Application controls were not translated.")
+        AssertEqual("Add or update", window.application_page.update_button.Text, "Application controls were not translated.")
         window.SelectPage(5)
-        AssertEqual("Save snapshot", window.dictionary_backup.Text, "Dictionary controls were not translated.")
+        AssertEqual("Save snapshot", window.dictionary_page.backup.Text, "Dictionary controls were not translated.")
         window.SelectPage(6)
         AssertEqual("Sync user data", window.sync_button.Text, "Maintenance controls were not translated.")
         AssertEqual("Records exported: 2.", RabbitI18n.Text("messages.exported", Map("count", 2)),

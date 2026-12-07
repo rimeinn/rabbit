@@ -51,6 +51,8 @@ RunTest("settings window exposes recognizer pattern controls", TestSettingsWindo
 RunTest("key binding dialog preserves unknown fields", TestKeyBindingDialogPreservesUnknownFields.Bind())
 RunTest("key binding dialog supports librime actions and conditions", TestKeyBindingDialogSupportsLibrimeValues.Bind())
 RunTest("settings window saves application settings", TestSettingsWindowSavesApplicationSettings.Bind())
+RunTest("application draft survives a failed model rebind", TestApplicationDraftRebind.Bind())
+RunTest("failed dictionary population is retried", TestDictionaryModelRetry.Bind())
 RunTest("settings window embeds dictionary management", TestSettingsWindowEmbedsDictionaryManagement.Bind())
 RunTest("settings validate all pages before writing", TestSettingsPreflight.Bind())
 RunTest("behavior resets reload after synchronous deployment", TestSettingsResetReload.Bind())
@@ -820,19 +822,19 @@ TestSettingsWindowSavesApplicationSettings() {
     local window := RabbitSettingsWindow(workflow)
     try {
         AssertTrue(window.SelectPage(4), "The settings window rejected the application page.")
-        AssertEqual(1, window.application_list.GetCount(), "The application page showed the wrong rule count.")
+        AssertEqual(1, window.application_page.list.GetCount(), "The application page showed the wrong rule count.")
         AssertEqual(
             "cmd.exe",
-            window.application_process.Value,
+            window.application_page.process.Value,
             "The application page did not show the selected process."
         )
         AssertTrue(
-            window.ResetSelectedApplicationRule(),
+            window.application_page.ResetSelectedApplicationRule(),
             "The application page failed to stage a rule reset."
         )
-        window.application_process.Value := "NOTEPAD.EXE"
-        window.application_mode.Choose(1)
-        AssertTrue(window.StageApplicationRule(), "The application page rejected a valid rule.")
+        window.application_page.process.Value := "NOTEPAD.EXE"
+        window.application_page.mode.Choose(1)
+        AssertTrue(window.application_page.StageApplicationRule(), "The application page rejected a valid rule.")
         AssertTrue(window.ApplyAllPendingSettings(), "The application page failed to save valid settings.")
     } finally {
         window.Dispose()
@@ -845,6 +847,46 @@ TestSettingsWindowSavesApplicationSettings() {
     )
 }
 
+TestApplicationDraftRebind() {
+    local workflow := RabbitSettingsApplicationWorkflowProbe([])
+    local window := RabbitSettingsWindow(workflow)
+    try {
+        window.SelectPage(4)
+        window.application_page.process.Value := "editor.exe"
+        AssertTrue(window.application_page.StageApplicationRule(), "Rule staging failed.")
+        AssertTrue(window.PrepareForMaintenance(), "The application model did not detach.")
+        workflow.fail_create := true
+        window.ResumeAfterMaintenance(workflow, 0)
+        AssertEqual("rebind failed", window.footer_status.Value, "Maintenance hid the model failure.")
+        workflow.fail_create := false
+        window.SelectPage(4)
+        AssertTrue(window.application_page.model && window.application_page.dirty
+            && window.application_page.changes.Has("editor.exe"), "Rebinding replaced the staged rule.")
+    } finally {
+        window.Dispose()
+    }
+}
+
+TestDictionaryModelRetry() {
+    local calls := []
+    local workflow := RabbitSettingsDictionaryWorkflowProbe(calls)
+    local window := RabbitSettingsWindow(workflow)
+    local page := window.dictionary_page
+    try {
+        workflow.fail_population := true
+        window.SelectPage(5)
+        AssertTrue(!page.model && !page.restore.Enabled, "A failed model was left active.")
+        workflow.fail_population := false
+        window.SelectPage(5)
+        AssertEqual(2, ControlGetItems(page.list).Length, "Retry did not populate the dictionary list.")
+    } finally {
+        window.Dispose()
+    }
+    page.OnDictionaryMaintenanceComplete("done", "failed", "", 0, true)
+    AssertEqual("create_dictionary,dispose_dictionary,create_dictionary,dispose_dictionary",
+        JoinSettingsWorkflowCalls(calls), "Dictionary model ownership was unbalanced.")
+}
+
 TestSettingsWindowEmbedsDictionaryManagement() {
     local calls := []
     local window := RabbitSettingsWindow(RabbitSettingsDictionaryWorkflowProbe(calls))
@@ -852,18 +894,18 @@ TestSettingsWindowEmbedsDictionaryManagement() {
         AssertTrue(window.SelectPage(5), "The settings window rejected the dictionary page.")
         AssertEqual(
             2,
-            ControlGetItems(window.dictionary_list).Length,
+            ControlGetItems(window.dictionary_page.list).Length,
             "The dictionary page showed the wrong item count."
         )
         AssertTrue(window.apply_button.Visible, "The dictionary page hid the global apply button.")
         AssertTrue(!window.apply_button.Enabled, "The dictionary page enabled apply without pending changes.")
-        AssertTrue(!window.dictionary_backup.Enabled, "The dictionary page enabled backup without a selection.")
-        AssertTrue(window.dictionary_restore.Enabled, "The dictionary page disabled snapshot restore.")
-        window.dictionary_list.Choose(1)
-        window.OnDictionarySelectionChange()
-        AssertTrue(window.dictionary_backup.Enabled, "The dictionary page did not enable backup for a selection.")
-        AssertTrue(window.dictionary_export.Enabled, "The dictionary page did not enable export for a selection.")
-        AssertTrue(window.dictionary_import.Enabled, "The dictionary page did not enable import for a selection.")
+        AssertTrue(!window.dictionary_page.backup.Enabled, "The dictionary page enabled backup without a selection.")
+        AssertTrue(window.dictionary_page.restore.Enabled, "The dictionary page disabled snapshot restore.")
+        window.dictionary_page.list.Choose(1)
+        window.dictionary_page.OnDictionarySelectionChange()
+        AssertTrue(window.dictionary_page.backup.Enabled, "The dictionary page did not enable backup for a selection.")
+        AssertTrue(window.dictionary_page.export.Enabled, "The dictionary page did not enable export for a selection.")
+        AssertTrue(window.dictionary_page.import.Enabled, "The dictionary page did not enable import for a selection.")
     } finally {
         window.Dispose()
     }
@@ -961,8 +1003,8 @@ TestSettingsWindowSavesAllSettingsOnClose() {
         window.appearance_page.dirty := true
         window.switcher_dirty := true
         window.behavior_dirty := true
-        window.application_dirty := true
-        window.application_changes["code.exe"] := { reset: false, ascii_mode: false }
+        window.application_page.dirty := true
+        window.application_page.changes["code.exe"] := { reset: false, ascii_mode: false }
         AssertTrue(window.OnClose(), "The settings window did not handle a saved close.")
         AssertTrue(window.disposed, "The settings window stayed open after saving all settings.")
     } finally {
@@ -1132,11 +1174,16 @@ class RabbitSettingsBehaviorWorkflowProbe {
 }
 
 class RabbitSettingsApplicationWorkflowProbe {
+    fail_create := false
+
     __New(calls) {
         this.calls := calls
     }
 
     CreateApplicationSettingsModel() {
+        if this.fail_create {
+            throw Error("rebind failed")
+        }
         this.calls.Push("create_application")
         return RabbitSettingsApplicationModelProbe(this.calls)
     }
@@ -1210,13 +1257,19 @@ class RabbitSettingsInstallWorkflowProbe {
 }
 
 class RabbitSettingsDictionaryWorkflowProbe {
+    fail_population := false
+
     __New(calls) {
         this.calls := calls
     }
 
     CreateDictionarySettingsModel() {
         this.calls.Push("create_dictionary")
-        return RabbitSettingsDictionaryModelProbe(this.calls)
+        local model := RabbitSettingsDictionaryModelProbe(this.calls)
+        if this.fail_population {
+            model.dictionaries := 0
+        }
+        return model
     }
 }
 

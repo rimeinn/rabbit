@@ -209,12 +209,12 @@ RabbitSettingsRimeDepotIsolationTest() {
     try {
         RabbitSettingsRimeDepotSelectTab(window)
         RabbitSettingsRimeDepotSetDraft(window, RabbitSettingsRimeDepotDefaultValues())
-        window.application_dirty := true
-        window.application_changes := Map("unrelated", true)
+        window.application_page.dirty := true
+        window.application_page.changes := Map("unrelated", true)
         AssertTrue(window.OpenRimeDepot(), "Open downloader failed with another page dirty.")
         AssertEqual(1, workflow.save_count, "Open downloader saved an unexpected number of setting groups.")
         AssertEqual(1, workflow.deploy_count, "Open downloader did not deploy once with another page dirty.")
-        AssertTrue(window.application_dirty && window.application_changes.Has("unrelated"),
+        AssertTrue(window.application_page.dirty && window.application_page.changes.Has("unrelated"),
             "Open downloader cleared or changed another page's unsaved settings.")
         AssertTrue(!window.rime_depot_dirty, "Open downloader retained its accepted draft as dirty.")
         AssertEqual(RabbitI18n.Text("controls.save_hint"), window.footer_status.Value,
@@ -288,9 +288,9 @@ RabbitSettingsRefreshFailureTest() {
         RabbitSettingsRimeDepotSelectTab(window)
         RabbitSettingsRimeDepotSetDraft(window, RabbitSettingsRimeDepotDefaultValues())
         window.EnsurePageControls(4)
-        window.application_model := RabbitSettingsRimeDepotApplicationProbe()
-        window.application_model.load_ok := false
-        window.application_dirty := true
+        window.application_page.model := RabbitSettingsRimeDepotApplicationProbe()
+        window.application_page.model.load_ok := false
+        window.application_page.dirty := true
         AssertTrue(!window.ApplyAllPendingSettings(), "The refresh error was hidden.")
         AssertTrue(!window.HasUnsavedSettings() && !window.parent_operation_busy, "Saved drafts remained pending.")
         AssertTrue(!window.RimeDepotSettingsDiffer(), "A refresh failure discarded the accepted downloader snapshot.")
@@ -308,9 +308,9 @@ RabbitSettingsRimeDepotGlobalApplyTest() {
         RabbitSettingsRimeDepotSelectTab(window)
         RabbitSettingsRimeDepotSetDraft(window, RabbitSettingsRimeDepotDefaultValues())
         window.EnsurePageControls(4)
-        window.application_model := RabbitSettingsRimeDepotApplicationProbe()
-        window.application_dirty := true
-        window.application_changes := Map("unrelated", true)
+        window.application_page.model := RabbitSettingsRimeDepotApplicationProbe()
+        window.application_page.dirty := true
+        window.application_page.changes := Map("unrelated", true)
         AssertTrue(window.ApplyAllPendingSettings(), "Global Apply did not save a dirty downloader draft: "
             . window.footer_status.Value . " save=" . workflow.save_count . " deploy=" . workflow.deploy_count)
         AssertEqual(1, workflow.save_count, "Global Apply did not save downloader settings once.")
@@ -320,8 +320,8 @@ RabbitSettingsRimeDepotGlobalApplyTest() {
         AssertTrue(!workflow.last_deployment_plan.default_config_changed
             && !workflow.last_deployment_plan.full_workspace_required,
             "Rabbit-only global changes performed unrelated deployment work.")
-        AssertEqual(1, window.application_model.save_count, "Global Apply did not save the other dirty page.")
-        AssertTrue(!window.rime_depot_dirty && !window.application_dirty && !window.rime_depot_window,
+        AssertEqual(1, window.application_page.model.save_count, "Global Apply did not save the other dirty page.")
+        AssertTrue(!window.rime_depot_dirty && !window.application_page.dirty && !window.rime_depot_window,
             "Global Apply left dirty state or opened the downloader child.")
         AssertEqual(RabbitI18n.Text("depot.settings_saved"), window.rime_depot_status.Value,
             "Global Apply left the downloader tab showing unsaved changes after success.")
@@ -336,9 +336,9 @@ RabbitSettingsRimeDepotGlobalApplyCleanTest() {
     try {
         RabbitSettingsRimeDepotSelectTab(window)
         window.EnsurePageControls(4)
-        window.application_model := RabbitSettingsRimeDepotApplicationProbe()
-        window.application_dirty := true
-        window.application_changes := Map("unrelated", true)
+        window.application_page.model := RabbitSettingsRimeDepotApplicationProbe()
+        window.application_page.dirty := true
+        window.application_page.changes := Map("unrelated", true)
         AssertTrue(window.ApplyAllPendingSettings(), "Global Apply failed with a clean downloader draft: "
             . window.footer_status.Value . " deploy=" . workflow.deploy_count)
         AssertEqual(0, workflow.save_count, "Global Apply saved a clean downloader draft.")
@@ -357,14 +357,14 @@ RabbitSettingsRimeDepotSyncTest() {
         RabbitSettingsRimeDepotSelectTab(window)
         AssertTrue(window.StartRimeDepot(), "The synchronization test could not create the child.")
         window.EnsurePageControls(4)
-        window.application_model := RabbitSettingsRimeDepotApplicationProbe()
-        window.application_dirty := true
-        window.application_changes := Map("unrelated", true)
+        window.application_page.model := RabbitSettingsRimeDepotApplicationProbe()
+        window.application_page.dirty := true
+        window.application_page.changes := Map("unrelated", true)
         AssertTrue(window.ApplyAllPendingSettings(),
             "A successful unrelated settings deployment failed while a child was open.")
         AssertEqual(1, factory.child.set_settings_count,
             "A successful settings deployment did not reconfigure the idle child once.")
-        AssertTrue(!window.application_dirty && !window.parent_operation_busy && !factory.child.owner_busy,
+        AssertTrue(!window.application_page.dirty && !window.parent_operation_busy && !factory.child.owner_busy,
             "The settings deployment left the parent or child locked.")
     } finally {
         window.Dispose()
@@ -392,9 +392,9 @@ RabbitSettingsRimeDepotSyncFailureTest() {
 
         factory.child.fail_set_settings := true
         window.EnsurePageControls(4)
-        window.application_model := RabbitSettingsRimeDepotApplicationProbe()
-        window.application_dirty := true
-        window.application_changes := Map("unrelated", true)
+        window.application_page.model := RabbitSettingsRimeDepotApplicationProbe()
+        window.application_page.dirty := true
+        window.application_page.changes := Map("unrelated", true)
         AssertTrue(window.ApplyAllPendingSettings(),
             "Global Apply failed even though child reconfiguration was the only post-deploy failure.")
         AssertTrue(factory.child.disposed && !window.rime_depot_window,
