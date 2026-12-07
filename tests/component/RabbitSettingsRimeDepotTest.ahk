@@ -22,6 +22,7 @@ try {
 
 RabbitSettingsRimeDepotTestMain() {
     RunTest("settings window keeps the Depot tab nested and lazy", RabbitSettingsRimeDepotTabTest.Bind())
+    RunTest("failed Depot reads leave no cached snapshot", RabbitSettingsDepotRetryTest.Bind())
     RunTest("settings window marks only Depot drafts dirty", RabbitSettingsRimeDepotDraftTest.Bind())
     RunTest("opening Depot saves, deploys once, then creates one child", RabbitSettingsRimeDepotOpenTest.Bind())
     RunTest("opening Depot waits for worker completion", RabbitSettingsRimeDepotAsyncOpenTest.Bind())
@@ -58,16 +59,16 @@ RabbitSettingsRimeDepotSelectTab(window) {
     window.switcher_tabs.Choose(3)
     window.OnSwitcherTabChanged()
     AssertEqual(3, window.switcher_tabs.Value, "The nested Depot tab could not be selected.")
-    AssertTrue(window.rime_depot_url_edit.Visible && window.rime_depot_open_button.Visible,
+    AssertTrue(window.depot_tab.url_edit.Visible && window.depot_tab.open_button.Visible,
         "The third nested tab did not reveal its downloader controls.")
 }
 
 RabbitSettingsRimeDepotSetDraft(window, values) {
-    window.rime_depot_url_edit.Value := values["rppi_url"]
-    window.rime_depot_proxy_edit.Value := values["proxy"]
-    window.rime_depot_use_git.Value := values["use_git"] ? 1 : 0
-    window.rime_depot_git_path_edit.Value := values["git_path"]
-    window.OnRimeDepotSettingsChanged()
+    window.depot_tab.url_edit.Value := values["rppi_url"]
+    window.depot_tab.proxy_edit.Value := values["proxy"]
+    window.depot_tab.use_git.Value := values["use_git"] ? 1 : 0
+    window.depot_tab.git_path_edit.Value := values["git_path"]
+    window.depot_tab.OnSettingsChanged()
 }
 
 RabbitSettingsRimeDepotDefaultValues() {
@@ -85,19 +86,33 @@ RabbitSettingsRimeDepotTabTest() {
     try {
         AssertTrue(!HasProp(window, "switcher_depot_button"),
             "The obsolete standalone Depot button still exists.")
-        AssertTrue(window.switcher_tabs.Value != 3 && !window.rime_depot_settings,
+        AssertTrue(window.switcher_tabs.Value != 3 && !window.depot_tab.settings,
             "The third tab's model was created before the tab was selected.")
         RabbitSettingsRimeDepotSelectTab(window)
-        AssertTrue(window.rime_depot_url_label.Text = RabbitI18n.Text("depot.rppi_url"),
+        AssertTrue(window.depot_tab.url_label.Text = RabbitI18n.Text("depot.rppi_url"),
             "The nested tab did not expose the RPPI URL field label.")
-        AssertTrue(window.rime_depot_proxy_label.Text = RabbitI18n.Text("depot.proxy"),
+        AssertTrue(window.depot_tab.proxy_label.Text = RabbitI18n.Text("depot.proxy"),
             "The nested tab did not expose the proxy field label.")
-        AssertEqual(RabbitI18n.Text("depot.open_downloader"), window.rime_depot_open_button.Text,
+        AssertEqual(RabbitI18n.Text("depot.open_downloader"), window.depot_tab.open_button.Text,
             "The nested tab did not use the Open downloader label.")
-        AssertTrue(!HasProp(window, "rime_depot_open_hint"),
+        AssertTrue(!HasProp(window.depot_tab, "open_hint"),
             "The obsolete Open downloader explanatory text still exists.")
-        AssertTrue(!window.rime_depot_git_path_edit.Enabled && !window.rime_depot_git_path_browse.Enabled,
+        AssertTrue(!window.depot_tab.git_path_edit.Enabled && !window.depot_tab.git_path_browse.Enabled,
             "Git path controls were enabled while Use Git was off.")
+    } finally {
+        window.Dispose()
+    }
+}
+
+RabbitSettingsDepotRetryTest() {
+    local workflow := RabbitSettingsRimeDepotWorkflowProbe()
+    local window := RabbitSettingsRimeDepotNewWindow(workflow)
+    try {
+        workflow.invalid_settings := true
+        AssertTrue(!window.GetRimeDepotSettings(), "A malformed setting was accepted.")
+        AssertTrue(!window.depot_tab.settings, "A malformed snapshot was cached.")
+        workflow.invalid_settings := false
+        AssertTrue(window.GetRimeDepotSettings() is RabbitRimeDepotSettings, "The next read did not retry.")
     } finally {
         window.Dispose()
     }
@@ -110,20 +125,20 @@ RabbitSettingsRimeDepotDraftTest() {
         RabbitSettingsRimeDepotSelectTab(window)
         original := window.GetRimeDepotSettings().ToMap()
         RabbitSettingsRimeDepotSetDraft(window, RabbitSettingsRimeDepotDefaultValues())
-        AssertTrue(window.rime_depot_dirty && window.HasUnsavedSettings(),
+        AssertTrue(window.depot_tab.dirty && window.HasUnsavedSettings(),
             "Editing a downloader field did not participate in global dirty state.")
-        AssertEqual(RabbitI18n.Text("depot.save_and_open_downloader"), window.rime_depot_open_button.Text,
+        AssertEqual(RabbitI18n.Text("depot.save_and_open_downloader"), window.depot_tab.open_button.Text,
             "A dirty downloader tab did not offer to save before opening.")
-        AssertTrue(window.rime_depot_git_path_edit.Enabled && window.rime_depot_git_path_browse.Enabled,
+        AssertTrue(window.depot_tab.git_path_edit.Enabled && window.depot_tab.git_path_browse.Enabled,
             "Enabling Use Git did not enable Git path controls.")
-        window.rime_depot_use_git.Value := 0
-        window.OnRimeDepotSettingsChanged()
-        AssertTrue(!window.rime_depot_git_path_edit.Enabled && !window.rime_depot_git_path_browse.Enabled,
+        window.depot_tab.use_git.Value := 0
+        window.depot_tab.OnSettingsChanged()
+        AssertTrue(!window.depot_tab.git_path_edit.Enabled && !window.depot_tab.git_path_browse.Enabled,
             "Disabling Use Git did not disable Git path controls.")
         RabbitSettingsRimeDepotSetDraft(window, original)
-        AssertTrue(!window.rime_depot_dirty,
+        AssertTrue(!window.depot_tab.dirty,
             "Restoring the accepted downloader values did not clear dirty state.")
-        AssertEqual(RabbitI18n.Text("depot.open_downloader"), window.rime_depot_open_button.Text,
+        AssertEqual(RabbitI18n.Text("depot.open_downloader"), window.depot_tab.open_button.Text,
             "Restoring the accepted downloader values did not restore the Open label.")
     } finally {
         window.Dispose()
@@ -147,7 +162,7 @@ RabbitSettingsRimeDepotOpenTest() {
             && !workflow.last_deployment_plan.full_workspace_required,
             "Open downloader performed unrelated deployment work.")
         AssertEqual(1, factory.create_count, "Open downloader did not create exactly one child.")
-        AssertTrue(!window.rime_depot_dirty && !window.parent_operation_busy && !window.rime_depot_busy,
+        AssertTrue(!window.depot_tab.dirty && !window.parent_operation_busy && !window.rime_depot_busy,
             "Open downloader left the parent dirty or locked after success.")
         AssertEqual(values["rppi_url"], factory.child.settings.rppi_url,
             "The child did not receive the accepted RPPI URL snapshot.")
@@ -194,7 +209,7 @@ RabbitSettingsRimeDepotAsyncFailureTest() {
         Sleep(20)
         AssertEqual(0, factory.create_count, "A failed deployment opened the downloader.")
         AssertTrue(
-            InStr(window.rime_depot_status.Value, RabbitI18n.Text("controls.redeploy_error")) > 0,
+            InStr(window.depot_tab.status.Value, RabbitI18n.Text("controls.redeploy_error")) > 0,
             "A failed deployment did not report the downloader error."
         )
     } finally {
@@ -216,7 +231,7 @@ RabbitSettingsRimeDepotIsolationTest() {
         AssertEqual(1, workflow.deploy_count, "Open downloader did not deploy once with another page dirty.")
         AssertTrue(window.application_page.dirty && window.application_page.changes.Has("unrelated"),
             "Open downloader cleared or changed another page's unsaved settings.")
-        AssertTrue(!window.rime_depot_dirty, "Open downloader retained its accepted draft as dirty.")
+        AssertTrue(!window.depot_tab.dirty, "Open downloader retained its accepted draft as dirty.")
         AssertEqual(RabbitI18n.Text("controls.save_hint"), window.footer_status.Value,
             "Open downloader replaced the global unsaved status with all-saved feedback.")
         AssertTrue(window.apply_button.Enabled,
@@ -234,20 +249,20 @@ RabbitSettingsRimeDepotFailureTest() {
     try {
         RabbitSettingsRimeDepotSelectTab(window)
         RabbitSettingsRimeDepotSetDraft(window, RabbitSettingsRimeDepotDefaultValues())
-        window.rime_depot_url_edit.Value := "not-a-url"
-        window.OnRimeDepotSettingsChanged()
+        window.depot_tab.url_edit.Value := "not-a-url"
+        window.depot_tab.OnSettingsChanged()
         saved_before := workflow.save_count
         AssertTrue(!window.OpenRimeDepot(), "An invalid RPPI URL was accepted by Open downloader.")
         AssertEqual(saved_before, workflow.save_count, "URL validation attempted persistence.")
-        AssertTrue(window.rime_depot_dirty && !window.parent_operation_busy,
+        AssertTrue(window.depot_tab.dirty && !window.parent_operation_busy,
             "URL validation did not preserve dirty state and unlock the parent.")
-        window.rime_depot_url_edit.Value := RabbitSettingsRimeDepotDefaultValues()["rppi_url"]
-        window.OnRimeDepotSettingsChanged()
+        window.depot_tab.url_edit.Value := RabbitSettingsRimeDepotDefaultValues()["rppi_url"]
+        window.depot_tab.OnSettingsChanged()
         workflow.fail_save := true
         AssertTrue(!window.OpenRimeDepot(), "A failed downloader save was reported as successful.")
         AssertEqual(0, workflow.deploy_count, "A failed downloader save still deployed.")
         AssertEqual(0, factory.create_count, "A failed downloader save created a child.")
-        AssertTrue(window.rime_depot_dirty && !window.parent_operation_busy,
+        AssertTrue(window.depot_tab.dirty && !window.parent_operation_busy,
             "A failed downloader save did not preserve dirty state and unlock the parent.")
 
         workflow.fail_save := false
@@ -255,7 +270,7 @@ RabbitSettingsRimeDepotFailureTest() {
         AssertTrue(!window.OpenRimeDepot(), "A failed downloader deployment was reported as successful.")
         AssertEqual(1, workflow.deploy_count, "A failed downloader deployment did not run exactly once.")
         AssertEqual(0, factory.create_count, "A failed downloader deployment created a child.")
-        AssertTrue(window.rime_depot_dirty && !window.parent_operation_busy,
+        AssertTrue(window.depot_tab.dirty && !window.parent_operation_busy,
             "A failed downloader deployment did not preserve dirty state and unlock the parent.")
     } finally {
         window.Dispose()
@@ -272,9 +287,9 @@ RabbitSettingsRimeDepotChildFailureTest() {
         factory.fail_create := true
         AssertTrue(!window.OpenRimeDepot(), "A child creation failure was reported as successful.")
         AssertEqual(1, workflow.deploy_count, "Child creation failure did not retain the successful deployment.")
-        AssertTrue(!window.rime_depot_dirty && !window.parent_operation_busy,
+        AssertTrue(!window.depot_tab.dirty && !window.parent_operation_busy,
             "Child creation failure incorrectly rolled back accepted downloader settings or lock state.")
-        AssertTrue(InStr(window.rime_depot_status.Value, "fake child creation failure") > 0,
+        AssertTrue(InStr(window.depot_tab.status.Value, "fake child creation failure") > 0,
             "Child creation failure did not report an open error.")
     } finally {
         window.Dispose()
@@ -293,7 +308,7 @@ RabbitSettingsRefreshFailureTest() {
         window.application_page.dirty := true
         AssertTrue(!window.ApplyAllPendingSettings(), "The refresh error was hidden.")
         AssertTrue(!window.HasUnsavedSettings() && !window.parent_operation_busy, "Saved drafts remained pending.")
-        AssertTrue(!window.RimeDepotSettingsDiffer(), "A refresh failure discarded the accepted downloader snapshot.")
+        AssertTrue(!window.depot_tab.SettingsDiffer(), "A refresh failure discarded the accepted downloader snapshot.")
         AssertTrue(window.ApplyAllPendingSettings(), "An accepted save could not be closed.")
         AssertEqual(1, workflow.deploy_count, "A refresh failure repeated the deployment.")
     } finally {
@@ -321,9 +336,9 @@ RabbitSettingsRimeDepotGlobalApplyTest() {
             && !workflow.last_deployment_plan.full_workspace_required,
             "Rabbit-only global changes performed unrelated deployment work.")
         AssertEqual(1, window.application_page.model.save_count, "Global Apply did not save the other dirty page.")
-        AssertTrue(!window.rime_depot_dirty && !window.application_page.dirty && !window.rime_depot_window,
+        AssertTrue(!window.depot_tab.dirty && !window.application_page.dirty && !window.rime_depot_window,
             "Global Apply left dirty state or opened the downloader child.")
-        AssertEqual(RabbitI18n.Text("depot.settings_saved"), window.rime_depot_status.Value,
+        AssertEqual(RabbitI18n.Text("depot.settings_saved"), window.depot_tab.status.Value,
             "Global Apply left the downloader tab showing unsaved changes after success.")
     } finally {
         window.Dispose()
@@ -399,9 +414,9 @@ RabbitSettingsRimeDepotSyncFailureTest() {
             "Global Apply failed even though child reconfiguration was the only post-deploy failure.")
         AssertTrue(factory.child.disposed && !window.rime_depot_window,
             "Global Apply retained a stale child after reconfiguration failed.")
-        AssertTrue(InStr(window.rime_depot_status.Value, RabbitI18n.Text("depot.reconfigure_error")) > 0,
+        AssertTrue(InStr(window.depot_tab.status.Value, RabbitI18n.Text("depot.reconfigure_error")) > 0,
             "Global Apply did not report the child reconfiguration warning.")
-        AssertEqual(window.rime_depot_status.Value, window.footer_status.Value,
+        AssertEqual(window.depot_tab.status.Value, window.footer_status.Value,
             "Global Apply hid the child reconfiguration warning behind all-saved feedback.")
     } finally {
         window.Dispose()
@@ -510,6 +525,8 @@ class RabbitSettingsRimeDepotThemeProbe {
 }
 
 class RabbitSettingsRimeDepotWorkflowProbe {
+    invalid_settings := false
+
     __New() {
         this.deploy_count := 0
         this.save_count := 0
@@ -520,6 +537,9 @@ class RabbitSettingsRimeDepotWorkflowProbe {
     }
 
     CreateRimeDepotSettings() {
+        if this.invalid_settings {
+            return Map("proxy", [])
+        }
         return RabbitRimeDepotSettings()
     }
 

@@ -25,7 +25,7 @@
 #Include RabbitI18n.ahk
 #Include RabbitApplicationSettingsPage.ahk
 #Include RabbitDictionarySettingsPage.ahk
-#Include RabbitRimeDepotSettings.ahk
+#Include RabbitRimeDepotSettingsTab.ahk
 #Include RabbitRimeDepotWindow.ahk
 #Include RabbitSchemaSettingsDialog.ahk
 #Include RabbitWindowTheme.ahk
@@ -126,9 +126,7 @@ class RabbitSettingsWindow extends Gui {
         this.switcher_loading := false
         this.switcher_dirty := false
         this.rime_depot_window := 0
-        this.rime_depot_settings := 0
-        this.rime_depot_loading := false
-        this.rime_depot_dirty := false
+        this.depot_tab := RabbitRimeDepotSettingsTab(this)
         this.rime_depot_sync_pending := false
         this.rime_depot_busy := false
         this.parent_operation_busy := false
@@ -267,10 +265,9 @@ class RabbitSettingsWindow extends Gui {
                     this.switcher_schema_help,
                     this.switcher_preview,
                     this.switcher_save_help,
-                    this.switcher_option_note,
-                    this.rime_depot_git_path_hint,
-                    this.rime_depot_status
+                    this.switcher_option_note
                 )
+                this.depot_tab.RegisterTheme(this.window_theme)
                 this.window_theme.RegisterSurface(this.switcher_list_header)
                 this.window_theme.RegisterSurface(
                     this.switcher_option_name_header,
@@ -436,62 +433,7 @@ class RabbitSettingsWindow extends Gui {
         }
 
         this.switcher_tabs.UseTab(3)
-        this.rime_depot_settings_group := this.AddGroupBox(
-            "x246 y174 w538 h294 Hidden",
-            RabbitI18n.Text("depot.settings")
-        )
-        this.rime_depot_url_label := this.AddText(
-            "x260 y202 w92 h24 Hidden",
-            RabbitI18n.Text("depot.rppi_url")
-        )
-        this.rime_depot_url_edit := this.AddEdit("x358 y198 w412 r1 -Multi Hidden")
-        this.rime_depot_proxy_label := this.AddText(
-            "x260 y238 w92 h24 Hidden",
-            RabbitI18n.Text("depot.proxy")
-        )
-        this.rime_depot_proxy_edit := this.AddEdit("x358 y234 w412 r1 -Multi Hidden")
-        this.rime_depot_use_git := this.AddCheckbox(
-            "x260 y270 w250 h24 Hidden",
-            RabbitI18n.Text("depot.use_git")
-        )
-        this.rime_depot_git_path_label := this.AddText(
-            "x260 y306 w58 h24 Hidden",
-            RabbitI18n.Text("depot.git_path")
-        )
-        this.rime_depot_git_path_edit := this.AddEdit("x324 y302 w354 r1 -Multi Hidden")
-        this.rime_depot_git_path_browse := this.AddButton(
-            "x688 y302 w82 h26 +0x2000 Hidden",
-            RabbitI18n.Text("depot.browse")
-        )
-        this.rime_depot_git_path_hint := this.AddText(
-            "x260 y336 w510 h22 cGray Hidden",
-            RabbitI18n.Text("depot.git_path_hint")
-        )
-        this.rime_depot_open_button := this.AddButton(
-            "x260 y374 w200 h30 +0x2000 Hidden",
-            RabbitI18n.Text("depot.open_downloader")
-        )
-        this.rime_depot_status := this.AddText("x260 y416 w510 h22 cGray Hidden", "")
-        this.rime_depot_controls := [
-            this.rime_depot_settings_group,
-            this.rime_depot_url_label,
-            this.rime_depot_url_edit,
-            this.rime_depot_proxy_label,
-            this.rime_depot_proxy_edit,
-            this.rime_depot_use_git,
-            this.rime_depot_git_path_label,
-            this.rime_depot_git_path_edit,
-            this.rime_depot_git_path_browse,
-            this.rime_depot_git_path_hint,
-            this.rime_depot_open_button,
-            this.rime_depot_status,
-        ]
-        this.rime_depot_url_edit.OnEvent("Change", (*) => this.OnRimeDepotSettingsChanged())
-        this.rime_depot_proxy_edit.OnEvent("Change", (*) => this.OnRimeDepotSettingsChanged())
-        this.rime_depot_use_git.OnEvent("Click", (*) => this.OnRimeDepotSettingsChanged())
-        this.rime_depot_git_path_edit.OnEvent("Change", (*) => this.OnRimeDepotSettingsChanged())
-        this.rime_depot_git_path_browse.OnEvent("Click", (*) => this.BrowseRimeDepotGitPath())
-        this.rime_depot_open_button.OnEvent("Click", (*) => this.OpenRimeDepot())
+        this.depot_tab.CreateControls()
         this.switcher_tabs.UseTab()
         this.switcher_status := this.AddText("x230 y628 w570 h18 Hidden", "")
         this.ApplySwitcherConfigToolTips()
@@ -511,13 +453,6 @@ class RabbitSettingsWindow extends Gui {
         RabbitConfigToolTip.Apply("default", "switcher/option_list_suffix", this.switcher_suffix_label, this.switcher_suffix)
         RabbitConfigToolTip.Apply("default", "switcher/save_options", this.switcher_save_group,
             this.switcher_save_list, this.switcher_option_add, this.switcher_option_delete)
-        RabbitConfigToolTip.Apply("rabbit", RabbitRimeDepotSettings.RPPI_URL_KEY,
-            this.rime_depot_url_label, this.rime_depot_url_edit)
-        RabbitConfigToolTip.Apply("rabbit", RabbitRimeDepotSettings.PROXY_KEY,
-            this.rime_depot_proxy_label, this.rime_depot_proxy_edit)
-        RabbitConfigToolTip.Apply("rabbit", RabbitRimeDepotSettings.USE_GIT_KEY, this.rime_depot_use_git)
-        RabbitConfigToolTip.Apply("rabbit", RabbitRimeDepotSettings.GIT_PATH_KEY,
-            this.rime_depot_git_path_label, this.rime_depot_git_path_edit, this.rime_depot_git_path_browse)
     }
 
     CreateAboutControls() {
@@ -624,7 +559,7 @@ class RabbitSettingsWindow extends Gui {
         } else if index = 2 {
             this.EnsureSwitcherSettings()
             if this.switcher_tabs.Value = 3 {
-                this.EnsureRimeDepotSettings()
+                this.depot_tab.EnsureSettings()
             }
         } else if index = 3 {
             this.behavior_page.EnsureSettings()
@@ -719,7 +654,7 @@ class RabbitSettingsWindow extends Gui {
         this.SetSwitcherTabControlsVisible(visible)
         this.switcher_status.Visible := visible
         if visible && this.switcher_tabs.Value = 3 {
-            this.EnsureRimeDepotSettings()
+            this.depot_tab.EnsureSettings()
         }
     }
 
@@ -733,19 +668,14 @@ class RabbitSettingsWindow extends Gui {
         for ctrl in this.switcher_menu_controls {
             ctrl.Visible := menu_visible
         }
-        for ctrl in this.rime_depot_controls {
-            ctrl.Visible := depot_visible
-        }
-        if depot_visible {
-            this.UpdateRimeDepotGitPathState()
-        }
+        this.depot_tab.SetVisible(depot_visible)
     }
 
     OnSwitcherTabChanged() {
         if this.switcher_tabs.Value = 2 {
             this.RefreshSwitcherOptions()
         } else if this.switcher_tabs.Value = 3 {
-            this.EnsureRimeDepotSettings()
+            this.depot_tab.EnsureSettings()
         }
         this.SetSwitcherTabControlsVisible(this.selected_page = 2)
     }
@@ -813,7 +743,7 @@ class RabbitSettingsWindow extends Gui {
 
     HasUnsavedSettings() {
         return this.appearance_page.dirty || this.switcher_dirty || this.behavior_page.dirty ||
-            this.application_page.dirty || this.rime_depot_dirty
+            this.application_page.dirty || this.depot_tab.dirty
     }
 
     PromptUnsavedSettings() {
@@ -891,12 +821,12 @@ class RabbitSettingsWindow extends Gui {
                 return false
             }
         }
-        if this.rime_depot_dirty {
-            if !this.EnsureRimeDepotSettings() {
+        if this.depot_tab.dirty {
+            if !this.depot_tab.EnsureSettings() {
                 return false
             }
             try {
-                rime_depot_values := this.GetRimeDepotSettingsFromControls()
+                rime_depot_values := this.depot_tab.GetValues()
             } catch as err {
                 this.ShowRimeDepotSettingsError(err.Message)
                 return false
@@ -938,7 +868,7 @@ class RabbitSettingsWindow extends Gui {
                     return false
                 }
             }
-            if this.rime_depot_dirty && !this.PersistRimeDepotSettings(rime_depot_values) {
+            if this.depot_tab.dirty && !this.depot_tab.Save(rime_depot_values) {
                 this.ShowRimeDepotSettingsError(RabbitI18n.Text("depot.settings_save_error"))
                 return false
             }
@@ -961,11 +891,8 @@ class RabbitSettingsWindow extends Gui {
             if this.application_page.dirty {
                 this.application_page.AcceptSave()
             }
-            if this.rime_depot_dirty {
-                this.AcceptRimeDepotSettings(rime_depot_values)
-                this.rime_depot_dirty := false
-                this.rime_depot_sync_pending := true
-                this.SetRimeDepotStatus(RabbitI18n.Text("depot.settings_saved"))
+            if this.depot_tab.dirty {
+                this.AcceptDepotDraft(rime_depot_values)
             }
             ; Accept every saved draft before a fallible refresh. Worker deployments
             ; rebind models during maintenance instead of reading stale defaults here.
@@ -1053,136 +980,6 @@ class RabbitSettingsWindow extends Gui {
             && !this.IsRimeDepotBusy() && !this.parent_operation_busy
     }
 
-    EnsureRimeDepotSettings() {
-        if this.rime_depot_settings {
-            return true
-        }
-        if !this.page_controls_created.Has(2) {
-            this.EnsurePageControls(2)
-        }
-        if !this.workflow || !HasMethod(this.workflow, "CreateRimeDepotSettings") {
-            this.SetRimeDepotStatus(RabbitI18n.Text("depot.unavailable"), true)
-            return false
-        }
-        try {
-            this.rime_depot_settings := this.workflow.CreateRimeDepotSettings()
-            this.rime_depot_settings := this.rime_depot_settings is RabbitRimeDepotSettings
-                ? RabbitRimeDepotSettings(this.rime_depot_settings.ToMap())
-                : RabbitRimeDepotSettings(this.rime_depot_settings)
-            this.PopulateRimeDepotSettings()
-            return true
-        } catch as err {
-            this.SetRimeDepotStatus(err.Message, true)
-            return false
-        }
-    }
-
-    PopulateRimeDepotSettings() {
-        if !this.rime_depot_settings || !HasProp(this, "rime_depot_url_edit") {
-            return false
-        }
-        this.rime_depot_loading := true
-        try {
-            this.rime_depot_url_edit.Value := this.rime_depot_settings.rppi_url
-            this.rime_depot_proxy_edit.Value := this.rime_depot_settings.proxy
-            this.rime_depot_use_git.Value := this.rime_depot_settings.use_git ? 1 : 0
-            this.rime_depot_git_path_edit.Value := this.rime_depot_settings.git_path
-            this.rime_depot_dirty := false
-            this.UpdateRimeDepotGitPathState()
-            this.UpdateRimeDepotOpenButton()
-        } finally {
-            this.rime_depot_loading := false
-        }
-        return true
-    }
-
-    GetRimeDepotSettingsFromControls() {
-        local values, rppi_url
-        if !this.EnsureRimeDepotSettings() {
-            throw Error(RabbitI18n.Text("depot.unavailable"))
-        }
-        rppi_url := Trim(this.rime_depot_url_edit.Value)
-        if rppi_url = "" {
-            throw ValueError(RabbitI18n.Text("depot.rppi_url_required"))
-        }
-        if !RegExMatch(rppi_url, "i)^https?://[^\s]+$") {
-            throw ValueError(RabbitI18n.Text("depot.rppi_url_invalid"))
-        }
-        values := RabbitRimeDepotSettings(Map(
-            "rppi_url", rppi_url,
-            "proxy", Trim(this.rime_depot_proxy_edit.Value),
-            "use_git", !!this.rime_depot_use_git.Value,
-            "git_path", Trim(this.rime_depot_git_path_edit.Value)
-        ))
-        return values
-    }
-
-    OnRimeDepotSettingsChanged(*) {
-        if this.disposed || this.rime_depot_loading {
-            return
-        }
-        this.rime_depot_dirty := this.RimeDepotSettingsDiffer()
-        this.SetRimeDepotStatus(RabbitI18n.Text(
-            this.rime_depot_dirty ? "depot.settings_dirty" : "depot.settings_saved"
-        ))
-        this.UpdateRimeDepotGitPathState()
-        this.UpdateRimeDepotOpenButton()
-        this.UpdateApplyButton()
-    }
-
-    RimeDepotSettingsDiffer() {
-        if !this.rime_depot_settings {
-            return true
-        }
-        return Trim(this.rime_depot_url_edit.Value) !== this.rime_depot_settings.rppi_url
-            || Trim(this.rime_depot_proxy_edit.Value) !== this.rime_depot_settings.proxy
-            || !!this.rime_depot_use_git.Value != !!this.rime_depot_settings.use_git
-            || Trim(this.rime_depot_git_path_edit.Value) !== this.rime_depot_settings.git_path
-    }
-
-    UpdateRimeDepotOpenButton() {
-        if !HasProp(this, "rime_depot_open_button") {
-            return false
-        }
-        this.rime_depot_open_button.Text := RabbitI18n.Text(
-            this.rime_depot_dirty ? "depot.save_and_open_downloader" : "depot.open_downloader"
-        )
-        return true
-    }
-
-    UpdateRimeDepotGitPathState() {
-        local enabled
-        if !HasProp(this, "rime_depot_git_path_edit") {
-            return false
-        }
-        enabled := !this.disposed && !this.parent_operation_busy && !this.rime_depot_busy
-            && !!this.rime_depot_use_git.Value
-        this.rime_depot_git_path_edit.Enabled := enabled
-        this.rime_depot_git_path_browse.Enabled := enabled
-        return true
-    }
-
-    BrowseRimeDepotGitPath(*) {
-        local selected
-        if this.disposed || this.parent_operation_busy || this.rime_depot_busy {
-            return false
-        }
-        try {
-            selected := FileSelect(3, A_WinDir, RabbitI18n.Text("depot.select_git"), "Executable (*.exe)")
-            if selected {
-                this.rime_depot_git_path_edit.Value := selected
-                this.OnRimeDepotSettingsChanged()
-            }
-            return true
-        } catch as err {
-            this.SetRimeDepotStatus(
-                RabbitI18n.Text("depot.browse_error", Map("reason", err.Message)),
-                true
-            )
-            return false
-        }
-    }
-
     ShowRimeDepotSettingsError(message) {
         this.SelectPage(2)
         if this.switcher_tabs.Value != 3 {
@@ -1193,23 +990,14 @@ class RabbitSettingsWindow extends Gui {
         return false
     }
 
-    PersistRimeDepotSettings(values) {
-        if !this.workflow || !HasMethod(this.workflow, "SaveRimeDepotSettings") {
-            return false
-        }
-        return !!this.workflow.SaveRimeDepotSettings(values.ToMap())
-    }
-
-    AcceptRimeDepotSettings(values) {
-        this.rime_depot_settings := RabbitRimeDepotSettings(values.ToMap())
-        return this.PopulateRimeDepotSettings()
-    }
-
     GetRimeDepotSettings() {
-        if !this.rime_depot_settings && !this.EnsureRimeDepotSettings() {
-            return 0
-        }
-        return RabbitRimeDepotSettings(this.rime_depot_settings.ToMap())
+        return this.depot_tab.Snapshot()
+    }
+
+    AcceptDepotDraft(values) {
+        this.depot_tab.AcceptSave(values)
+        this.rime_depot_sync_pending := true
+        this.SetRimeDepotStatus(RabbitI18n.Text("depot.settings_saved"))
     }
 
     SyncRimeDepotWindowSettings() {
@@ -1224,7 +1012,7 @@ class RabbitSettingsWindow extends Gui {
             message := RabbitI18n.Text("depot.reconfigure_error")
         } else {
             try {
-                if child.SetSettings(this.rime_depot_settings) {
+                if child.SetSettings(this.depot_tab.Snapshot()) {
                     return true
                 }
                 message := RabbitI18n.Text("depot.reconfigure_error")
@@ -1258,7 +1046,7 @@ class RabbitSettingsWindow extends Gui {
     }
 
     OpenRimeDepot(*) {
-        local async_deployment, values := 0, deploy_result, transaction_succeeded := false
+        local async_deployment, values := 0, deploy_result
         local sync_succeeded := true
         if this.disposed || this.parent_operation_busy || this.IsRimeDepotBusy() {
             if !this.disposed {
@@ -1266,14 +1054,14 @@ class RabbitSettingsWindow extends Gui {
             }
             return false
         }
-        if !this.EnsureRimeDepotSettings() {
+        if !this.depot_tab.EnsureSettings() {
             return false
         }
-        if !this.rime_depot_dirty {
+        if !this.depot_tab.dirty {
             return this.StartRimeDepot()
         }
         try {
-            values := this.GetRimeDepotSettingsFromControls()
+            values := this.depot_tab.GetValues()
         } catch as err {
             return this.ShowRimeDepotSettingsError(err.Message)
         }
@@ -1282,7 +1070,7 @@ class RabbitSettingsWindow extends Gui {
         }
         this.footer_status.Value := RabbitI18n.Text("controls.saving")
         try {
-            if !this.PersistRimeDepotSettings(values) {
+            if !this.depot_tab.Save(values) {
                 this.ShowRimeDepotSettingsError(RabbitI18n.Text("depot.settings_save_error"))
                 return false
             }
@@ -1295,15 +1083,11 @@ class RabbitSettingsWindow extends Gui {
                 this.footer_status.Value := RabbitI18n.Text("controls.redeploy_error")
                 return false
             }
-            this.AcceptRimeDepotSettings(values)
-            this.rime_depot_dirty := false
-            this.rime_depot_sync_pending := true
-            this.SetRimeDepotStatus(RabbitI18n.Text("depot.settings_saved"))
+            this.AcceptDepotDraft(values)
             this.footer_status.Opt("cGray")
             this.footer_status.Value := this.HasUnsavedSettings()
                 ? RabbitI18n.Text("controls.save_hint")
                 : RabbitI18n.Text("controls.all_saved")
-            transaction_succeeded := true
         } catch as err {
             this.footer_status.Value := RabbitI18n.Text(
                 "messages.save_error",
@@ -1312,9 +1096,6 @@ class RabbitSettingsWindow extends Gui {
             return false
         } finally {
             sync_succeeded := this.EndParentOperation()
-        }
-        if !transaction_succeeded {
-            return false
         }
         if async_deployment {
             return true
@@ -1371,7 +1152,7 @@ class RabbitSettingsWindow extends Gui {
             this.SetRimeDepotStatus(RabbitI18n.Text("depot.unavailable"), true)
             return false
         }
-        if !this.EnsureRimeDepotSettings() {
+        if !this.depot_tab.EnsureSettings() {
             return false
         }
         try {
@@ -1411,9 +1192,9 @@ class RabbitSettingsWindow extends Gui {
     }
 
     SetRimeDepotStatus(value, error := false) {
-        if HasProp(this, "rime_depot_status") && this.rime_depot_status {
-            this.rime_depot_status.Value := value
-            this.rime_depot_status.Opt(error ? "cRed" : "cGray")
+        if HasProp(this.depot_tab, "status") && this.depot_tab.status {
+            this.depot_tab.status.Value := value
+            this.depot_tab.status.Opt(error ? "cRed" : "cGray")
             return true
         }
         if HasProp(this, "switcher_status") && this.switcher_status {
@@ -1431,8 +1212,8 @@ class RabbitSettingsWindow extends Gui {
 
     SurfaceRimeDepotSyncWarning() {
         local message := RabbitI18n.Text("depot.reconfigure_error")
-        if HasProp(this, "rime_depot_status") && this.rime_depot_status.Value != "" {
-            message := this.rime_depot_status.Value
+        if HasProp(this.depot_tab, "status") && this.depot_tab.status.Value != "" {
+            message := this.depot_tab.status.Value
         }
         if HasProp(this, "footer_status") && this.footer_status {
             this.footer_status.Value := message
@@ -1464,7 +1245,7 @@ class RabbitSettingsWindow extends Gui {
         } else {
             this.Opt("-Disabled")
         }
-        this.UpdateRimeDepotGitPathState()
+        this.depot_tab.UpdateGitPathState()
         this.UpdateApplyButton()
     }
 
@@ -1514,7 +1295,7 @@ class RabbitSettingsWindow extends Gui {
             this.rime_depot_sync_pending := false
             sync_succeeded := this.SyncRimeDepotWindowSettings()
         }
-        this.UpdateRimeDepotGitPathState()
+        this.depot_tab.UpdateGitPathState()
         this.UpdateApplyButton()
         return sync_succeeded
     }
@@ -1568,17 +1349,6 @@ class RabbitSettingsWindow extends Gui {
                 }
             }
             return false
-        }
-    }
-
-    DeployRimeDepotSettings() {
-        if !this.TryBeginParentOperation() {
-            return 1
-        }
-        try {
-            return this.UpdateWorkspace()
-        } finally {
-            this.EndParentOperation()
         }
     }
 
@@ -2326,7 +2096,7 @@ class RabbitSettingsWindow extends Gui {
                 switcher_dirty: this.switcher_dirty,
                 behavior_dirty: this.behavior_page.dirty,
                 application_dirty: this.application_page.dirty,
-                rime_depot_dirty: this.rime_depot_dirty
+                rime_depot_dirty: this.depot_tab.dirty
             }
             this.appearance_page.DetachModel()
             if this.switcher_model {
@@ -2529,6 +2299,7 @@ class RabbitSettingsWindow extends Gui {
                             try {
                                 this.dictionary_page.Dispose()
                             } finally {
+                                this.depot_tab := 0
                                 try this.Destroy()
                                 finally {
                                     if this.closed_callback {

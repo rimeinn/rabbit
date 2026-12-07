@@ -104,12 +104,12 @@ ExerciseLazySettingsPages(window) {
     AssertTrue(window.SelectPage(2), "The GUI smoke test could not reopen the input-schemes page.")
     window.switcher_tabs.Choose(3)
     window.OnSwitcherTabChanged()
-    AssertTrue(window.rime_depot_settings && window.rime_depot_url_edit.Visible
-        && window.rime_depot_open_button.Visible,
+    AssertTrue(window.depot_tab.settings && window.depot_tab.url_edit.Visible
+        && window.depot_tab.open_button.Visible,
         "The GUI smoke test did not reveal the lazy third downloader tab.")
     window.switcher_tabs.Choose(1)
     window.OnSwitcherTabChanged()
-    AssertTrue(!window.rime_depot_url_edit.Visible,
+    AssertTrue(!window.depot_tab.url_edit.Visible,
         "The GUI smoke test left downloader controls visible on the schemes tab.")
 }
 
