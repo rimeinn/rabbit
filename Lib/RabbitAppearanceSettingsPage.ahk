@@ -21,6 +21,7 @@
 #Include RabbitCommon.ahk
 #Include Direct2D\Direct2D.ahk
 #Include RabbitFontSpec.ahk
+#Include RabbitUIStyleSettings.ahk
 #Include RabbitUIStyleSnapshot.ahk
 
 #Include RabbitI18n.ahk
@@ -217,50 +218,26 @@ class RabbitAppearanceSettingsPage {
         this.font_label := this.owner.AddText("x260 y196 w72 h22 Hidden",
             RabbitI18n.Text("controls.candidate_font"))
         this.font := this.owner.AddComboBox("x334 y192 w320 r10 Hidden", [])
-        this.font.OnEvent("Change", (*) => this.OnControlsChanged())
-        this.font.OnCommand(
-            RabbitAppearanceSettingsPage.CBN_DROPDOWN,
-            (*) => this.LoadFontChoices(this.font)
-        )
         this.font_point_label := this.owner.AddText("x664 y196 w42 h22 Hidden",
             RabbitI18n.Text("controls.font_size"))
         this.font_point := this.owner.AddEdit("x708 y192 w58 r1 Number -Multi Hidden")
-        this.font_point.OnEvent("Change", (*) => this.OnControlsChanged())
         this.preedit_font_label := this.owner.AddText("x260 y226 w72 h22 Hidden",
             RabbitI18n.Text("controls.preedit_font"))
         this.preedit_font := this.owner.AddComboBox("x334 y222 w432 r10 Hidden", [])
-        this.preedit_font.OnEvent("Change", (*) => this.OnControlsChanged())
-        this.preedit_font.OnCommand(
-            RabbitAppearanceSettingsPage.CBN_DROPDOWN,
-            (*) => this.LoadFontChoices(this.preedit_font)
-        )
         this.label_font_label := this.owner.AddText("x260 y256 w72 h22 Hidden", RabbitI18n.Text("controls.labels"))
         this.label_font := this.owner.AddComboBox("x334 y252 w320 r10 Hidden", [])
-        this.label_font.OnEvent("Change", (*) => this.OnControlsChanged())
-        this.label_font.OnCommand(
-            RabbitAppearanceSettingsPage.CBN_DROPDOWN,
-            (*) => this.LoadFontChoices(this.label_font)
-        )
         this.label_font_point_label := this.owner.AddText("x664 y268 w42 h22 Hidden",
             RabbitI18n.Text("controls.font_size"))
         this.label_font_point := this.owner.AddEdit("x708 y252 w58 r1 Number -Multi Hidden")
-        this.label_font_point.OnEvent("Change", (*) => this.OnControlsChanged())
         this.comment_font_label := this.owner.AddText("x260 y286 w72 h22 Hidden",
             RabbitI18n.Text("controls.comment_font"))
         this.comment_font := this.owner.AddComboBox("x334 y282 w320 r10 Hidden", [])
-        this.comment_font.OnEvent("Change", (*) => this.OnControlsChanged())
-        this.comment_font.OnCommand(
-            RabbitAppearanceSettingsPage.CBN_DROPDOWN,
-            (*) => this.LoadFontChoices(this.comment_font)
-        )
         this.comment_font_point_label := this.owner.AddText("x664 y304 w42 h22 Hidden",
             RabbitI18n.Text("controls.font_size"))
         this.comment_font_point := this.owner.AddEdit("x708 y282 w58 r1 Number -Multi Hidden")
-        this.comment_font_point.OnEvent("Change", (*) => this.OnControlsChanged())
         this.label_format_label := this.owner.AddText("x260 y316 w72 h22 Hidden",
             RabbitI18n.Text("controls.label_format"))
         this.label_format := this.owner.AddEdit("x334 y312 w288 r1 -Multi Hidden")
-        this.label_format.OnEvent("Change", (*) => this.OnControlsChanged())
         this.advanced_font := this.owner.AddButton(
             "x634 y310 w132 h30 Hidden",
             RabbitI18n.Text("controls.advanced_fonts")
@@ -274,91 +251,72 @@ class RabbitAppearanceSettingsPage {
             "x334 y378 w160 Choose1 Hidden",
             [RabbitI18n.Text("controls.stacked"), RabbitI18n.Text("controls.flow"), RabbitI18n.Text("controls.vertical")]
         )
-        this.layout_type.OnEvent("Change", (*) => this.OnControlsChanged())
         this.align_type_label := this.owner.AddText("x510 y382 w72 h22 Hidden",
             RabbitI18n.Text("controls.alignment"))
         this.align_type := this.owner.AddDropDownList(
             "x584 y378 w182 Choose1 Hidden",
             [RabbitI18n.Text("controls.top"), RabbitI18n.Text("controls.center"), RabbitI18n.Text("controls.bottom")]
         )
-        this.align_type.OnEvent("Change", (*) => this.OnControlsChanged())
         this.margin_x_label := this.owner.AddText("x260 y410 w112 h22 Hidden",
             RabbitI18n.Text("controls.margin_x"))
         this.margin_x := this.owner.AddEdit("x374 y406 w80 r1 Number -Multi Hidden")
-        this.margin_x.OnEvent("Change", (*) => this.OnControlsChanged())
         this.margin_y_label := this.owner.AddText("x478 y410 w112 h22 Hidden",
             RabbitI18n.Text("controls.margin_y"))
         this.margin_y := this.owner.AddEdit("x592 y406 w80 r1 Number -Multi Hidden")
-        this.margin_y.OnEvent("Change", (*) => this.OnControlsChanged())
         this.tabs.UseTab(4)
         this.preedit_margin_x_label := this.owner.AddText("x260 y438 w112 h22 Hidden",
             RabbitI18n.Text("controls.preedit_margin_x"))
         this.preedit_margin_x := this.owner.AddEdit("x374 y434 w80 r1 Number -Multi Hidden")
-        this.preedit_margin_x.OnEvent("Change", (*) => this.OnControlsChanged())
         this.preedit_margin_y_label := this.owner.AddText("x478 y438 w112 h22 Hidden",
             RabbitI18n.Text("controls.preedit_margin_y"))
         this.preedit_margin_y := this.owner.AddEdit("x592 y434 w80 r1 Number -Multi Hidden")
-        this.preedit_margin_y.OnEvent("Change", (*) => this.OnControlsChanged())
         this.tabs.UseTab(3)
         this.candidate_padding_x_label := this.owner.AddText(
             "x260 y466 w112 h22 Hidden",
             RabbitI18n.Text("controls.padding_x")
         )
         this.candidate_padding_x := this.owner.AddEdit("x374 y462 w80 r1 Number -Multi Hidden")
-        this.candidate_padding_x.OnEvent("Change", (*) => this.OnControlsChanged())
         this.candidate_padding_y_label := this.owner.AddText(
             "x478 y466 w112 h22 Hidden",
             RabbitI18n.Text("controls.padding_y")
         )
         this.candidate_padding_y := this.owner.AddEdit("x592 y462 w80 r1 Number -Multi Hidden")
-        this.candidate_padding_y.OnEvent("Change", (*) => this.OnControlsChanged())
         this.candidate_spacing_label := this.owner.AddText("x260 y494 w72 h22 Hidden",
             RabbitI18n.Text("controls.spacing"))
         this.candidate_spacing := this.owner.AddEdit("x334 y490 w120 r1 Number -Multi Hidden")
-        this.candidate_spacing.OnEvent("Change", (*) => this.OnControlsChanged())
         this.border_width_label := this.owner.AddText("x478 y494 w72 h22 Hidden",
             RabbitI18n.Text("controls.border"))
         this.border_width := this.owner.AddEdit("x552 y490 w120 r1 Number -Multi Hidden")
-        this.border_width.OnEvent("Change", (*) => this.OnControlsChanged())
         this.corner_radius_label := this.owner.AddText("x260 y522 w72 h22 Hidden",
             RabbitI18n.Text("controls.corner"))
         this.corner_radius := this.owner.AddEdit("x334 y518 w120 r1 Number -Multi Hidden")
-        this.corner_radius.OnEvent("Change", (*) => this.OnControlsChanged())
         this.round_corner_label := this.owner.AddText("x478 y522 w112 h22 Hidden",
             RabbitI18n.Text("controls.round_corner"))
         this.round_corner := this.owner.AddEdit("x592 y518 w80 r1 Number -Multi Hidden")
-        this.round_corner.OnEvent("Change", (*) => this.OnControlsChanged())
         this.tabs.UseTab(4)
         this.preedit_border_width_label := this.owner.AddText("x260 y550 w92 h22 Hidden",
             RabbitI18n.Text("controls.preedit_border_width"))
         this.preedit_border_width := this.owner.AddEdit("x356 y546 w58 r1 Number -Multi Hidden")
-        this.preedit_border_width.OnEvent("Change", (*) => this.OnControlsChanged())
         this.preedit_corner_radius_label := this.owner.AddText("x428 y550 w92 h22 Hidden",
             RabbitI18n.Text("controls.preedit_corner_radius"))
         this.preedit_corner_radius := this.owner.AddEdit("x524 y546 w58 r1 Number -Multi Hidden")
-        this.preedit_corner_radius.OnEvent("Change", (*) => this.OnControlsChanged())
         this.preedit_round_corner_label := this.owner.AddText("x596 y550 w92 h22 Hidden",
             RabbitI18n.Text("controls.preedit_round_corner"))
         this.preedit_round_corner := this.owner.AddEdit("x692 y546 w58 r1 Number -Multi Hidden")
-        this.preedit_round_corner.OnEvent("Change", (*) => this.OnControlsChanged())
         this.tabs.UseTab(3)
         this.min_width_label := this.owner.AddText("x260 y578 w112 h22 Hidden",
             RabbitI18n.Text("controls.min_width"))
         this.min_width := this.owner.AddEdit("x374 y574 w80 r1 Number -Multi Hidden")
-        this.min_width.OnEvent("Change", (*) => this.OnControlsChanged())
         this.min_height_label := this.owner.AddText("x478 y578 w112 h22 Hidden",
             RabbitI18n.Text("controls.min_height"))
         this.min_height := this.owner.AddEdit("x592 y574 w80 r1 Number -Multi Hidden")
-        this.min_height.OnEvent("Change", (*) => this.OnControlsChanged())
         this.flow_rows_label := this.owner.AddText("x260 y606 w72 h22 Hidden",
             RabbitI18n.Text("controls.flow_rows"))
         this.flow_rows := this.owner.AddEdit("x334 y602 w120 r1 Number -Multi Hidden")
-        this.flow_rows.OnEvent("Change", (*) => this.OnControlsChanged())
         this.vertical_direction := this.owner.AddCheckbox(
             "x478 y604 w288 h24 Hidden",
             RabbitI18n.Text("controls.vertical_ltr")
         )
-        this.vertical_direction.OnEvent("Click", (*) => this.OnControlsChanged())
         this.tabs.UseTab(4)
         this.preedit_type_label := this.owner.AddText("x260 y634 w112 h22 Hidden",
             RabbitI18n.Text("controls.preedit_type"))
@@ -366,104 +324,41 @@ class RabbitAppearanceSettingsPage {
             "x374 y630 w180 Choose1 Hidden",
             [RabbitI18n.Text("controls.preedit_composition"), RabbitI18n.Text("controls.preedit_preview")]
         )
-        this.preedit_type.OnEvent("Change", (*) => this.OnControlsChanged())
         this.floating_preedit := this.owner.AddCheckbox(
             "x260 y634 w190 h24 Hidden",
             RabbitI18n.Text("controls.floating_preedit")
         )
-        this.floating_preedit.OnEvent("Click", (*) => this.OnControlsChanged())
         this.floating_opacity_label := this.owner.AddText("x478 y636 w72 h22 Hidden",
             RabbitI18n.Text("controls.opacity"))
         this.floating_opacity := this.owner.AddEdit("x552 y632 w60 r1 Number -Multi Hidden")
-        this.floating_opacity.OnEvent("Change", (*) => this.OnControlsChanged())
         this.floating_height_label := this.owner.AddText("x628 y636 w72 h22 Hidden",
             RabbitI18n.Text("controls.floating_height"))
         this.floating_height := this.owner.AddEdit("x702 y632 w64 r1 Number -Multi Hidden")
-        this.floating_height.OnEvent("Change", (*) => this.OnControlsChanged())
         this.tabs.UseTab(3)
         this.shadow_radius_label := this.owner.AddText("x260 y662 w72 h22 Hidden",
             RabbitI18n.Text("controls.shadow_radius"))
         this.shadow_radius := this.owner.AddEdit("x334 y658 w80 r1 -Multi Hidden")
-        this.shadow_radius.OnEvent("Change", (*) => this.OnControlsChanged())
         this.shadow_offset_x_label := this.owner.AddText("x424 y662 w72 h22 Hidden",
             RabbitI18n.Text("controls.shadow_x"))
         this.shadow_offset_x := this.owner.AddEdit("x498 y658 w80 r1 -Multi Hidden")
-        this.shadow_offset_x.OnEvent("Change", (*) => this.OnControlsChanged())
         this.shadow_offset_y_label := this.owner.AddText("x588 y662 w72 h22 Hidden",
             RabbitI18n.Text("controls.shadow_y"))
         this.shadow_offset_y := this.owner.AddEdit("x662 y658 w80 r1 -Multi Hidden")
-        this.shadow_offset_y.OnEvent("Change", (*) => this.OnControlsChanged())
         this.tabs.UseTab()
-        this.typesetting_controls := [
-            this.font_label,
-            this.font,
-            this.font_point_label,
-            this.font_point,
-            this.preedit_font_label,
-            this.preedit_font,
-            this.label_font_label,
-            this.label_font,
-            this.label_font_point_label,
-            this.label_font_point,
-            this.comment_font_label,
-            this.comment_font,
-            this.comment_font_point_label,
-            this.comment_font_point,
-            this.label_format_label,
-            this.label_format,
-            this.advanced_font,
-            this.layout_type_label,
-            this.layout_type,
-            this.align_type_label,
-            this.align_type,
-            this.margin_x_label,
-            this.margin_x,
-            this.margin_y_label,
-            this.margin_y,
-            this.preedit_margin_x_label,
-            this.preedit_margin_x,
-            this.preedit_margin_y_label,
-            this.preedit_margin_y,
-            this.candidate_padding_x_label,
-            this.candidate_padding_x,
-            this.candidate_padding_y_label,
-            this.candidate_padding_y,
-            this.candidate_spacing_label,
-            this.candidate_spacing,
-            this.shadow_radius_label,
-            this.shadow_radius,
-            this.shadow_offset_x_label,
-            this.shadow_offset_x,
-            this.shadow_offset_y_label,
-            this.shadow_offset_y,
-            this.border_width_label,
-            this.border_width,
-            this.corner_radius_label,
-            this.corner_radius,
-            this.round_corner_label,
-            this.round_corner,
-            this.preedit_border_width_label,
-            this.preedit_border_width,
-            this.preedit_corner_radius_label,
-            this.preedit_corner_radius,
-            this.preedit_round_corner_label,
-            this.preedit_round_corner,
-            this.min_width_label,
-            this.min_width,
-            this.min_height_label,
-            this.min_height,
-            this.flow_rows_label,
-            this.flow_rows,
-            this.vertical_direction,
-            this.preedit_type_label,
-            this.preedit_type,
-            this.floating_preedit,
-            this.floating_opacity_label,
-            this.floating_opacity,
-            this.floating_height_label,
-            this.floating_height,
-        ]
-        this.ApplyTypesettingConfigToolTips()
+        this.BindStyleFields(this.font_controls, [
+            "font_face", "font_point", "preedit_font_face", "label_font_face", "label_font_point",
+            "comment_font_face", "comment_font_point", "label_format"
+        ])
+        this.font_controls.Push(this.advanced_font)
+        this.BindStyleFields(this.typesetting_controls, [
+            "layout_type", "align_type", "margin_x", "margin_y", "candidate_padding_x", "candidate_padding_y",
+            "candidate_spacing", "shadow_radius", "shadow_offset_x", "shadow_offset_y", "border_width",
+            "corner_radius", "round_corner", "min_width", "min_height", "flow_rows", "vertical_text_left_to_right"
+        ])
+        this.BindStyleFields(this.preedit_controls, [
+            "preedit_type", "floating_preedit", "floating_preedit_opacity", "floating_preedit_min_height",
+            "preedit_margin_x", "preedit_margin_y", "preedit_border_width", "preedit_corner_radius", "preedit_round_corner"
+        ])
         this.LayoutPreeditControls()
         controls_elapsed := A_TickCount - controls_started_at
         this.typesetting_created := true
@@ -498,68 +393,58 @@ class RabbitAppearanceSettingsPage {
         return true
     }
 
-    ApplyTypesettingConfigToolTips() {
-        local controls, label_name, name, path
-        for name, path in Map(
-            "font", "style/font_face",
-            "font_point", "style/font_point",
-            "preedit_font", "style/preedit_font_face",
-            "label_font", "style/label_font_face",
-            "label_font_point", "style/label_font_point",
-            "comment_font", "style/comment_font_face",
-            "comment_font_point", "style/comment_font_point",
-            "label_format", "style/label_format",
-            "layout_type", "style/layout/type",
-            "align_type", "style/layout/align_type",
-            "margin_x", "style/layout/margin_x",
-            "margin_y", "style/layout/margin_y",
-            "preedit_margin_x", "style/layout/preedit_margin_x",
-            "preedit_margin_y", "style/layout/preedit_margin_y",
-            "candidate_padding_x", "style/layout/candidate_padding_x",
-            "candidate_padding_y", "style/layout/candidate_padding_y",
-            "candidate_spacing", "style/layout/candidate_spacing",
-            "border_width", "style/layout/border_width",
-            "corner_radius", "style/layout/corner_radius",
-            "round_corner", "style/layout/round_corner",
-            "preedit_border_width", "style/layout/preedit_border_width",
-            "preedit_corner_radius", "style/layout/preedit_corner_radius",
-            "preedit_round_corner", "style/layout/preedit_round_corner",
-            "min_width", "style/layout/min_width",
-            "min_height", "style/layout/min_height",
-            "flow_rows", "style/layout/flow_rows",
-            "vertical_direction", "style/vertical_text_left_to_right",
-            "preedit_type", "style/preedit_type",
-            "floating_preedit", "style/floating_preedit",
-            "floating_opacity", "style/floating_preedit_opacity",
-            "floating_height", "style/floating_preedit_min_height",
-            "shadow_radius", "style/layout/shadow_radius",
-            "shadow_offset_x", "style/layout/shadow_offset_x",
-            "shadow_offset_y", "style/layout/shadow_offset_y"
-        ) {
-            controls := [this.%name%]
+    BindStyleFields(group, fields) {
+        static aliases := Map(
+            "font_face", "font",
+            "preedit_font_face", "preedit_font",
+            "label_font_face", "label_font",
+            "comment_font_face", "comment_font",
+            "vertical_text_left_to_right", "vertical_direction",
+            "floating_preedit_opacity", "floating_opacity",
+            "floating_preedit_min_height", "floating_height"
+        )
+        local field, name, ctrl, label_name, label
+        local changed := (*) => this.OnControlsChanged()
+        for field in fields {
+            name := aliases.Get(field, field)
+            ctrl := this.%name%
             label_name := name . "_label"
-            if HasProp(this, label_name) {
-                controls.InsertAt(1, this.%label_name%)
+            label := HasProp(this, label_name) ? this.%label_name% : 0
+            if label {
+                group.Push(label)
             }
-            RabbitConfigToolTip.Apply("rabbit", path, controls*)
+            group.Push(ctrl)
+            ctrl.OnEvent(ctrl.Type = "CheckBox" ? "Click" : "Change", changed)
+            if ctrl.Type = "ComboBox" {
+                ctrl.OnCommand(RabbitAppearanceSettingsPage.CBN_DROPDOWN, (combo, *) => this.LoadFontChoices(combo))
+            } else if ctrl.Type = "Edit" {
+                ctrl.Move(, , , 24)
+            }
+            RabbitConfigToolTip.Apply("rabbit", UIStyleSettings.STYLE_FIELDS.paths[field], label, ctrl)
+        }
+    }
+
+    LayoutNumberRows(rows, top, row_height) {
+        local pair, name, measured, width, label_width := 112, row, col, x, y
+        for pair in rows {
+            for name in pair {
+                measured := this.owner.AddText("Hidden", this.%name . "_label"%.Text)
+                measured.GetPos(, , &width)
+                label_width := Max(label_width, width + 8)
+            }
+        }
+        for row, pair in rows {
+            y := top + (row - 1) * row_height
+            for col, name in pair {
+                x := 260 + (col - 1) * 254
+                this.%name . "_label"%.Move(x, y, label_width, 22)
+                this.%name%.Move(x + label_width, y - 4, Max(48, 244 - label_width))
+            }
         }
     }
 
     LayoutPreeditControls() {
-        local name, pair, row, col, label, edit, width, measured, label_width := 112
-        local ctrl, y, preedit_handles := Map(), common_controls := []
-        for ctrl in this.typesetting_controls {
-            if ctrl.Type = "Edit" {
-                ctrl.Move(, , , 24)
-            }
-        }
-        local common_rows := [
-            ["margin_x", "margin_y"],
-            ["candidate_padding_x", "candidate_padding_y"],
-            ["candidate_spacing", "border_width"],
-            ["corner_radius", "round_corner"],
-            ["min_width", "min_height"]
-        ]
+        local name, y, measured, width, label_width
         for name, y in Map("preedit_font", 232, "label_font", 268, "comment_font", 304, "label_format", 340) {
             this.%name . "_label"%.Move(, y)
             this.%name%.Move(, y - 4)
@@ -572,30 +457,13 @@ class RabbitAppearanceSettingsPage {
         this.layout_type.Move(, 192)
         this.align_type_label.Move(, 196)
         this.align_type.Move(, 192)
-        for row, pair in common_rows {
-            for col, name in pair {
-                label := this.%name . "_label"%
-                edit := this.%name%
-                label.Move(, 232 + (row - 1) * 32)
-                edit.Move(, 228 + (row - 1) * 32)
-            }
-        }
-        for pair in common_rows {
-            for name in pair {
-                label := this.%name . "_label"%
-                measured := this.owner.AddText("Hidden", label.Text)
-                measured.GetPos(, , &width)
-                label_width := Max(label_width, width + 8)
-            }
-        }
-        for row, pair in common_rows {
-            for col, name in pair {
-                this.%name . "_label"%.Move(260 + (col - 1) * 254, , label_width)
-                this.%name%.Move(260 + (col - 1) * 254 + label_width, ,
-                    Max(48, 244 - label_width))
-            }
-        }
-        label_width := 112
+        this.LayoutNumberRows([
+            ["margin_x", "margin_y"],
+            ["candidate_padding_x", "candidate_padding_y"],
+            ["candidate_spacing", "border_width"],
+            ["corner_radius", "round_corner"],
+            ["min_width", "min_height"]
+        ], 232, 32)
         this.flow_rows_label.Move(, 392)
         this.flow_rows.Move(, 388)
         this.vertical_direction.Move(, 390)
@@ -603,68 +471,23 @@ class RabbitAppearanceSettingsPage {
             this.%name . "_label"%.Move(, 428)
             this.%name%.Move(, 424)
         }
-        this.preedit_controls := [
-            this.preedit_type_label,
-            this.preedit_type,
-            this.floating_preedit,
-        ]
         measured := this.owner.AddText("Hidden", this.preedit_type_label.Text)
         measured.GetPos(, , &width)
         label_width := Max(112, width + 8)
         this.preedit_type_label.Move(260, 196, label_width)
         this.preedit_type.Move(260 + label_width, 192, Min(220, 506 - label_width))
         this.floating_preedit.Move(260, 226, 506)
-        label_width := 112
-        local pairs := [
+        this.LayoutNumberRows([
             ["floating_opacity", "floating_height"],
             ["preedit_margin_x", "preedit_margin_y"],
             ["preedit_border_width", "preedit_corner_radius"],
             ["preedit_round_corner"]
-        ]
-        for pair in pairs {
-            for name in pair {
-                label := this.%name . "_label"%
-                measured := this.owner.AddText("Hidden", label.Text)
-                measured.GetPos(, , &width)
-                label_width := Max(label_width, width + 8)
-            }
-        }
-        for row, pair in pairs {
-            for col, name in pair {
-                label := this.%name . "_label"%
-                edit := this.%name%
-                label.Move(260 + (col - 1) * 254, 260 + (row - 1) * 28, label_width, 22)
-                edit.Move(260 + (col - 1) * 254 + label_width, 256 + (row - 1) * 28,
-                    Max(48, 244 - label_width))
-                this.preedit_controls.Push(label, edit)
-            }
-        }
+        ], 260, 28)
         this.tabs.UseTab(4)
         this.preedit_hint := this.owner.AddText("x260 y380 w510 h32 Hidden",
             RabbitI18n.Text("controls.preedit_hint"))
         this.tabs.UseTab()
         this.preedit_controls.Push(this.preedit_hint)
-        for ctrl in this.preedit_controls {
-            preedit_handles[ctrl.Hwnd] := true
-        }
-        for ctrl in this.typesetting_controls {
-            if !preedit_handles.Has(ctrl.Hwnd) {
-                common_controls.Push(ctrl)
-            }
-        }
-        ; Font controls precede the first layout label in creation order.
-        local collecting_fonts := true
-        this.typesetting_controls := []
-        for ctrl in common_controls {
-            if ctrl = this.layout_type_label {
-                collecting_fonts := false
-            }
-            if collecting_fonts {
-                this.font_controls.Push(ctrl)
-            } else {
-                this.typesetting_controls.Push(ctrl)
-            }
-        }
     }
 
     LayoutFontControls() {

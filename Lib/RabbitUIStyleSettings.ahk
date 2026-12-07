@@ -27,9 +27,10 @@ class UIStyleSettings {
 
     static CreateStyleFields() {
         ; Draft getters run in field order. Each type's path map preserves the native write order.
-        local fields := {names: [], strings: Map(), integers: Map(), booleans: Map(), doubles: Map()}
+        local fields := {names: [], paths: Map(), strings: Map(), integers: Map(), booleans: Map(), doubles: Map()}
         Add(paths, name, path) {
             fields.names.Push(name)
+            fields.paths[name] := path
             paths[name] := path
         }
         Add(fields.strings, "font_face", "style/font_face")

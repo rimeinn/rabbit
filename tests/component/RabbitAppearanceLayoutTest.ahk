@@ -2,10 +2,76 @@
 #Include ..\support\RabbitTestCommon.ahk
 #Include ..\..\Lib\RabbitSettingsWindow.ahk
 #Include ..\..\Lib\RabbitUIStyleSettings.ahk
+#Include ..\..\Lib\RabbitWindowTheme.ahk
+#Include ..\..\Lib\RabbitConfigToolTip.ahk
 
 RunTest("appearance groups contain their localized controls", TestAppearanceGroupBounds)
 RunTest("floating preedit controls follow the enable switch", TestFloatingPreeditControlState)
 RunTest("appearance drafts survive replacing the native model", TestAppearanceDraftRebind)
+RunTest("each writable style field has one visible editor and matching hint", TestAppearanceFieldBindings)
+RunTest("dark scheme headers stay aligned above the color list", TestAppearanceDarkHeaders)
+
+TestAppearanceDarkHeaders() {
+    local window := RabbitSettingsWindow(RabbitAppearanceDraftWorkflow(), , , , , RabbitAppearanceDarkTheme)
+    local page := window.appearance_page, header, x, y, width, height, left, top
+    try {
+        AssertTrue(WinGetStyle("ahk_id " . page.list.Hwnd) & 0x4000, "Dark mode retained native column headers.")
+        page.list.GetPos(&left, &top)
+        for header in [page.current_header, page.name_header, page.id_header, page.source_header] {
+            AssertTrue(header.Visible, "A replacement column header was hidden.")
+            AssertEqual("surface", window.window_theme.roles[header.Hwnd], "A replacement header lost its theme.")
+            header.GetPos(&x, &y, &width, &height)
+            AssertEqual(left, x, "A replacement header did not align with the column.")
+            AssertEqual(top, y + height, "The list did not reserve the replacement header height.")
+            left += width
+        }
+        page.SelectTab(2)
+        AssertTrue(!page.current_header.Visible && page.font.Visible, "Switching tabs retained a dark header.")
+    } finally {
+        window.Dispose()
+    }
+}
+
+class RabbitAppearanceDarkTheme extends RabbitWindowThemeController {
+    static Prepare() => true
+
+    __New(window) {
+        super.__New(window, (*) => true)
+    }
+}
+
+TestAppearanceFieldBindings() {
+    local window := RabbitSettingsWindow(RabbitAppearanceDraftWorkflow())
+    local page := window.appearance_page, fields := UIStyleSettings.STYLE_FIELDS
+    local editors := Map(), controls, ctrl, tab, tip, paths, name, path
+    try {
+        page.SelectTab(2)
+        for tab, controls in [page.font_controls, page.typesetting_controls, page.preedit_controls] {
+            page.SelectTab(tab + 1)
+            for ctrl in controls {
+                AssertTrue(ctrl.Visible, "A control was grouped under the wrong tab: " . ctrl.Type)
+                if ctrl.Type = "Text" || ctrl.Type = "Button" {
+                    continue
+                }
+                tip := RabbitConfigToolTip.GetText(ctrl)
+                AssertTrue(tip && !editors.Has(tip), "Missing or duplicate style field: " . tip)
+                editors[tip] := ctrl
+            }
+        }
+        AssertEqual(fields.names.Length, editors.Count, "The editor and persistence field counts differ.")
+        for paths in [fields.strings, fields.integers, fields.booleans, fields.doubles] {
+            for name, path in paths {
+                AssertTrue(editors.Has(RabbitConfigToolTip.Format("rabbit", path)), "Missing editor for " . name)
+            }
+        }
+        AssertEqual("rabbit · style/vertical_text_left_to_right", RabbitConfigToolTip.GetText(page.vertical_direction),
+            "The vertical writing checkbox lost its alias.")
+        AssertEqual("rabbit · style/floating_preedit_opacity", RabbitConfigToolTip.GetText(page.floating_opacity_label),
+            "The floating opacity label lost its alias.")
+    } finally {
+        window.Dispose()
+    }
+}
 
 TestAppearanceDraftRebind() {
     local workflow := RabbitAppearanceDraftWorkflow()
