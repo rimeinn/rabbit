@@ -15,35 +15,25 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#Include RabbitDialogPlacement.ahk
+#Include RabbitModalDialog.ahk
 #Include RabbitI18n.ahk
 #Include RabbitWindowTheme.ahk
 
 ; The domain editors supply validated drafts, row formatting and entry dialogs.
-class RabbitMapEditorDialog extends Gui {
+class RabbitMapEditorDialog extends RabbitModalDialog {
     __New(owner, value, layout, dark_mode_reader, theme_factory) {
         local key, item, width := layout.width - 40
-        local dark_mode := HasMethod(theme_factory, "Prepare") && theme_factory.Prepare()
         local actions_y := layout.actions_y, buttons_y := layout.buttons_y
-        super.__New("+Owner" . owner.Hwnd . " -MinimizeBox -MaximizeBox", layout.title, this)
-        this.owner_window := owner
+        super.__New(owner, layout.title, "w" . layout.width . " h470", theme_factory)
         this.layout := layout
         this.entries := []
         for key, item in value {
             this.entries.Push({key: key, value: item})
         }
-        this.result := 0
-        this.disposed := false
-        this.MarginX := 20
-        this.MarginY := 18
-        if dark_mode {
-            this.BackColor := RabbitWindowThemeController.DARK_BACKGROUND
-        }
-        this.SetFont("s10" . (dark_mode ? " c" . RabbitWindowThemeController.DARK_TEXT : ""), "Microsoft YaHei UI")
         if layout.hint {
             this.AddText("x20 y18 w" . (width - 10) . " h38", layout.hint)
         }
-        this.CreateList(dark_mode, width)
+        this.CreateList(this.initial_dark_mode, width)
         this.add_button := this.AddButton("x20 y" . actions_y . " w78 h32 +0x2000", RabbitI18n.Text("controls.add"))
         this.add_button.OnEvent("Click", (*) => this.ApplyEntry(this.PromptEntry()))
         this.edit_button := this.AddButton("x106 y" . actions_y . " w78 h32 +0x2000", RabbitI18n.Text("controls.edit"))
@@ -53,20 +43,15 @@ class RabbitMapEditorDialog extends Gui {
         )
         this.delete_button.OnEvent("Click", (*) => this.DeleteEntry())
         this.status := this.AddText("x20 y" . (actions_y + 44) . " w" . width . " h24 cRed", "")
-        this.save_button := this.AddButton(
-            "x" . (layout.width - 188) . " y" . buttons_y . " w80 h32 Default +0x2000", RabbitI18n.Text("common.ok")
+        this.AddDialogButtons(
+            "x" . (layout.width - 188) . " y" . buttons_y . " w80",
+            "x" . (layout.width - 100) . " y" . buttons_y . " w80",
+            (*) => this.SaveMap()
         )
-        this.save_button.OnEvent("Click", (*) => this.SaveMap())
-        this.cancel_button := this.AddButton(
-            "x" . (layout.width - 100) . " y" . buttons_y . " w80 h32 +0x2000", RabbitI18n.Text("common.cancel")
-        )
-        this.cancel_button.OnEvent("Click", (*) => this.Dispose())
-        this.OnEvent("Close", (*) => this.Dispose())
-        this.OnEvent("Escape", (*) => this.Dispose())
 
         this.window_theme := theme_factory(this, dark_mode_reader)
         this.window_theme.RegisterError(this.status)
-        if dark_mode {
+        if this.initial_dark_mode {
             this.window_theme.RegisterSurface(this.list, this.headers*)
         }
         this.window_theme.Register()
@@ -99,12 +84,6 @@ class RabbitMapEditorDialog extends Gui {
             "x20 y" . y . " w" . width . " h" . height . " -Multi NoSort" . (dark_mode ? " -Hdr" : ""), labels
         )
         this.list.OnEvent("DoubleClick", (ctrl, row) => this.EditEntry(row))
-    }
-
-    ShowModal() {
-        RabbitDialogPlacement.ShowOnOwnerMonitor(this, this.owner_window.Hwnd, "w" . this.layout.width . " h470")
-        WinWaitClose("ahk_id " . this.Hwnd)
-        return this.result
     }
 
     RefreshList(selected_row := 0) {
@@ -187,20 +166,5 @@ class RabbitMapEditorDialog extends Gui {
         }
         this.Dispose()
         return true
-    }
-
-    Dispose() {
-        if this.disposed {
-            return
-        }
-        this.disposed := true
-        try {
-            if this.window_theme {
-                this.window_theme.Dispose()
-                this.window_theme := 0
-            }
-        } finally {
-            try this.Destroy()
-        }
     }
 }

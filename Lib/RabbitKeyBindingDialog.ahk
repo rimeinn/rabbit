@@ -17,13 +17,13 @@
  */
 
 #Include RabbitConfigValue.ahk
-#Include RabbitDialogPlacement.ahk
+#Include RabbitModalDialog.ahk
 #Include RabbitUIStyle.ahk
 #Include RabbitWindowTheme.ahk
 
 #Include RabbitI18n.ahk
 
-class RabbitKeyBindingDialog extends Gui {
+class RabbitKeyBindingDialog extends RabbitModalDialog {
     static STANDARD_ACTIONS := [
         "send",
         "toggle",
@@ -39,35 +39,15 @@ class RabbitKeyBindingDialog extends Gui {
         dark_mode_reader := RabbitIsUserDarkMode,
         theme_factory := RabbitWindowThemeController
     ) {
-        local action_key, action_value, factory, initial_dark_mode := false
-        if HasMethod(theme_factory, "Prepare") {
-            initial_dark_mode := !!theme_factory.Prepare()
-        }
-        super.__New(
-            "+Owner" . owner.Hwnd . " -MinimizeBox -MaximizeBox",
-            binding ? RabbitI18n.Text("controls.edit_binding") : RabbitI18n.Text("controls.add_binding"),
-            this
-        )
-        this.owner_window := owner
-        this.binding := binding
-            ? RabbitConfigValue.Clone(binding)
-            : Map()
+        local action_key, action_value
+        local title := binding ? RabbitI18n.Text("controls.edit_binding") : RabbitI18n.Text("controls.add_binding")
+        super.__New(owner, title, "w460 h222", theme_factory)
+        this.binding := binding ? RabbitConfigValue.Clone(binding) : Map()
         this.original_action_key := RabbitKeyBindingDialog.FindAction(this.binding, &action_value)
         action_key := this.original_action_key ? this.original_action_key : "send"
         if !this.original_action_key {
             action_value := ""
         }
-        this.result := 0
-        this.disposed := false
-        this.MarginX := 20
-        this.MarginY := 18
-        if initial_dark_mode {
-            this.BackColor := RabbitWindowThemeController.DARK_BACKGROUND
-        }
-        this.SetFont(
-            "s10" . (initial_dark_mode ? " c" . RabbitWindowThemeController.DARK_TEXT : ""),
-            "Microsoft YaHei UI"
-        )
 
         this.AddText("x20 y22 w86 h22", RabbitI18n.Text("controls.binding_key"))
         this.accept := this.AddEdit("x110 y18 w330 r1 -Multi", this.binding.Has("accept") ? this.binding["accept"] : "")
@@ -84,23 +64,11 @@ class RabbitKeyBindingDialog extends Gui {
         this.action_value := this.AddEdit("x326 y94 w114 r1 -Multi", action_value)
 
         this.status := this.AddText("x20 y136 w420 h24 cRed", "")
-        this.save_button := this.AddButton("x272 y172 w80 h32 Default +0x2000", RabbitI18n.Text("common.ok"))
-        this.save_button.OnEvent("Click", (*) => this.SaveBinding())
-        this.cancel_button := this.AddButton("x360 y172 w80 h32 +0x2000", RabbitI18n.Text("common.cancel"))
-        this.cancel_button.OnEvent("Click", (*) => this.Dispose())
-        this.OnEvent("Close", (*) => this.Dispose())
-        this.OnEvent("Escape", (*) => this.Dispose())
+        this.AddDialogButtons("x272 y172 w80", "x360 y172 w80", (*) => this.SaveBinding())
 
-        factory := theme_factory
-        this.window_theme := factory(this, dark_mode_reader)
+        this.window_theme := theme_factory(this, dark_mode_reader)
         this.window_theme.RegisterError(this.status)
         this.window_theme.Register()
-    }
-
-    ShowModal() {
-        RabbitDialogPlacement.ShowOnOwnerMonitor(this, this.owner_window.Hwnd, "w460 h222")
-        WinWaitClose("ahk_id " . this.Hwnd)
-        return this.result
     }
 
     SaveBinding() {
@@ -134,21 +102,6 @@ class RabbitKeyBindingDialog extends Gui {
         this.result := this.binding
         this.Dispose()
         return true
-    }
-
-    Dispose() {
-        if this.disposed {
-            return
-        }
-        this.disposed := true
-        try {
-            if this.window_theme {
-                this.window_theme.Dispose()
-                this.window_theme := 0
-            }
-        } finally {
-            try this.Destroy()
-        }
     }
 
     static FindAction(binding, &value) {

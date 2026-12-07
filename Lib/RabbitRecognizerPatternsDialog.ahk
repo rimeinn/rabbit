@@ -15,7 +15,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#Include RabbitDialogPlacement.ahk
+#Include RabbitModalDialog.ahk
 #Include RabbitMapEditorDialog.ahk
 #Include RabbitRecognizerPatterns.ahk
 #Include RabbitWindowTheme.ahk
@@ -59,10 +59,7 @@ class RabbitRecognizerPatternsDialog extends RabbitMapEditorDialog {
     }
 }
 
-class RabbitRecognizerPatternEntryDialog extends Gui {
-    static WINDOW_WIDTH := 700
-    static WINDOW_HEIGHT := 250
-
+class RabbitRecognizerPatternEntryDialog extends RabbitModalDialog {
     __New(
         owner,
         tag := "",
@@ -70,54 +67,18 @@ class RabbitRecognizerPatternEntryDialog extends Gui {
         dark_mode_reader := RabbitIsUserDarkMode,
         theme_factory := RabbitWindowThemeController
     ) {
-        local initial_dark_mode := false, factory
-        if HasMethod(theme_factory, "Prepare") {
-            initial_dark_mode := !!theme_factory.Prepare()
-        }
-        super.__New(
-            "+Owner" . owner.Hwnd . " -MinimizeBox -MaximizeBox",
-            tag ? RabbitI18n.Text("recognizer.edit_pattern") : RabbitI18n.Text("recognizer.add_pattern"),
-            this
-        )
-        this.owner_window := owner
-        this.result := 0
-        this.disposed := false
-        this.MarginX := 20
-        this.MarginY := 18
-        if initial_dark_mode {
-            this.BackColor := RabbitWindowThemeController.DARK_BACKGROUND
-        }
-        this.SetFont(
-            "s10" . (initial_dark_mode ? " c" . RabbitWindowThemeController.DARK_TEXT : ""),
-            "Microsoft YaHei UI"
-        )
+        local title := tag ? RabbitI18n.Text("recognizer.edit_pattern") : RabbitI18n.Text("recognizer.add_pattern")
+        super.__New(owner, title, "w700 h250", theme_factory)
         this.AddText("x20 y22 w132 h22", RabbitI18n.Text("recognizer.pattern_tag"))
         this.tag_edit := this.AddEdit("x164 y18 w516 r1 -Multi", tag)
         this.AddText("x20 y62 w132 h22", RabbitI18n.Text("recognizer.pattern"))
         this.pattern_edit := this.AddEdit("x164 y58 w516 r4", pattern)
         this.status := this.AddText("x20 y170 w660 h24 cRed", "")
-        this.save_button := this.AddButton("x512 y208 w80 h32 Default +0x2000", RabbitI18n.Text("common.ok"))
-        this.save_button.OnEvent("Click", (*) => this.SaveEntry())
-        this.cancel_button := this.AddButton("x600 y208 w80 h32 +0x2000", RabbitI18n.Text("common.cancel"))
-        this.cancel_button.OnEvent("Click", (*) => this.Dispose())
-        this.OnEvent("Close", (*) => this.Dispose())
-        this.OnEvent("Escape", (*) => this.Dispose())
+        this.AddDialogButtons("x512 y208 w80", "x600 y208 w80", (*) => this.SaveEntry())
 
-        factory := theme_factory
-        this.window_theme := factory(this, dark_mode_reader)
+        this.window_theme := theme_factory(this, dark_mode_reader)
         this.window_theme.RegisterError(this.status)
         this.window_theme.Register()
-    }
-
-    ShowModal() {
-        RabbitDialogPlacement.ShowOnOwnerMonitor(
-            this,
-            this.owner_window.Hwnd,
-            "w" . RabbitRecognizerPatternEntryDialog.WINDOW_WIDTH
-                . " h" . RabbitRecognizerPatternEntryDialog.WINDOW_HEIGHT
-        )
-        WinWaitClose("ahk_id " . this.Hwnd)
-        return this.result
     }
 
     SaveEntry() {
@@ -133,20 +94,5 @@ class RabbitRecognizerPatternEntryDialog extends Gui {
         }
         this.Dispose()
         return true
-    }
-
-    Dispose() {
-        if this.disposed {
-            return
-        }
-        this.disposed := true
-        try {
-            if this.window_theme {
-                this.window_theme.Dispose()
-                this.window_theme := 0
-            }
-        } finally {
-            try this.Destroy()
-        }
     }
 }

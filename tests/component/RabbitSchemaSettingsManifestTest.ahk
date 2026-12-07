@@ -18,6 +18,8 @@
 #Include ..\support\RabbitTestCommon.ahk
 #Include ..\..\Lib\RabbitSchemaSettingsModel.ahk
 #Include ..\..\Lib\RabbitSchemaSettingsDialog.ahk
+#Include ..\..\Lib\RabbitStringListItemDialog.ahk
+#Include ..\..\Lib\RabbitWindowTheme.ahk
 
 RunTest("schema settings resolve manifests by data precedence", TestSchemaSettingsManifestPrecedence.Bind())
 RunTest("schema settings validate manifest fields", TestSchemaSettingsManifestValidation.Bind())
@@ -27,6 +29,7 @@ RunTest("schema settings parse ordered list fields", TestSchemaSettingsListManif
 RunTest("punctuator maps validate and use a dedicated editor", TestPunctuatorMapEditor.Bind())
 RunTest("recognizer patterns validate and use a dedicated editor", TestRecognizerPatternEditor.Bind())
 RunTest("map editors keep native light headers and independent drafts", TestMapEditorDraft.Bind())
+RunTest("modal editors release windows even when theme disposal fails", TestModalEditorCleanup.Bind())
 RunTest("switch lists validate and use inline state editing", TestSwitchListEditor.Bind())
 RunTest("engine lists validate and use a compact editor", TestEngineListsEditor.Bind())
 RunTest("bundled schema settings fallback is valid", TestBundledSchemaSettingsFallback.Bind())
@@ -431,7 +434,7 @@ TestPunctuatorMapEditor() {
             (*) => true,
             RabbitSchemaMapDarkTheme
         )
-        AssertMapEditorHeaders(dialog, [132, 126, 342])
+        AssertMapEditorHeaders(dialog, [132, 126, 330], 12)
         AssertEqual(3, dialog.list.GetCount(), "The punctuation editor lost map entries.")
         AssertEqual("(", dialog.list.GetText(1, 1), "The punctuation editor changed map order.")
         entry_dialog := RabbitPunctuatorEntryDialog(
@@ -472,7 +475,7 @@ TestRecognizerPatternEditor() {
             "The recognizer pattern validator accepted a nested definition."
         )
         dialog := RabbitRecognizerPatternsDialog(owner, value, (*) => true, RabbitSchemaMapDarkTheme)
-        AssertMapEditorHeaders(dialog, [180, 480])
+        AssertMapEditorHeaders(dialog, [180, 460], 20)
         AssertEqual(2, dialog.list.GetCount(), "The recognizer editor lost pattern entries.")
         AssertEqual("email", dialog.list.GetText(1, 1), "The recognizer editor changed pattern order.")
         entry_dialog := RabbitRecognizerPatternEntryDialog(dialog, "email", value["email"], (*) => true)
@@ -496,7 +499,7 @@ class RabbitSchemaMapDarkTheme extends RabbitWindowThemeController {
     }
 }
 
-AssertMapEditorHeaders(dialog, widths) {
+AssertMapEditorHeaders(dialog, widths, gutter) {
     local header, index, x, y, width, height, list_x, list_y
     AssertTrue(WinGetStyle("ahk_id " . dialog.list.Hwnd) & 0x4000, "A dark editor kept its native header.")
     AssertEqual(widths.Length, dialog.headers.Length, "A dark editor lost a replacement column header.")
@@ -505,7 +508,8 @@ AssertMapEditorHeaders(dialog, widths) {
         AssertEqual("surface", dialog.window_theme.roles[header.Hwnd], "A map header lost its theme role.")
         header.GetPos(&x, &y, &width, &height)
         AssertEqual(list_x, x, "A map header shifted away from its column.")
-        AssertEqual(widths[index], width, "A map header has the wrong width.")
+        AssertEqual(widths[index], dialog.layout.columns[index].width, "The map editor changed a column width.")
+        AssertEqual(widths[index] + (index = widths.Length ? gutter : 0), width, "A map header has the wrong width.")
         AssertEqual(list_y, y + height, "A map header overlaps the first row.")
         list_x += width
     }
@@ -535,6 +539,27 @@ TestMapEditorDraft() {
         if dialog {
             dialog.Dispose()
         }
+        owner.Destroy()
+    }
+}
+
+class RabbitSchemaDisposalFailureTheme extends RabbitWindowThemeController {
+    Dispose() {
+        super.Dispose()
+        throw Error("Theme cleanup failed.")
+    }
+}
+
+TestModalEditorCleanup() {
+    local owner := Gui(), dialog := 0, hwnd
+    try {
+        dialog := RabbitStringListItemDialog(owner, "item", true, (*) => false, RabbitSchemaDisposalFailureTheme)
+        hwnd := dialog.Hwnd
+        AssertThrows(dialog.Dispose.Bind(dialog), "The editor swallowed a theme disposal error.")
+        AssertTrue(!DllCall("User32\IsWindow", "Ptr", hwnd, "Int"), "Theme disposal left a live window.")
+        AssertTrue(dialog.disposed && !dialog.window_theme, "The editor kept its failed theme controller.")
+        dialog.Dispose()
+    } finally {
         owner.Destroy()
     }
 }

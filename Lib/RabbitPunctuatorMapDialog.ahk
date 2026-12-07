@@ -15,7 +15,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#Include RabbitDialogPlacement.ahk
+#Include RabbitModalDialog.ahk
 #Include RabbitMapEditorDialog.ahk
 #Include RabbitPunctuatorMap.ahk
 #Include RabbitStringListItemDialog.ahk
@@ -74,7 +74,7 @@ class RabbitPunctuatorMapDialog extends RabbitMapEditorDialog {
     }
 }
 
-class RabbitPunctuatorEntryDialog extends Gui {
+class RabbitPunctuatorEntryDialog extends RabbitModalDialog {
     __New(
         owner,
         path,
@@ -84,30 +84,12 @@ class RabbitPunctuatorEntryDialog extends Gui {
         dark_mode_reader := RabbitIsUserDarkMode,
         theme_factory := RabbitWindowThemeController
     ) {
-        local factory, initial_dark_mode := false, type
-        if HasMethod(theme_factory, "Prepare") {
-            initial_dark_mode := !!theme_factory.Prepare()
-        }
-        super.__New(
-            "+Owner" . owner.Hwnd . " -MinimizeBox -MaximizeBox",
-            definition ? RabbitI18n.Text("punctuator.edit_entry") : RabbitI18n.Text("punctuator.add_entry"),
-            this
-        )
-        this.owner_window := owner
+        local type
+        local title := definition ? RabbitI18n.Text("punctuator.edit_entry") : RabbitI18n.Text("punctuator.add_entry")
+        super.__New(owner, title, "w560 h350", theme_factory)
         this.path := path
         this.rime_api := rime_api
         this.original_definition := definition ? RabbitConfigValue.Clone(definition) : 0
-        this.result := 0
-        this.disposed := false
-        this.MarginX := 20
-        this.MarginY := 18
-        if initial_dark_mode {
-            this.BackColor := RabbitWindowThemeController.DARK_BACKGROUND
-        }
-        this.SetFont(
-            "s10" . (initial_dark_mode ? " c" . RabbitWindowThemeController.DARK_TEXT : ""),
-            "Microsoft YaHei UI"
-        )
 
         this.AddText("x20 y22 w110 h22", RabbitI18n.Text("punctuator.trigger"))
         this.key_edit := this.AddEdit("x140 y18 w400 r1", key)
@@ -152,12 +134,7 @@ class RabbitPunctuatorEntryDialog extends Gui {
         this.custom_hint := this.AddText("x140 y198 w400 h38 cGray", RabbitI18n.Text("punctuator.custom_hint"))
 
         this.status := this.AddText("x20 y244 w520 h42 cRed", "")
-        this.save_button := this.AddButton("x364 y300 w82 h32 Default +0x2000", RabbitI18n.Text("common.ok"))
-        this.save_button.OnEvent("Click", (*) => this.SaveEntry())
-        this.cancel_button := this.AddButton("x456 y300 w84 h32 +0x2000", RabbitI18n.Text("common.cancel"))
-        this.cancel_button.OnEvent("Click", (*) => this.Dispose())
-        this.OnEvent("Close", (*) => this.Dispose())
-        this.OnEvent("Escape", (*) => this.Dispose())
+        this.AddDialogButtons("x364 y300 w82", "x456 y300 w84", (*) => this.SaveEntry())
 
         this.direct_controls := [this.direct_label, this.direct_edit]
         this.commit_controls := [this.commit_label, this.commit_edit]
@@ -176,18 +153,11 @@ class RabbitPunctuatorEntryDialog extends Gui {
         if definition {
             this.LoadDefinition(definition)
         }
-        factory := theme_factory
-        this.window_theme := factory(this, dark_mode_reader)
+        this.window_theme := theme_factory(this, dark_mode_reader)
         this.window_theme.RegisterError(this.status)
         this.window_theme.RegisterMuted(this.custom_hint)
         this.window_theme.Register()
         this.UpdateTypeControls()
-    }
-
-    ShowModal() {
-        RabbitDialogPlacement.ShowOnOwnerMonitor(this, this.owner_window.Hwnd, "w560 h350")
-        WinWaitClose("ahk_id " . this.Hwnd)
-        return this.result
     }
 
     TypeIndex(type) {
@@ -370,21 +340,6 @@ class RabbitPunctuatorEntryDialog extends Gui {
             }
             this.status.Value := err.Message
             return false
-        }
-    }
-
-    Dispose() {
-        if this.disposed {
-            return
-        }
-        this.disposed := true
-        try {
-            if this.window_theme {
-                this.window_theme.Dispose()
-                this.window_theme := 0
-            }
-        } finally {
-            try this.Destroy()
         }
     }
 }

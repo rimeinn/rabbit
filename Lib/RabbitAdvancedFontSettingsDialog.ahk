@@ -16,14 +16,14 @@
  */
 
 #Include RabbitAdvancedFontSettingsModel.ahk
-#Include RabbitDialogPlacement.ahk
+#Include RabbitModalDialog.ahk
 #Include RabbitWindowTheme.ahk
 
 #Include RabbitI18n.ahk
 #Include RabbitFontSpec.ahk
 #Include RabbitUIStyle.ahk
 
-class RabbitAdvancedFontSettingsDialog extends Gui {
+class RabbitAdvancedFontSettingsDialog extends RabbitModalDialog {
     static FONT_WEIGHTS => [
         { label: RabbitI18n.Text("appearance.weight_thin"), value: 100 },
         { label: RabbitI18n.Text("appearance.weight_extra_light"), value: 200 },
@@ -71,39 +71,18 @@ class RabbitAdvancedFontSettingsDialog extends Gui {
         dark_mode_reader := RabbitIsUserDarkMode,
         theme_factory := RabbitWindowThemeController
     ) {
-        local factory, initial_dark_mode := false, list_options, surface_options
-        local role_labels := []
-        if HasMethod(theme_factory, "Prepare") {
-            initial_dark_mode := !!theme_factory.Prepare()
-        }
-        super.__New(
-            "+Owner" . owner.Hwnd . " -MinimizeBox -MaximizeBox",
-            RabbitI18n.Text("appearance.advanced_fonts"),
-            this
-        )
-        this.owner_window := owner
+        local list_options, surface_options, role_labels := []
+        super.__New(owner, RabbitI18n.Text("appearance.advanced_fonts"), "w760 h610", theme_factory)
         this.model := RabbitAdvancedFontSettingsModel(values)
         this.installed_fonts := installed_fonts is Array ? installed_fonts.Clone() : []
-        this.result := 0
-        this.disposed := false
         this.loading := true
         this.current_role_index := 1
-        this.initial_dark_mode := initial_dark_mode
-        this.MarginX := 20
-        this.MarginY := 18
-        if initial_dark_mode {
-            this.BackColor := RabbitWindowThemeController.DARK_BACKGROUND
-        }
-        this.SetFont(
-            "s10" . (initial_dark_mode ? " c" . RabbitWindowThemeController.DARK_TEXT : ""),
-            "Microsoft YaHei UI"
-        )
 
         for role in RabbitAdvancedFontSettingsModel.ROLES {
             role_labels.Push(role.label)
         }
         this.role_tabs := this.AddTab3(
-            "x20 y18 w720 h38" . (initial_dark_mode ? " cF0F0F0 Background202020" : ""),
+            "x20 y18 w720 h38" . (this.initial_dark_mode ? " cF0F0F0 Background202020" : ""),
             role_labels
         )
         this.role_tabs.OnEvent("Change", (*) => this.OnRoleChanged())
@@ -122,7 +101,7 @@ class RabbitAdvancedFontSettingsDialog extends Gui {
             this.ChoiceLabels(RabbitAdvancedFontSettingsDialog.FONT_STYLES)
         )
         this.font_style.OnEvent("Change", (*) => this.OnAttributesChanged())
-        surface_options := initial_dark_mode ? " cF0F0F0 Background2B2B2B" : ""
+        surface_options := this.initial_dark_mode ? " cF0F0F0 Background2B2B2B" : ""
         this.order_header := this.AddText(
             "x20 y140 w54 h24 Center +0x200" . surface_options,
             RabbitI18n.Text("appearance.order")
@@ -135,7 +114,7 @@ class RabbitAdvancedFontSettingsDialog extends Gui {
             "x360 y140 w230 h24 +0x200" . surface_options,
             "  " . RabbitI18n.Text("appearance.unicode_range")
         )
-        list_options := initial_dark_mode
+        list_options := this.initial_dark_mode
             ? "x20 y164 w570 h166 -Hdr"
             : "x20 y140 w570 h190"
         this.fallback_list := this.AddListView(
@@ -179,18 +158,12 @@ class RabbitAdvancedFontSettingsDialog extends Gui {
         this.parse_button := this.AddButton("x624 y484 w116 h30 +0x2000", RabbitI18n.Text("appearance.parse_string"))
         this.parse_button.OnEvent("Click", (*) => this.ParseRawSource())
         this.status := this.AddText("x20 y526 w720 h24 cRed", "")
-        this.save_button := this.AddButton("x552 y558 w88 h32 Default +0x2000", RabbitI18n.Text("common.ok"))
-        this.save_button.OnEvent("Click", (*) => this.SaveSettings())
-        this.cancel_button := this.AddButton("x652 y558 w88 h32 +0x2000", RabbitI18n.Text("common.cancel"))
-        this.cancel_button.OnEvent("Click", (*) => this.Dispose())
-        this.OnEvent("Close", (*) => this.Dispose())
-        this.OnEvent("Escape", (*) => this.Dispose())
+        this.AddDialogButtons("x552 y558 w88", "x652 y558 w88", (*) => this.SaveSettings())
 
-        this.order_header.Visible := initial_dark_mode
-        this.family_header.Visible := initial_dark_mode
-        this.range_header.Visible := initial_dark_mode
-        factory := theme_factory
-        this.window_theme := factory(this, dark_mode_reader)
+        this.order_header.Visible := this.initial_dark_mode
+        this.family_header.Visible := this.initial_dark_mode
+        this.range_header.Visible := this.initial_dark_mode
+        this.window_theme := theme_factory(this, dark_mode_reader)
         this.window_theme.RegisterError(this.status)
         this.window_theme.RegisterSurface(
             this.order_header,
@@ -200,13 +173,6 @@ class RabbitAdvancedFontSettingsDialog extends Gui {
         this.window_theme.Register()
         this.RefreshRole(1)
         this.loading := false
-    }
-
-    ShowModal() {
-        local hwnd := this.Hwnd
-        RabbitDialogPlacement.ShowOnOwnerMonitor(this, this.owner_window.Hwnd, "w760 h610")
-        WinWaitClose("ahk_id " . hwnd)
-        return this.result
     }
 
     OnRoleChanged() {
@@ -455,20 +421,5 @@ class RabbitAdvancedFontSettingsDialog extends Gui {
             labels.Push(choice.label)
         }
         return labels
-    }
-
-    Dispose() {
-        if this.disposed {
-            return
-        }
-        this.disposed := true
-        try {
-            if this.window_theme {
-                this.window_theme.Dispose()
-                this.window_theme := 0
-            }
-        } finally {
-            try this.Destroy()
-        }
     }
 }
