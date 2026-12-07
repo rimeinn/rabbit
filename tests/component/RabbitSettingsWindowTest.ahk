@@ -52,6 +52,8 @@ RunTest("key binding dialog preserves unknown fields", TestKeyBindingDialogPrese
 RunTest("key binding dialog supports librime actions and conditions", TestKeyBindingDialogSupportsLibrimeValues.Bind())
 RunTest("settings window saves application settings", TestSettingsWindowSavesApplicationSettings.Bind())
 RunTest("settings window embeds dictionary management", TestSettingsWindowEmbedsDictionaryManagement.Bind())
+RunTest("settings validate all pages before writing", TestSettingsPreflight.Bind())
+RunTest("behavior resets reload after synchronous deployment", TestSettingsResetReload.Bind())
 RunTest("settings window uses a global apply action", TestSettingsWindowUsesGlobalApplyAction.Bind())
 RunTest("settings window preserves canceled close", TestSettingsWindowPreservesCanceledClose.Bind())
 RunTest("settings window saves all settings on close", TestSettingsWindowSavesAllSettingsOnClose.Bind())
@@ -206,7 +208,7 @@ TestSettingsWindowSavesAppearanceSettings() {
         window.appearance_list.Modify(2, "Select Focus")
         window.OnAppearanceSelectionChange()
         window.appearance_page.UseSelectedColorScheme()
-        AssertTrue(window.ApplyAppearanceSettings(), "The appearance page failed to save valid settings.")
+        AssertTrue(window.ApplyAllPendingSettings(), "The appearance page failed to save valid settings.")
     } finally {
         window.Dispose()
     }
@@ -698,7 +700,7 @@ TestSettingsWindowSavesSwitcherSettings() {
         window.switcher_list.Modify(2, "Check")
         window.switcher_hotkeys.Value := "F4"
         window.MarkSwitcherDirty()
-        AssertTrue(window.ApplySwitcherSettings(), "The switcher page failed to save valid settings.")
+        AssertTrue(window.ApplyAllPendingSettings(), "The switcher page failed to save valid settings.")
     } finally {
         window.Dispose()
     }
@@ -800,7 +802,7 @@ TestSettingsWindowSavesBehaviorSettings() {
         window.show_tips.Value := false
         window.global_ascii.Value := true
         window.OnBehaviorChanged()
-        AssertTrue(window.ApplyBehaviorSettings(), "The behavior page failed to save valid settings.")
+        AssertTrue(window.ApplyAllPendingSettings(), "The behavior page failed to save valid settings.")
         AssertEqual("en-US", window.behavior_model.saved_language, "Language did not reach the save model.")
     } finally {
         window.Dispose()
@@ -831,7 +833,7 @@ TestSettingsWindowSavesApplicationSettings() {
         window.application_process.Value := "NOTEPAD.EXE"
         window.application_mode.Choose(1)
         AssertTrue(window.StageApplicationRule(), "The application page rejected a valid rule.")
-        AssertTrue(window.ApplyApplicationSettings(), "The application page failed to save valid settings.")
+        AssertTrue(window.ApplyAllPendingSettings(), "The application page failed to save valid settings.")
     } finally {
         window.Dispose()
     }
@@ -870,6 +872,37 @@ TestSettingsWindowEmbedsDictionaryManagement() {
         JoinSettingsWorkflowCalls(calls),
         "The dictionary page did not own its model."
     )
+}
+
+TestSettingsPreflight() {
+    local calls := []
+    local window := RabbitSettingsWindow(RabbitSettingsCombinedWorkflowProbe(calls))
+    try {
+        window.appearance_page.dirty := true
+        window.SelectPage(2)
+        window.switcher_list.Modify(0, "-Check")
+        window.MarkSwitcherDirty()
+        AssertTrue(!window.ApplyAllPendingSettings(), "Saving without any schema unexpectedly succeeded.")
+        AssertEqual("create_style,create_model", JoinSettingsWorkflowCalls(calls), "Preflight wrote a partial draft.")
+        AssertTrue(window.appearance_page.dirty && window.switcher_dirty, "Preflight discarded an unsaved page.")
+    } finally {
+        window.Dispose()
+    }
+}
+
+TestSettingsResetReload() {
+    local calls := []
+    local window := RabbitSettingsWindow(RabbitSettingsBehaviorWorkflowProbe(calls))
+    try {
+        window.SelectPage(3)
+        window.RestoreMenuLabels()
+        AssertTrue(window.ApplyAllPendingSettings(), "A reset could not be saved.")
+        AssertTrue(!window.menu_labels_reset && !window.behavior_dirty, "A saved reset remained pending.")
+        AssertEqual("create_behavior,save_behavior:1:0,deploy,load_behavior", JoinSettingsWorkflowCalls(calls),
+            "The reset did not load the deployed defaults.")
+    } finally {
+        window.Dispose()
+    }
 }
 
 TestSettingsWindowUsesGlobalApplyAction() {
@@ -938,7 +971,7 @@ TestSettingsWindowSavesAllSettingsOnClose() {
     AssertEqual(
         "create_style,create_model,create_behavior,create_application,prompt," .
             "save_style,save:schema_a:Control+grave,save_behavior:1:0," .
-            "save_application:code.exe:0,deploy,dispose_style,dispose_model," .
+            "save_application:code.exe:0,deploy,load_application,dispose_style,dispose_model," .
             "dispose_behavior,dispose_application",
         JoinSettingsWorkflowCalls(calls),
         "The settings window did not save every dirty page before one deployment."
@@ -1259,6 +1292,11 @@ class RabbitSettingsBehaviorModelProbe {
         this.punctuator_digit_separator_action := "forward"
         this.recognizer_use_space := false
         this.recognizer_patterns := Map("email", "email pattern", "url", "url pattern")
+    }
+
+    Load() {
+        this.calls.Push("load_behavior")
+        return true
     }
 
     GetBindings() {

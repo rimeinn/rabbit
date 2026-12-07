@@ -2098,30 +2098,6 @@ class RabbitSettingsWindow extends Gui {
         return this.appearance_preview_labels.Clone()
     }
 
-    ApplyAppearanceSettings() {
-        if this.IsRimeDepotBusy() || this.parent_operation_busy {
-            this.footer_status.Value := RabbitI18n.Text("depot.busy")
-            return false
-        }
-        ; RabbitAppearanceSettingsPage owns the save/deploy transaction and
-        ; acquires TryBeginParentOperation itself after validating controls.
-        return this.appearance_page.ApplySettings()
-    }
-
-    ApplyCurrentPage() {
-        switch this.selected_page {
-            case 1:
-                return this.ApplyAppearanceSettings()
-            case 2:
-                return this.ApplySwitcherSettings()
-            case 3:
-                return this.ApplyBehaviorSettings()
-            case 4:
-                return this.ApplyApplicationSettings()
-        }
-        return false
-    }
-
     HasUnsavedSettings() {
         return this.appearance_page.dirty || this.switcher_dirty || this.behavior_dirty ||
             this.application_dirty || this.rime_depot_dirty
@@ -2224,15 +2200,10 @@ class RabbitSettingsWindow extends Gui {
         }
         this.footer_status.Value := RabbitI18n.Text("controls.saving_all")
         try {
-            if this.appearance_page.dirty {
-                if this.appearance_page.settings {
-                    this.appearance_page.PrepareSave(appearance_values)
-                }
-                if !this.appearance_page.settings || !this.appearance_page.settings.Save() {
-                    this.SelectPage(1)
-                    this.appearance_status.Value := RabbitI18n.Text("controls.appearance_save_error")
-                    return false
-                }
+            if this.appearance_page.dirty && !this.appearance_page.Save(appearance_values) {
+                this.SelectPage(1)
+                this.appearance_status.Value := RabbitI18n.Text("controls.appearance_save_error")
+                return false
             }
             if this.switcher_dirty {
                 if !this.switcher_model || !this.switcher_model.Save(switcher_values) {
@@ -2275,6 +2246,9 @@ class RabbitSettingsWindow extends Gui {
                 this.switcher_dirty := false
                 this.switcher_status.Value := RabbitI18n.Text("controls.schemes_saved")
             }
+            local reload_behavior := this.behavior_dirty && (this.menu_labels_reset
+                || this.punctuator_reset_fields.Count || this.recognizer_reset_fields.Count)
+            local reload_applications := this.application_dirty
             if this.behavior_dirty {
                 this.behavior_dirty := false
                 this.behavior_status.Value := RabbitI18n.Text("controls.behavior_saved")
@@ -2289,6 +2263,24 @@ class RabbitSettingsWindow extends Gui {
                 this.rime_depot_dirty := false
                 this.rime_depot_sync_pending := true
                 this.SetRimeDepotStatus(RabbitI18n.Text("depot.settings_saved"))
+            }
+            ; Accept every saved draft before a fallible refresh. Worker deployments
+            ; rebind models during maintenance instead of reading stale defaults here.
+            if !HasMethod(this.workflow, "Submit") {
+                if reload_behavior {
+                    if !this.behavior_model.Load() {
+                        throw Error(RabbitI18n.Text("models.behavior_read"))
+                    }
+                    this.PopulateBehaviorSettings()
+                    this.behavior_status.Value := RabbitI18n.Text("controls.behavior_saved")
+                }
+                if reload_applications {
+                    if !this.application_model.Load() {
+                        throw Error(RabbitI18n.Text("controls.rules_reload_error"))
+                    }
+                    this.PopulateApplicationSettings()
+                    this.application_status.Value := RabbitI18n.Text("controls.applications_saved")
+                }
             }
             this.footer_status.Opt("cGray")
             this.footer_status.Value := RabbitI18n.Text("controls.all_saved")
@@ -2656,53 +2648,6 @@ class RabbitSettingsWindow extends Gui {
         }
     }
 
-    ApplyBehaviorSettings() {
-        local deployment_plan, deploy_result, values
-        if !this.behavior_model || !this.behavior_dirty {
-            return false
-        }
-        try {
-            values := this.GetBehaviorValues()
-        } catch as err {
-            this.behavior_status.Value := err.Message
-            return false
-        }
-        deployment_plan := this.behavior_model.GetDeploymentPlan(values)
-
-        if !this.TryBeginParentOperation() {
-            return false
-        }
-        this.behavior_status.Value := RabbitI18n.Text("controls.saving")
-        try {
-            if !this.behavior_model.Save(values) {
-                this.behavior_status.Value := RabbitI18n.Text("controls.behavior_save_error")
-                return false
-            }
-            deploy_result := this.Deploy(deployment_plan)
-            if deploy_result != 0 {
-                this.behavior_status.Value := RabbitI18n.Text("controls.redeploy_error")
-                return false
-            }
-            if (this.menu_labels_reset || this.punctuator_reset_fields.Count || this.recognizer_reset_fields.Count)
-                && HasMethod(this.behavior_model, "Load") {
-                if !this.behavior_model.Load() {
-                    throw Error(RabbitI18n.Text("models.behavior_read"))
-                }
-                this.PopulateBehaviorSettings()
-            }
-            this.behavior_dirty := false
-            this.behavior_status.Value := RabbitI18n.Text("controls.behavior_saved")
-            this.footer_status.Value := RabbitI18n.Text("controls.save_hint")
-            this.UpdateApplyButton()
-            return true
-        } catch as err {
-            this.behavior_status.Value := RabbitI18n.Text("messages.save_error", Map("reason", err.Message))
-            return false
-        } finally {
-            this.EndParentOperation()
-        }
-    }
-
     EnsureApplicationSettings() {
         if this.application_model {
             return true
@@ -2839,41 +2784,6 @@ class RabbitSettingsWindow extends Gui {
         this.application_status.Value := message
         this.footer_status.Value := RabbitI18n.Text("controls.applications_dirty")
         this.UpdateApplyButton()
-    }
-
-    ApplyApplicationSettings() {
-        local deploy_result
-        if !this.application_model || !this.application_dirty {
-            return false
-        }
-        if !this.TryBeginParentOperation() {
-            return false
-        }
-        this.application_status.Value := RabbitI18n.Text("controls.saving")
-        try {
-            if !this.application_model.Save(this.application_changes) {
-                this.application_status.Value := RabbitI18n.Text("controls.applications_save_error")
-                return false
-            }
-            deploy_result := this.Deploy(RabbitDeploymentPlan.RabbitConfig())
-            if deploy_result != 0 {
-                this.application_status.Value := RabbitI18n.Text("controls.redeploy_error")
-                return false
-            }
-            if !this.application_model.Load() {
-                this.application_status.Value := RabbitI18n.Text("controls.rules_reload_error")
-                return false
-            }
-            this.PopulateApplicationSettings()
-            this.application_status.Value := RabbitI18n.Text("controls.applications_saved")
-            this.footer_status.Value := RabbitI18n.Text("controls.save_hint")
-            return true
-        } catch as err {
-            this.application_status.Value := RabbitI18n.Text("messages.save_error", Map("reason", err.Message))
-            return false
-        } finally {
-            this.EndParentOperation()
-        }
     }
 
     EnsureRimeDepotSettings() {
@@ -3880,50 +3790,6 @@ class RabbitSettingsWindow extends Gui {
             option_list_suffix: this.switcher_suffix.Value,
             option_list_separator: this.switcher_separator.Value,
             fix_schema_list_order: !!this.switcher_fix_order.Value,
-        }
-    }
-
-    ApplySwitcherSettings() {
-        local deployment_plan, deploy_result, values
-        if !this.switcher_model || !this.switcher_dirty {
-            return false
-        }
-        try {
-            values := this.GetSwitcherValues()
-        } catch as err {
-            this.switcher_status.Value := err.Message
-            return false
-        }
-        if values.schema_ids.Length = 0 {
-            this.ShowMessage(RabbitI18n.Text("controls.need_scheme"), RabbitI18n.Text("about.message_title"), "Ok Icon!")
-            return false
-        }
-        deployment_plan := this.switcher_model.GetDeploymentPlan(values)
-
-        if !this.TryBeginParentOperation() {
-            return false
-        }
-        this.switcher_status.Value := RabbitI18n.Text("controls.saving")
-        try {
-            if !this.switcher_model.Save(values) {
-                this.switcher_status.Value := RabbitI18n.Text("controls.schemes_save_error")
-                return false
-            }
-            deploy_result := this.Deploy(deployment_plan)
-            if deploy_result != 0 {
-                this.switcher_status.Value := RabbitI18n.Text("controls.redeploy_error")
-                return false
-            }
-            this.switcher_dirty := false
-            this.switcher_status.Value := RabbitI18n.Text("controls.schemes_saved")
-            this.footer_status.Value := RabbitI18n.Text("controls.save_hint")
-            this.UpdateApplyButton()
-            return true
-        } catch as err {
-            this.switcher_status.Value := RabbitI18n.Text("messages.save_error", Map("reason", err.Message))
-            return false
-        } finally {
-            this.EndParentOperation()
         }
     }
 

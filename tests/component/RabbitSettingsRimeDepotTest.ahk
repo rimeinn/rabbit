@@ -29,6 +29,7 @@ RabbitSettingsRimeDepotTestMain() {
     RunTest("opening Depot isolates other dirty settings", RabbitSettingsRimeDepotIsolationTest.Bind())
     RunTest("opening Depot recovers from save and deploy failures", RabbitSettingsRimeDepotFailureTest.Bind())
     RunTest("opening Depot leaves clean state after child failure", RabbitSettingsRimeDepotChildFailureTest.Bind())
+    RunTest("refresh failure preserves accepted drafts", RabbitSettingsRefreshFailureTest.Bind())
     RunTest("global Apply saves a dirty Depot draft without opening it", RabbitSettingsRimeDepotGlobalApplyTest.Bind())
     RunTest("global Apply skips a clean Depot draft", RabbitSettingsRimeDepotGlobalApplyCleanTest.Bind())
     RunTest("successful settings deployment reconfigures an idle child", RabbitSettingsRimeDepotSyncTest.Bind())
@@ -275,6 +276,26 @@ RabbitSettingsRimeDepotChildFailureTest() {
             "Child creation failure incorrectly rolled back accepted downloader settings or lock state.")
         AssertTrue(InStr(window.rime_depot_status.Value, "fake child creation failure") > 0,
             "Child creation failure did not report an open error.")
+    } finally {
+        window.Dispose()
+    }
+}
+
+RabbitSettingsRefreshFailureTest() {
+    local workflow := RabbitSettingsRimeDepotWorkflowProbe()
+    local window := RabbitSettingsRimeDepotNewWindow(workflow)
+    try {
+        RabbitSettingsRimeDepotSelectTab(window)
+        RabbitSettingsRimeDepotSetDraft(window, RabbitSettingsRimeDepotDefaultValues())
+        window.EnsurePageControls(4)
+        window.application_model := RabbitSettingsRimeDepotApplicationProbe()
+        window.application_model.load_ok := false
+        window.application_dirty := true
+        AssertTrue(!window.ApplyAllPendingSettings(), "The refresh error was hidden.")
+        AssertTrue(!window.HasUnsavedSettings() && !window.parent_operation_busy, "Saved drafts remained pending.")
+        AssertTrue(!window.RimeDepotSettingsDiffer(), "A refresh failure discarded the accepted downloader snapshot.")
+        AssertTrue(window.ApplyAllPendingSettings(), "An accepted save could not be closed.")
+        AssertEqual(1, workflow.deploy_count, "A refresh failure repeated the deployment.")
     } finally {
         window.Dispose()
     }
@@ -623,6 +644,13 @@ class RabbitSettingsRimeDepotSwitcherProbe {
 }
 
 class RabbitSettingsRimeDepotApplicationProbe {
+    rules := Map()
+    load_ok := true
+
+    Load() {
+        return this.load_ok
+    }
+
     __New() {
         this.save_count := 0
     }
