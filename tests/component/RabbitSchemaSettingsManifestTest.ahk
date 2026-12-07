@@ -30,6 +30,8 @@ RunTest("punctuator maps validate and use a dedicated editor", TestPunctuatorMap
 RunTest("recognizer patterns validate and use a dedicated editor", TestRecognizerPatternEditor.Bind())
 RunTest("map editors keep native light headers and independent drafts", TestMapEditorDraft.Bind())
 RunTest("modal editors release windows even when theme disposal fails", TestModalEditorCleanup.Bind())
+RunTest("modal editors unregister themes if the owner is gone before placement", TestModalMissingOwner.Bind())
+RunTest("modal editors unregister themes when the owner closes during placement", TestModalOwnerClosed.Bind())
 RunTest("switch lists validate and use inline state editing", TestSwitchListEditor.Bind())
 RunTest("engine lists validate and use a compact editor", TestEngineListsEditor.Bind())
 RunTest("bundled schema settings fallback is valid", TestBundledSchemaSettingsFallback.Bind())
@@ -561,6 +563,38 @@ TestModalEditorCleanup() {
         dialog.Dispose()
     } finally {
         owner.Destroy()
+    }
+}
+
+TestModalMissingOwner() {
+    local owner := Gui(), dialog := RabbitStringListItemDialog(owner), theme := dialog.window_theme
+    try {
+        owner.Destroy()
+        AssertThrows(dialog.ShowModal.Bind(dialog), "A destroyed owner allowed modal placement.")
+        AssertTrue(dialog.disposed && !theme.registered, "Failed placement left theme callbacks registered.")
+    } finally {
+        dialog.Dispose()
+    }
+}
+
+class RabbitOwnerClosedEditor extends RabbitStringListItemDialog {
+    Show(options := "") {
+        if InStr(options, "Hide") {
+            return super.Show(options)
+        }
+        ; Simulate the owner closing on the final show without racing a timer.
+        this.owner_window.Destroy()
+    }
+}
+
+TestModalOwnerClosed() {
+    local owner := Gui(), dialog := RabbitOwnerClosedEditor(owner), theme := dialog.window_theme
+    try {
+        AssertEqual(0, dialog.ShowModal(), "Closing the owner accepted an edit.")
+        AssertTrue(dialog.disposed && !theme.registered, "Native window destruction left theme callbacks registered.")
+    } finally {
+        dialog.Dispose()
+        try owner.Destroy()
     }
 }
 

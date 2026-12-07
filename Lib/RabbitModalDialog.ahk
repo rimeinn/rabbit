@@ -49,10 +49,16 @@ class RabbitModalDialog extends Gui {
     }
 
     ShowModal() {
-        local hwnd := this.Hwnd
-        RabbitDialogPlacement.ShowOnOwnerMonitor(this, this.owner_window.Hwnd, this.dialog_size)
-        WinWaitClose("ahk_id " . hwnd)
-        return this.result
+        local hwnd
+        try {
+            hwnd := this.Hwnd
+            RabbitDialogPlacement.ShowOnOwnerMonitor(this, this.owner_window.Hwnd, this.dialog_size)
+            WinWaitClose("ahk_id " . hwnd)
+            return this.result
+        } finally {
+            ; Destroying an owner can bypass the editor's Close event.
+            this.Dispose()
+        }
     }
 
     Dispose() {
