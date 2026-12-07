@@ -1132,6 +1132,7 @@ TestInputRefreshWork() {
     AssertEqual(3, rime.process_index, "The interrupting hotkey did not reach Rime.")
     AssertEqual(1, rime.freed_commits, "The interrupted commit was not released exactly once.")
     AssertEqual(3, candidate.hide_calls, "A stale refresh replaced the interrupting key's candidate update.")
+    AssertEqual(2, rime.context_reads, "The interrupted key read the newer key's context after sending.")
     AssertEqual(rime.context_reads, rime.freed_contexts_count, "A context leaked during reentrant input.")
     AssertEqual(critical_before, A_IsCritical, "Reentrant input changed the outer critical state.")
     if EnvGet("RABBIT_PERF") = "1" {

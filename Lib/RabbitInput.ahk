@@ -790,8 +790,10 @@ class RabbitInputController {
         local previous_critical := Critical()
         local context
         try {
-            ; A blocking text send can let maintenance retire this session.
-            if this.disposed || !(context := this.rime.get_context(this.session_id)) {
+            ; A blocking send may retire the session or let a newer key take
+            ; ownership of its context. Never attribute it to the old foreground.
+            if this.disposed || candidate_revision != this.candidate_revision
+                || !(context := this.rime.get_context(this.session_id)) {
                 return
             }
             ; The candidate update reads native pointers that expire at free_context.
