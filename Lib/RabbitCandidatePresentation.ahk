@@ -44,7 +44,10 @@ class RabbitCandidatePresentation {
         }
     }
 
-    HasSameContent(other) {
+    ; Highlight changes affect paint, but not the measured layout. Compare
+    ; the data once so an unchanged frame still needs only one scan.
+    HasSameContent(other, &same_layout := false) {
+        same_layout := false
         if !(other is RabbitCandidatePresentation) {
             return false
         }
@@ -53,7 +56,6 @@ class RabbitCandidatePresentation {
         if preedit.before_selection !== other_preedit.before_selection
             || preedit.selected !== other_preedit.selected
             || preedit.after_selection !== other_preedit.after_selection
-            || this.highlighted_index !== other.highlighted_index
             || this.candidates.Length != other.candidates.Length {
             return false
         }
@@ -70,14 +72,17 @@ class RabbitCandidatePresentation {
             || (has_flow_page_size && this.flow_page_size !== other.flow_page_size) {
             return false
         }
+        local same_highlight := this.highlighted_index == other.highlighted_index
         local index, candidate
         for index, candidate in this.candidates {
             local other_candidate := other.candidates[index]
             if candidate.label !== other_candidate.label
                 || candidate.text !== other_candidate.text
-                || candidate.comment !== other_candidate.comment
-                || candidate.highlighted !== other_candidate.highlighted {
+                || candidate.comment !== other_candidate.comment {
                 return false
+            }
+            if candidate.highlighted !== other_candidate.highlighted {
+                same_highlight := false
             }
             local preview := HasProp(candidate, "preview") ? candidate.preview : false
             local other_preview := HasProp(other_candidate, "preview") ? other_candidate.preview : false
@@ -85,7 +90,8 @@ class RabbitCandidatePresentation {
                 return false
             }
         }
-        return true
+        same_layout := true
+        return same_highlight
     }
 }
 

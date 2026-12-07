@@ -68,6 +68,8 @@ RunCandidateBoxTests() {
     RunTest("modern flow candidate layout", TestModernFlowCandidateLayout.Bind(candidate_style))
     RunTest("modern flow reuses text metrics and draws visible text", TestModernFlowTextWork.Bind(candidate_style))
     RunTest("modern input frame reuses layout and presentation", TestModernInputFrameReuse.Bind(candidate_style))
+    RunTest("candidate highlight changes reuse geometry but repaint", TestCandidateHighlightReuse.Bind(candidate_style))
+    RunTest("candidate labels retain only current font metrics", TestCandidateLabelReuse.Bind(candidate_style))
     RunTest("modern flow animation state", TestModernFlowAnimationState.Bind(candidate_style))
     RunTest("floating preedit splits modern candidate layout", TestFloatingPreeditLayout.Bind(candidate_style))
     RunTest("floating preedit hides an empty candidate box", TestFloatingPreeditWithoutCandidates.Bind(candidate_style))
@@ -464,6 +466,81 @@ MeasureCandidateFrames(style) {
     DrawFrame() {
         local width, height, presentation := RabbitCandidatePresentation(context, style.label_format)
         box.BuildInputPresentation(presentation, &width, &height, 0, 0)
+        box.Show(100, 150)
+    }
+}
+
+TestCandidateHighlightReuse(style) {
+    local kind, probe, layer, box, context, measured, width, height, layout
+    for kind in ["stacked", "flow", "vertical_text"] {
+        probe := RabbitFlowRenderProbe()
+        layer := RabbitCandidateLayeredWindowProbe()
+        box := CandidateBox(style.With(Map("layout_type", kind)), ReturnCandidateRenderProbe.Bind(probe))
+        box.layered_window := layer
+        context := CreateCandidateContext()
+        try {
+            Draw()
+            measured := probe.measurement_count
+            layout := box.candidatesLayout
+            context.menu.highlighted_candidate_index := 1
+            Draw()
+            AssertTrue(box.candidatesLayout == layout && probe.measurement_count == measured,
+                kind . " remeasured rows after a highlight-only change.")
+            AssertTrue(!box.candidateHighlights[1] && box.candidateHighlights[2] && layer.updates.Length = 2,
+                kind . " skipped painting the new highlight.")
+            Draw()
+            AssertEqual(2, layer.updates.Length, kind . " did not retain the newly presented highlight.")
+            context.menu.candidates[2].comment := "updated"
+            context.menu.highlighted_candidate_index := 0
+            Draw()
+            AssertTrue(box.candidatesLayout != layout && probe.measurements.Has("updated"),
+                kind . " ignored a comment change during a highlight update.")
+            AssertEqual(1, probe.measurements.Get("1", 0), kind . " remeasured an unchanged label.")
+        } finally {
+            box.Dispose()
+        }
+    }
+
+    Draw() {
+        local presentation := RabbitCandidatePresentation(context, "{}")
+        if box.layoutType = "flow" {
+            presentation.flow_page_size := context.menu.page_size
+        }
+        box.BuildInputPresentation(presentation, &width, &height, 0, 0)
+        box.Show(100, 150)
+    }
+}
+
+TestCandidateLabelReuse(style) {
+    local probe := RabbitFlowRenderProbe()
+    local box := CandidateBox(style, ReturnCandidateRenderProbe.Bind(probe))
+    local context := CreateCandidateContext()
+    local width, height
+    box.layered_window := RabbitCandidateLayeredWindowProbe()
+    try {
+        context.menu.select_keys := "ab"
+        Draw()
+        context.menu.candidates[1].text := "changed"
+        Draw()
+        AssertEqual(1, probe.measurements.Get("a ", 0), "An unchanged label was measured twice.")
+        AssertEqual(1, probe.measurements.Get("changed", 0), "The new candidate was not measured.")
+        context.menu.select_keys := "Ab"
+        Draw()
+        AssertEqual(1, probe.measurements.Get("A ", 0), "A case-sensitive label change was lost.")
+        box.UpdateStyle(style.With(Map("label_font_point", style.label_font_point + 2)))
+        Draw()
+        AssertEqual(2, probe.measurements.Get("A ", 0), "A font change retained earlier label metrics.")
+        Loop CandidateBox.LABEL_METRICS_LIMIT + 1 {
+            box.GetLabelTextMetrics("label " . A_Index)
+            AssertTrue(box.labFont.metrics.Count <= CandidateBox.LABEL_METRICS_LIMIT,
+                "Changing labels grew the metrics cache past its limit.")
+        }
+    } finally {
+        box.Dispose()
+    }
+
+    Draw() {
+        box.BuildInputPresentation(RabbitCandidatePresentation(context, "{} "), &width, &height, 0, 0)
         box.Show(100, 150)
     }
 }

@@ -33,6 +33,7 @@ class CandidateBox {
     gui := 0
     input_frame := 0
     input_frame_epoch := 0
+    static LABEL_METRICS_LIMIT := 32
     static FLOW_ANIMATION_DURATION := 160
     static FLOW_ANIMATION_INTERVAL := 15
     ; Track WIC render target recreations to detect size oscillation.
@@ -145,6 +146,7 @@ class CandidateBox {
         this.mainFont := this.CreateFontObj(style.font_face, style.font_point)
         this.preeditFont := this.CreateFontObj(style.preedit_font_face, style.font_point)
         this.labFont := this.CreateFontObj(style.label_font_face, style.label_font_point)
+        this.labFont.metrics := Map()
         this.commentFont := this.CreateFontObj(style.comment_font_face, style.comment_font_point)
 
         ; Preedit style
@@ -257,13 +259,20 @@ class CandidateBox {
         }
         if frame && this.CanReuseInputFrame() && frame.max_width = max_width
             && frame.screen_width = screen_width && frame.screen_height = screen_height
-            && this.SameInputCaret(frame.caret, caret) && presentation.HasSameContent(frame.presentation)
-            && this.input_frame == frame {
-            ; Placement may choose a new anchor after building the layout.
-            this.flow_animation_anchor_bottom := false
-            win_w := this.boxWidth
-            win_h := this.boxHeight
-            return
+            && this.SameInputCaret(frame.caret, caret) {
+            local same_layout, same_content := presentation.HasSameContent(frame.presentation, &same_layout)
+            if same_layout && this.input_frame == frame {
+                if !same_content {
+                    this.SetCandidateHighlights(presentation.candidates)
+                    frame.presentation := presentation
+                    frame.presented := false
+                }
+                ; Placement may choose a new anchor after building the layout.
+                this.flow_animation_anchor_bottom := false
+                win_w := this.boxWidth
+                win_h := this.boxHeight
+                return
+            }
         }
         if caret {
             this.BuildFloatingPresentation(presentation, caret.caret_x, caret.caret_y, caret.caret_w, caret.caret_h,
@@ -307,9 +316,19 @@ class CandidateBox {
         this.input_frame := 0
     }
 
+    SetCandidateHighlights(candidates) {
+        local candidate, highlights := []
+        for candidate in candidates {
+            highlights.Push(candidate.highlighted)
+        }
+        this.candidateHighlights := highlights
+    }
+
     BuildPresentationLayout(presentation, &win_w, &win_h, max_width, include_preedit) {
         local expanded
         this.AssertNotDisposed()
+        this.num_candidates := presentation.candidates.Length
+        this.SetCandidateHighlights(presentation.candidates)
         this.flow_animation_anchor_bottom := false
         if this.layoutType = "flow" && HasProp(presentation, "flow_page_size") {
             expanded := presentation.candidates.Length > presentation.flow_page_size
@@ -333,9 +352,6 @@ class CandidateBox {
         local base_y := this.borderWidth + this.marginY
         local content_width, candidate_width := 0, total_height
         local label_box, candidate_box, comment_box, row_rect, row, text_height
-        this.num_candidates := presentation.candidates.Length
-        this.hilited_index := presentation.highlighted_index
-        this.candidateHighlights := []
 
         ; Build preedit layout
         this.preeditLayout := include_preedit
@@ -350,8 +366,7 @@ class CandidateBox {
 
         Loop this.num_candidates {
             local candidate := presentation.candidates[A_Index]
-            this.candidateHighlights.Push(candidate.highlighted)
-            label_box := this.GetLabelTextMetrics(candidate.label, this.labFont)
+            label_box := this.GetLabelTextMetrics(candidate.label)
             candidate_box := this.GetTextMetrics(candidate.text, this.mainFont)
             comment_box := this.GetTextMetrics(candidate.comment, this.commentFont)
             text_height := Max(label_box.h, candidate_box.h, comment_box.h)
@@ -502,15 +517,12 @@ class CandidateBox {
         local content_width, content_bottom, x, y, card, label, candidate, candidate_box, comment
 
         this.AssertNotDisposed()
-        this.num_candidates := presentation.candidates.Length
-        this.hilited_index := presentation.highlighted_index
-        this.candidateHighlights := []
         this.preeditLayout := preedit_layout
         this.candidatesLayout := { labels: [], cands: [], comments: [], rows: [] }
 
         Loop this.num_candidates {
             candidate := presentation.candidates[A_Index]
-            label := this.GetVerticalTextMetrics(candidate.label, this.labFont)
+            label := this.GetLabelTextMetrics(candidate.label)
             candidate_box := this.GetVerticalTextMetrics(candidate.text, this.mainFont)
             comment := this.GetVerticalTextMetrics(candidate.comment, this.commentFont)
             card := {
@@ -526,7 +538,6 @@ class CandidateBox {
                 candidates_width += this.candidateSpacing
             }
             content_height := Max(content_height, card.height)
-            this.candidateHighlights.Push(candidate.highlighted)
         }
 
         content_width := candidates_width
@@ -678,9 +689,6 @@ class CandidateBox {
         local content_width := 0
 
         this.AssertNotDisposed()
-        this.num_candidates := presentation.candidates.Length
-        this.hilited_index := 0
-        this.candidateHighlights := []
         this.preeditLayout := preedit_layout
         this.candidatesLayout := { labels: [], cands: [], comments: [], rows: [] }
         if include_preedit {
@@ -693,7 +701,7 @@ class CandidateBox {
         Loop this.num_candidates {
             local candidate := presentation.candidates[A_Index]
             local column := Mod(A_Index - 1, page_size) + 1
-            local label_box := this.GetLabelTextMetrics(candidate.label, this.labFont)
+            local label_box := this.GetLabelTextMetrics(candidate.label)
             cards.Push({label_box: label_box, column: column})
             label_widths[column] := Max(label_widths[column], label_box.w)
         }
@@ -780,7 +788,6 @@ class CandidateBox {
             this.candidatesLayout.rows.Push({
                 x: card_x, y: card_y, w: column_widths[card_info.column], h: row_heights[card_info.row]
             })
-            this.candidateHighlights.Push(candidate.highlighted)
         }
 
         this.boxWidth := Ceil(max_row_width) + this.borderWidth * 2 + this.marginX * 2
@@ -1275,13 +1282,28 @@ class CandidateBox {
         return this.d2d.GetMetrics(text, font_obj.name, font_obj.size)
     }
 
-    GetLabelTextMetrics(text, font_obj) {
+    GetLabelTextMetrics(text) {
         if !text {
             return { w: 0, h: 0 }
         }
-        return this.d2d.GetMetrics(text, font_obj.name, font_obj.size, 400, 0, {
-            include_trailing_whitespace: true
-        })
+        ; Only labels repeat predictably. A style change replaces this font and
+        ; its small cache. DirectWrite also constrains layout to the screen.
+        local font := this.labFont, cache := font.metrics
+        local width := A_ScreenWidth, height := A_ScreenHeight
+        if cache.Has(text) {
+            local entry := cache[text]
+            if entry.width = width && entry.height = height {
+                return entry.size
+            }
+        }
+        local size := this.layoutType = "vertical_text"
+            ? this.GetVerticalTextMetrics(text, font)
+            : this.d2d.GetMetrics(text, font.name, font.size, 400, 0, {include_trailing_whitespace: true})
+        if cache.Count >= CandidateBox.LABEL_METRICS_LIMIT {
+            cache.Clear()
+        }
+        cache[text] := {width: width, height: height, size: size}
+        return size
     }
 
     GetVerticalTextMetrics(text, font_obj) {
