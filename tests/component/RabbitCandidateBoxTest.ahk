@@ -17,6 +17,7 @@
  */
 
 #Include ..\support\RabbitTestCommon.ahk
+#Include ..\support\RabbitPerformance.ahk
 #Include ..\..\Lib\RabbitCandidateBox.ahk
 
 try {
@@ -85,6 +86,9 @@ RunCandidateBoxTests() {
     RunTest("floating preedit uses its independent style", TestFloatingPreeditStyle.Bind(candidate_style))
     RunTest("floating preedit uses independent frame geometry", TestFloatingPreeditFrameStyle.Bind(candidate_style))
     RunTest("partial construction cleanup", TestPartialConstructionCleanup.Bind(candidate_style))
+    if EnvGet("RABBIT_PERF") = "1" {
+        RunTest("candidate frame performance", MeasureCandidateFrames.Bind(candidate_style))
+    }
 }
 
 ShowVisualCandidate(candidate_box, context) {
@@ -426,6 +430,41 @@ TestModernFlowTextWork(style) {
         }
     } finally {
         candidate_box.Dispose()
+    }
+}
+
+MeasureCandidateFrames(style) {
+    local context := CreateCandidateContext()
+    context.menu.candidates.Push({text: "输", comment: ""}, {text: "书", comment: ""}, {text: "树", comment: ""})
+    context.menu.num_candidates := context.menu.candidates.Length
+    local box := CandidateBox(style)
+    try {
+        ; Exercise real DirectWrite metrics and WIC rendering. The presentation
+        ; probe excludes native window updates from the offscreen measurement.
+        box.layered_window := RabbitCandidateLayeredWindowProbe()
+        box.visible := true
+        RabbitPerformance.Measure("candidate_stacked_stable", DrawFrame)
+        RabbitPerformance.Measure("candidate_stacked_highlight", ChangeHighlight)
+        RabbitPerformance.Measure("candidate_stacked_text", ChangeText)
+    } finally {
+        box.Dispose()
+    }
+
+    ChangeHighlight() {
+        context.menu.highlighted_candidate_index := 1 - context.menu.highlighted_candidate_index
+        DrawFrame()
+    }
+
+    ChangeText() {
+        local first := context.menu.candidates[1]
+        first.text := first.text == "输入法" ? "输入框" : "输入法"
+        DrawFrame()
+    }
+
+    DrawFrame() {
+        local width, height, presentation := RabbitCandidatePresentation(context, style.label_format)
+        box.BuildInputPresentation(presentation, &width, &height, 0, 0)
+        box.Show(100, 150)
     }
 }
 

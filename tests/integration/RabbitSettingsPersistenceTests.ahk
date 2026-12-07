@@ -26,6 +26,7 @@
 #Include ..\..\Lib\RabbitSwitcherSettingsModel.ahk
 #Include ..\..\Lib\RabbitUIStyleSettings.ahk
 #Include ..\support\RabbitTestCommon.ahk
+#Include ..\support\RabbitPerformance.ahk
 
 RunTest("switcher settings persist through generic customization", TestSwitcherHotkeyPersistence.Bind())
 RunTest("shared rabbit settings preserve earlier saves", TestSharedRabbitSettingsPersistence.Bind())
@@ -139,6 +140,9 @@ TestSharedRabbitSettingsPersistence() {
             "shadow_offset_y", 3,
             "floating_preedit_opacity", 0.65
         ))
+        if EnvGet("RABBIT_PERF") = "1" {
+            RabbitPerformance.Measure("settings_styles_and_active_preview", MeasurePresetLoad.Bind(style), 25, 2)
+        }
         local source_scheme := style.GetPresetColorSchemes()[1]
         style.UpsertColorScheme(source_scheme.CopyAs(
             "settings_test",
@@ -325,6 +329,17 @@ TestSchemaFallbackLoad() {
             DirDelete(test_dir, true)
         }
     }
+}
+
+MeasurePresetLoad(style) {
+    local current := style.GetCurrentStyle(), presets := style.GetPresetColorSchemes()
+    local active := style.GetActiveColorScheme(), preset
+    for preset in presets {
+        if preset.color_scheme_id = active {
+            return preset.BuildPreviewStyle()
+        }
+    }
+    throw Error("The active preset was missing from the integration fixture.")
 }
 
 RabbitSettingsPersistenceRime(user_data_dir) {

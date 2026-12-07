@@ -17,6 +17,7 @@
  */
 
 #Include ..\support\RabbitTestCommon.ahk
+#Include ..\support\RabbitPerformance.ahk
 #Include ..\..\Lib\RabbitConfigSnapshot.ahk
 #Include ..\..\Lib\RabbitInput.ahk
 #Include ..\..\Lib\RabbitInputHotkeys.ahk
@@ -68,6 +69,7 @@ RunTest("missing input status preserves key handling and commits", TestMissingIn
 RunTest("missing pre-key status preserves the per-process mode", TestMissingStatusProcessMode.Bind())
 RunTest("failed status copy still releases the native status", TestFailedStatusCopy.Bind())
 RunTest("runtime replacement during a commit skips the old context", TestDisposeDuringCommit.Bind())
+RunTest("steady and reentrant input retain the latest refresh", TestInputRefreshWork.Bind())
 
 TestInputHotkeyOwnership() {
     local input := RabbitHotKeyRegistrationProbe(RabbitConfigSnapshot(Map("suspend_hotkey", "Control+Alt+Space")))
@@ -1114,6 +1116,36 @@ TestDisposeDuringCommit() {
     }
 }
 
+TestInputRefreshWork() {
+    local context := {composition: {length: 0}, menu: {num_candidates: 0}}
+    local rime := RabbitRefreshRimeProbe([], context), candidate := RabbitInputCandidateProbe()
+    local input := RabbitKeyReplayControllerProbe(
+        rime, candidate, RabbitSwitcherStatusRuntimeProbe(), RabbitSwitcherStatusTrayProbe()
+    )
+    local critical_before := A_IsCritical
+    ; Simulate another hotkey interrupting a blocking text send without sending OS input.
+    input.DefineProp("SendCommittedText", {Call: (sender, *) => sender.ProcessTextKey("b", 0)})
+    input.ProcessTextKey("a", 0)
+    AssertEqual(1, rime.context_reads, "A steady key did not query the current context exactly once.")
+    AssertEqual(1, candidate.hide_calls, "The steady key did not hide the empty candidate window.")
+    CommitWithInterruption()
+    AssertEqual(3, rime.process_index, "The interrupting hotkey did not reach Rime.")
+    AssertEqual(1, rime.freed_commits, "The interrupted commit was not released exactly once.")
+    AssertEqual(3, candidate.hide_calls, "A stale refresh replaced the interrupting key's candidate update.")
+    AssertEqual(rime.context_reads, rime.freed_contexts_count, "A context leaked during reentrant input.")
+    AssertEqual(critical_before, A_IsCritical, "Reentrant input changed the outer critical state.")
+    if EnvGet("RABBIT_PERF") = "1" {
+        FileAppend("METRIC: input_reentrant_context_reads=" . (rime.context_reads - 1) . Chr(10), "*")
+        RabbitPerformance.Measure("input_steady_empty", input.ProcessTextKey.Bind(input, "a", 0), 1000)
+        RabbitPerformance.Measure("input_reentrant_pair", CommitWithInterruption, 1000)
+    }
+
+    CommitWithInterruption() {
+        rime.pending_commit := true
+        input.ProcessTextKey("a", 0)
+    }
+}
+
 class RabbitInputRimeProbe {
     __New() {
         this.clear_calls := 0
@@ -1637,5 +1669,38 @@ class RabbitKeyReplayRimeProbe {
 
     free_context(context) {
         this.freed_contexts.Push(context)
+    }
+}
+
+class RabbitRefreshRimeProbe extends RabbitKeyReplayRimeProbe {
+    pending_commit := false
+    freed_commits := 0
+    context_reads := 0
+    freed_contexts_count := 0
+
+    process_key(*) {
+        this.process_index++
+        return true
+    }
+
+    get_commit(*) {
+        if !this.pending_commit {
+            return 0
+        }
+        this.pending_commit := false
+        return {text: "committed"}
+    }
+
+    free_commit(*) {
+        this.freed_commits++
+    }
+
+    get_context(*) {
+        this.context_reads++
+        return this.context
+    }
+
+    free_context(*) {
+        this.freed_contexts_count++
     }
 }

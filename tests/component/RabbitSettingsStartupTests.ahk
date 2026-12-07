@@ -20,6 +20,7 @@
 
 #Include ..\..\Lib\RabbitSettingsWindow.ahk
 #Include ..\support\RabbitTestCommon.ahk
+#Include ..\support\RabbitPerformance.ahk
 
 RunTest("settings window reaches first show before loading config", TestSettingsStartupFirstShow.Bind())
 ExitApp()
@@ -71,15 +72,10 @@ TestSettingsStartupFirstShow() {
         AssertEqual(1, RabbitSettingsStartupPreview.render_count,
             "The deferred startup rendered the preview more than once.")
         typesetting_elapsed := MeasureTypesettingLoad(window)
-        AssertTrue(
-            typesetting_elapsed <= TYPESETTING_LOAD_GOLDEN_MS,
-            Format(
-                "Typesetting load took {} ms; golden is {} ms.",
-                typesetting_elapsed,
-                TYPESETTING_LOAD_GOLDEN_MS
-            )
-        )
         ExerciseLazySettingsPages(window)
+        if EnvGet("RABBIT_PERF") = "1" {
+            MeasureSettingsNavigation(window)
+        }
         FileAppend Format(
             "METRIC: first_show_ms={} construction_ms={} show_ms={} initial_controls={} "
                 . "typesetting_load_ms={}`n",
@@ -89,11 +85,38 @@ TestSettingsStartupFirstShow() {
             control_count,
             typesetting_elapsed
         ), "*"
+        AssertTrue(
+            typesetting_elapsed <= TYPESETTING_LOAD_GOLDEN_MS,
+            Format(
+                "Typesetting load took {} ms; golden is {} ms.",
+                typesetting_elapsed,
+                TYPESETTING_LOAD_GOLDEN_MS
+            )
+        )
     } finally {
         if window {
             window.Dispose()
         }
     }
+}
+
+MeasureSettingsNavigation(window) {
+    ; Materialize all controls before timing the same navigation sequence.
+    window.SelectPage(1)
+    for tab in [2, 3, 4, 1] {
+        window.appearance_page.SelectTab(tab)
+    }
+    window.SelectPage(4)
+    RabbitPerformance.Measure("settings_equal_height_roundtrip", SwitchCompactPages.Bind(window), 30, 2)
+    AssertTrue(window.selected_page = 4 && window.application_page.process.Visible,
+        "Navigation timed a hidden or incorrect destination.")
+    window.SelectPage(2)
+    RabbitPerformance.Measure("settings_switcher_reselect", window.SelectPage.Bind(window, 2), 30, 2)
+}
+
+SwitchCompactPages(window) {
+    window.SelectPage(6)
+    window.SelectPage(4)
 }
 
 ExerciseLazySettingsPages(window) {

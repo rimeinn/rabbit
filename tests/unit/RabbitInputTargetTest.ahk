@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -17,6 +17,7 @@
  */
 
 #Include ..\support\RabbitTestCommon.ahk
+#Include ..\support\RabbitPerformance.ahk
 #Include ..\..\Lib\RabbitInputTarget.ahk
 
 RunTest("input target reuses a class chain for the same HWND", TestDescribeClassChains.Bind())
@@ -46,6 +47,7 @@ RunTest("Unrecognized common dialog remains unknown", TestUnknownCommonDialog.Bi
 RunTest("Desktop is a type-ahead target", TestDesktopIsTypeAhead.Bind())
 RunTest("Taskbar button is a non-text target", TestTaskbarButtonIsNo.Bind())
 RunTest("Chrome address bar is a text target", TestChromeAddressBarIsYes.Bind())
+RunTest("browser classification tracks focus within one HWND", TestBrowserFocusWork.Bind())
 RunTest("Chrome native menu is a non-text target", TestChromeNativeMenuIsNo.Bind())
 RunTest("Chrome page edit control is a text target", TestChromePageEditIsYes.Bind())
 RunTest("Chrome generic contenteditable is a text target", TestChromeGenericContenteditableIsYes.Bind())
@@ -416,6 +418,46 @@ TestTaskbarButtonIsNo() {
         )),
         "The taskbar button area was not classified as a non-text target."
     )
+}
+
+TestBrowserFocusWork() {
+    local target := RabbitBrowserFocusProbe
+    target.focus_class := "chrome_renderwidgethosthwnd"
+    target.control_type := target.UIA_EDIT_CONTROL_TYPE_ID
+    target.uia_queries := 0
+    AssertEqual(target.YES, target.Classify(100), "The web editor was not recognized.")
+    target.control_type := target.UIA_BUTTON_CONTROL_TYPE_ID
+    AssertEqual(target.NO, target.Classify(100), "A web button inherited the editor's classification.")
+    AssertEqual(2, target.uia_queries, "Changing web focus must query UI Automation again.")
+    if EnvGet("RABBIT_PERF") = "1" {
+        RabbitPerformance.Measure("input_browser_web_probe", target.Classify.Bind(target, 100), 1000)
+    }
+
+    target.uia_queries := 0
+    target.focus_class := "edit"
+    AssertEqual(target.YES, target.Classify(100), "A native editor lost priority over UI Automation.")
+    target.focus_class := "#32768"
+    target.control_type := target.UIA_EDIT_CONTROL_TYPE_ID
+    AssertEqual(target.NO, target.Classify(100), "A native menu lost its shortcuts.")
+    if EnvGet("RABBIT_PERF") = "1" {
+        FileAppend("METRIC: input_browser_native_uia_queries=" . target.uia_queries . Chr(10), "*")
+        RabbitPerformance.Measure("input_browser_native_menu", target.Classify.Bind(target, 100), 1000)
+    }
+}
+
+; Exercise the real classification policy with deterministic native and UIA answers.
+class RabbitBrowserFocusProbe extends RabbitInputTarget {
+    static Describe(hwnd) {
+        local descriptor := CreateTargetDescriptor("chrome.exe", [this.focus_class], ["chrome_widgetwin_1"])
+        descriptor.active_hwnd := descriptor.focus_hwnd := hwnd
+        descriptor.process_id := 42
+        return descriptor
+    }
+
+    static GetFocusedUIAutomationDetails(*) {
+        this.uia_queries++
+        return {control_types: [this.control_type], text_editability: this.UNKNOWN, mygo_focus: 0, explorer_editor: 0}
+    }
 }
 
 TestChromeAddressBarIsYes() {
