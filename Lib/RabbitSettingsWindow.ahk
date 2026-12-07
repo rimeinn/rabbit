@@ -257,22 +257,6 @@ class RabbitSettingsWindow extends Gui {
         this.operation_status := this.AddText("x254 y302 w520 h28 Hidden", "")
     }
 
-    SetEditCue(ctrl, text) {
-        static EM_SETCUEBANNER := 0x1501
-        DllCall(
-            "User32\SendMessageW",
-            "Ptr",
-            ctrl.Hwnd,
-            "UInt",
-            EM_SETCUEBANNER,
-            "Ptr",
-            true,
-            "WStr",
-            text,
-            "Ptr"
-        )
-    }
-
     SelectPage(index) {
         local page, was_pending := false
         if index < 1 || index > RabbitSettingsWindow.pages.Length {

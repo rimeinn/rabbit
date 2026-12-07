@@ -366,7 +366,7 @@ class RabbitSchemaSettingsDialog extends Gui {
         } finally {
             this.content_window_theme := 0
             if this.content_gui {
-                RabbitConfigToolTip.DisposeGui(this.content_gui.Hwnd)
+                RabbitConfigToolTip.DisposePanel(this.content_gui)
                 this.content_gui.Destroy()
                 this.content_gui := 0
             }
@@ -404,7 +404,7 @@ class RabbitSchemaSettingsDialog extends Gui {
                     this.draft_values[field.id]
                 )
                 if field.path = RabbitMenuSettings.ALTERNATIVE_SELECT_KEYS_PATH {
-                    this.SetEditCue(control, "1234567890")
+                    RabbitConfigToolTip.SetEditCue(control, "1234567890")
                 }
             }
             this.TrackContentControl(control)
@@ -662,22 +662,6 @@ class RabbitSchemaSettingsDialog extends Gui {
 
     ConfigId() {
         return this.model.schema_id
-    }
-
-    SetEditCue(ctrl, text) {
-        static EM_SETCUEBANNER := 0x1501
-        DllCall(
-            "User32\SendMessageW",
-            "Ptr",
-            ctrl.Hwnd,
-            "UInt",
-            EM_SETCUEBANNER,
-            "Ptr",
-            true,
-            "WStr",
-            text,
-            "Ptr"
-        )
     }
 
     AddContentSurfaceText(options, value) {

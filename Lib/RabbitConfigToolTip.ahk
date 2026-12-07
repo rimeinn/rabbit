@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -23,7 +23,11 @@ class RabbitConfigToolTip {
     static TTF_SUBCLASS := 0x0010
     static TTM_ADDTOOLW := 0x0400 + 50
     static TTM_UPDATETIPTEXTW := 0x0400 + 57
-    static tooltips := Map()
+
+    static SetEditCue(ctrl, text) {
+        static EM_SETCUEBANNER := 0x1501
+        DllCall("User32\SendMessageW", "Ptr", ctrl.Hwnd, "UInt", EM_SETCUEBANNER, "Ptr", true, "WStr", text, "Ptr")
+    }
 
     static Format(config_id, path) {
         return config_id . " · " . path
@@ -44,17 +48,17 @@ class RabbitConfigToolTip {
     }
 
     static GetTextByHwnd(owner_hwnd, control_hwnd) {
-        if !this.tooltips.Has(owner_hwnd) {
+        local owner := GuiFromHwnd(owner_hwnd)
+        if !owner || !HasProp(owner, "config_tooltip") {
             return ""
         }
-        local tooltip := this.tooltips[owner_hwnd]
+        local tooltip := owner.config_tooltip
         return tooltip.texts.Has(control_hwnd) ? StrGet(tooltip.texts[control_hwnd], "UTF-16") : ""
     }
 
     static Attach(control, text) {
-        local child_hwnd, owner_hwnd
-        owner_hwnd := control.Gui.Hwnd
-        this.AttachHwnd(owner_hwnd, control.Gui, control.Hwnd, text)
+        local child_hwnd
+        this.AttachHwnd(control.Gui, control.Hwnd, text)
         if control.Type = "ComboBox" && (child_hwnd := DllCall(
             "User32\GetWindow",
             "Ptr",
@@ -63,56 +67,30 @@ class RabbitConfigToolTip {
             5,
             "Ptr"
         )) {
-            this.AttachHwnd(owner_hwnd, control.Gui, child_hwnd, text)
+            this.AttachHwnd(control.Gui, child_hwnd, text)
         }
     }
 
-    static AttachHwnd(owner_hwnd, owner, control_hwnd, text) {
-        local info, text_buffer, tooltip
-        tooltip := this.GetOrCreate(owner_hwnd, owner)
-        text_buffer := Buffer((StrLen(text) + 1) * 2, 0)
+    static AttachHwnd(owner, control_hwnd, text) {
+        local tooltip := this.GetOrCreate(owner)
+        local text_buffer := Buffer((StrLen(text) + 1) * 2, 0)
         StrPut(text, text_buffer, "UTF-16")
-        info := this.CreateToolInfo(owner_hwnd, control_hwnd, text_buffer)
-        if tooltip.texts.Has(control_hwnd) {
-            DllCall(
-                "User32\SendMessageW",
-                "Ptr",
-                tooltip.hwnd,
-                "UInt",
-                this.TTM_UPDATETIPTEXTW,
-                "Ptr",
-                0,
-                "Ptr",
-                info,
-                "Ptr"
-            )
-        } else {
-            if !DllCall(
-                "User32\SendMessageW",
-                "Ptr",
-                tooltip.hwnd,
-                "UInt",
-                this.TTM_ADDTOOLW,
-                "Ptr",
-                0,
-                "Ptr",
-                info,
-                "Ptr"
-            ) {
-                throw OSError()
-            }
+        local info := this.CreateToolInfo(owner.Hwnd, control_hwnd, text_buffer)
+        local updating := tooltip.texts.Has(control_hwnd)
+        local message := updating ? this.TTM_UPDATETIPTEXTW : this.TTM_ADDTOOLW
+        local result := DllCall("User32\SendMessageW", "Ptr", tooltip.hwnd,
+            "UInt", message, "Ptr", 0, "Ptr", info, "Ptr")
+        ; Only TTM_ADDTOOLW reports success. Keep the previous buffer alive until the call returns.
+        if !updating && !result {
+            throw OSError()
         }
         tooltip.texts[control_hwnd] := text_buffer
     }
 
-    static GetOrCreate(owner_hwnd, owner) {
+    static GetOrCreate(owner) {
         local init, tooltip
-        if this.tooltips.Has(owner_hwnd) {
-            tooltip := this.tooltips[owner_hwnd]
-            if DllCall("User32\IsWindow", "Ptr", tooltip.hwnd, "Int") {
-                return tooltip
-            }
-            this.tooltips.Delete(owner_hwnd)
+        if HasProp(owner, "config_tooltip") && DllCall("User32\IsWindow", "Ptr", owner.config_tooltip.hwnd, "Int") {
+            return owner.config_tooltip
         }
         init := Buffer(8, 0)
         NumPut("UInt", init.Size, init, 0)
@@ -140,7 +118,7 @@ class RabbitConfigToolTip {
                 "Int",
                 -2147483648,
                 "Ptr",
-                owner_hwnd,
+                owner.Hwnd,
                 "Ptr",
                 0,
                 "Ptr",
@@ -154,9 +132,19 @@ class RabbitConfigToolTip {
         if !tooltip.hwnd {
             throw OSError()
         }
-        this.tooltips[owner_hwnd] := tooltip
-        owner.OnEvent("Close", RabbitConfigToolTip.DisposeGui.Bind(owner_hwnd))
+        ; Keep text buffers with the GUI without a global HWND cache or a
+        ; cancellable Close hook. Windows destroys the popup with its top-level owner.
+        owner.config_tooltip := tooltip
         return tooltip
+    }
+
+    static DisposePanel(panel) {
+        ; Windows promotes the popup owner to the top-level window, which
+        ; outlives child panels replaced while browsing schema settings.
+        if HasProp(panel, "config_tooltip") {
+            local tooltip := panel.DeleteProp("config_tooltip")
+            DllCall("User32\DestroyWindow", "Ptr", tooltip.hwnd)
+        }
     }
 
     static CreateToolInfo(owner_hwnd, control_hwnd, text_buffer) {
@@ -172,16 +160,5 @@ class RabbitConfigToolTip {
         offset += A_PtrSize
         NumPut("Ptr", text_buffer.Ptr, info, offset)
         return info
-    }
-
-    static DisposeGui(owner_hwnd, args*) {
-        if !RabbitConfigToolTip.tooltips.Has(owner_hwnd) {
-            return
-        }
-        local tooltip := RabbitConfigToolTip.tooltips[owner_hwnd]
-        RabbitConfigToolTip.tooltips.Delete(owner_hwnd)
-        if DllCall("User32\IsWindow", "Ptr", tooltip.hwnd, "Int") {
-            DllCall("User32\DestroyWindow", "Ptr", tooltip.hwnd)
-        }
     }
 }

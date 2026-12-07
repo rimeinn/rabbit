@@ -16,6 +16,7 @@
  */
 
 #Include ..\support\RabbitTestCommon.ahk
+#Include ..\..\Lib\RabbitConfigToolTip.ahk
 #Include ..\..\Lib\RabbitSchemaSettingsModel.ahk
 #Include ..\..\Lib\RabbitSchemaSettingsDialog.ahk
 #Include ..\..\Lib\RabbitStringListItemDialog.ahk
@@ -29,6 +30,7 @@ RunTest("schema settings parse ordered list fields", TestSchemaSettingsListManif
 RunTest("punctuator maps validate and use a dedicated editor", TestPunctuatorMapEditor.Bind())
 RunTest("recognizer patterns validate and use a dedicated editor", TestRecognizerPatternEditor.Bind())
 RunTest("map editors keep native light headers and independent drafts", TestMapEditorDraft.Bind())
+RunTest("configuration hints belong to their live window", TestConfigHintLifetime.Bind())
 RunTest("modal editors release windows even when theme disposal fails", TestModalEditorCleanup.Bind())
 RunTest("modal editors unregister themes if the owner is gone before placement", TestModalMissingOwner.Bind())
 RunTest("modal editors unregister themes when the owner closes during placement", TestModalOwnerClosed.Bind())
@@ -563,6 +565,27 @@ TestModalEditorCleanup() {
         dialog.Dispose()
     } finally {
         owner.Destroy()
+    }
+}
+
+TestConfigHintLifetime() {
+    local first := Gui(), second := Gui()
+    local a := first.AddEdit(), b := second.AddEdit()
+    local owner_hwnd := first.Hwnd, control_hwnd := a.Hwnd
+    try {
+        RabbitConfigToolTip.Apply("rabbit", "first", a)
+        RabbitConfigToolTip.Apply("rabbit", "other", b)
+        RabbitConfigToolTip.Apply("rabbit", "updated", a)
+        AssertEqual(RabbitConfigToolTip.Format("rabbit", "updated"), RabbitConfigToolTip.GetText(a),
+            "Updating a configuration hint did not replace the text.")
+        first.Destroy()
+        AssertEqual("", RabbitConfigToolTip.GetTextByHwnd(owner_hwnd, control_hwnd),
+            "Programmatic destruction retained the previous window's text.")
+        AssertEqual(RabbitConfigToolTip.Format("rabbit", "other"), RabbitConfigToolTip.GetText(b),
+            "Destroying one window removed another window's configuration hints.")
+    } finally {
+        try first.Destroy()
+        second.Destroy()
     }
 }
 
@@ -1119,6 +1142,11 @@ TestSchemaSettingsDialogMenuControls() {
             "The schema dialog omitted the candidate label list.")
         AssertTrue(dialog.field_controls.Has("page_down_cycle"),
             "The schema dialog omitted the page-cycle field.")
+        local hint_hwnd := dialog.content_gui.config_tooltip.hwnd
+        AssertTrue(DllCall("User32\IsWindow", "Ptr", hint_hwnd, "Int"), "Missing child-panel tooltip.")
+        dialog.DestroyContentPanel()
+        AssertTrue(!DllCall("User32\IsWindow", "Ptr", hint_hwnd, "Int"),
+            "Closing a schema panel kept its popup alive until the top-level window closed.")
     } finally {
         if dialog {
             dialog.Dispose()

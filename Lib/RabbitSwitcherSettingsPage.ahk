@@ -132,7 +132,7 @@ class RabbitSwitcherSettingsPage extends RabbitModelSettingsPage {
         this.caption.OnEvent("Change", (*) => this.MarkSwitcherDirty())
         this.hotkeys_label := this.owner.AddText("x254 y206 w88 h24 Hidden", RabbitI18n.Text("controls.hotkeys"))
         this.hotkeys := this.owner.AddEdit("x344 y202 w430 r1 -Multi Hidden")
-        this.owner.SetEditCue(this.hotkeys, RabbitI18n.Text("controls.hotkeys_hint"))
+        RabbitConfigToolTip.SetEditCue(this.hotkeys, RabbitI18n.Text("controls.hotkeys_hint"))
         this.hotkeys.OnEvent("Change", (*) => this.MarkSwitcherDirty())
         this.fold_options := this.owner.AddCheckbox("x254 y234 w208 h24 Hidden",
             RabbitI18n.Text("controls.fold_options"))

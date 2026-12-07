@@ -103,7 +103,7 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
         this.suspend_hotkey_label := this.owner.AddText("x260 y268 w132 h22 Hidden",
             RabbitI18n.Text("controls.suspend_hotkey"))
         this.suspend_hotkey := this.owner.AddEdit("x394 y264 w372 r1 -Multi Hidden")
-        this.owner.SetEditCue(this.suspend_hotkey, RabbitI18n.Text("controls.suspend_example"))
+        RabbitConfigToolTip.SetEditCue(this.suspend_hotkey, RabbitI18n.Text("controls.suspend_example"))
         this.suspend_hotkey.OnEvent("Change", (*) => this.OnBehaviorChanged())
         this.clipboard_mode_label := this.owner.AddText("x260 y300 w96 h22 Hidden", RabbitI18n.Text("controls.clipboard"))
         this.clipboard_mode := this.owner.AddDropDownList(
@@ -176,7 +176,7 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
         this.menu_group := this.owner.AddGroupBox("x246 y170 w538 h330 Hidden", RabbitI18n.Text("menu.tab"))
         this.menu_page_size_label := this.owner.AddText("x260 y198 w90 h22 Hidden", RabbitI18n.Text("controls.page_size"))
         this.menu_page_size := this.owner.AddEdit("x350 y194 w68 r1 Number -Multi Hidden")
-        this.owner.SetEditCue(this.menu_page_size, "5")
+        RabbitConfigToolTip.SetEditCue(this.menu_page_size, "5")
         this.menu_page_size.OnEvent("Change", (*) => this.OnBehaviorChanged())
         this.menu_page_down_cycle := this.owner.AddCheckbox(
             "x438 y194 w328 h24 Hidden",
@@ -188,7 +188,7 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
             RabbitI18n.Text("menu.alternative_select_keys")
         )
         this.menu_alternative_select_keys := this.owner.AddEdit("x450 y230 w316 r1 -Multi Hidden")
-        this.owner.SetEditCue(this.menu_alternative_select_keys, "1234567890")
+        RabbitConfigToolTip.SetEditCue(this.menu_alternative_select_keys, "1234567890")
         this.menu_alternative_select_keys.OnEvent("Change", (*) => this.OnBehaviorChanged())
         this.menu_labels_label := this.owner.AddText("x260 y270 w506 h22 Hidden", RabbitI18n.Text("controls.labels"))
         this.menu_labels := this.owner.AddListBox("x260 y298 w506 r5 -Multi Hidden")
