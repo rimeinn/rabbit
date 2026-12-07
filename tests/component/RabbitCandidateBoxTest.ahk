@@ -449,7 +449,8 @@ MeasureCandidateFrames(style) {
         ; probe excludes native window updates from the offscreen measurement.
         box.layered_window := RabbitCandidateLayeredWindowProbe()
         box.visible := true
-        RabbitPerformance.Measure("candidate_stacked_stable", DrawFrame)
+        ; Unchanged frames take microseconds. Sample longer than a scheduler time slice.
+        RabbitPerformance.Measure("candidate_stacked_stable", DrawFrame, 2000, 100)
         RabbitPerformance.Measure("candidate_stacked_highlight", ChangeHighlight)
         RabbitPerformance.Measure("candidate_stacked_text", ChangeText)
     } finally {
