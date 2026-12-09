@@ -20,26 +20,6 @@
 #Include ..\..\Lib\RabbitRuntimeState.ahk
 
 RunTest("per-process ASCII mode restores presets and user choices", TestRuntimeProcessAscii.Bind())
-RunTest("remote input leaves local process modes alone", TestRemoteDesktopProcessAscii.Bind())
-
-TestRemoteDesktopProcessAscii() {
-    local rime := RabbitProcessAsciiRimeProbe()
-    local config := RabbitConfigSnapshot(Map("preset_process_ascii", Map("mstsc.exe", true)))
-    local runtime := RabbitRuntimeState(rime, 1, config)
-    try {
-        runtime.UpdateWinAscii(, , "editor.exe")
-        runtime.input_suspension.SetFocusBypass(false, true)
-        runtime.UpdateWinAscii(, , "mstsc.exe")
-        AssertEqual("editor.exe", runtime.active_win, "Remote focus replaced the last local input process.")
-        AssertTrue(!rime.ascii_mode && !runtime.process_ascii.Has("mstsc.exe"), "Remote focus set a local mode.")
-        runtime.input_suspension.SetFocusBypass(false, false)
-        runtime.UpdateWinAscii(, , "mstsc.exe")
-        AssertTrue(rime.ascii_mode, "The local connection dialog could not restore its preset.")
-    } finally {
-        runtime.input_suspension.SetFocusBypass(false, false)
-        runtime.Dispose()
-    }
-}
 
 TestRuntimeProcessAscii() {
     local rime := RabbitProcessAsciiRimeProbe()

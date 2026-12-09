@@ -143,7 +143,7 @@ class RabbitRuntimeState {
 
     UpdateWinAscii(target := false, use_target := false, proc_name := "", by_tray_icon := false) {
         local active_window, current
-        if this.input_suspension.user_suspended || this.input_suspension.remote_desktop_bypass_active {
+        if this.input_suspension.user_suspended {
             return
         }
         if this.on_tray_icon_click && !by_tray_icon {

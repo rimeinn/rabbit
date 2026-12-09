@@ -140,7 +140,7 @@ TestTrayTipUpdatesOnTextChange() {
         AssertEqual(1, tray.format_tip_calls, "The unchanged tooltip was reformatted.")
         AssertTrue(tray.UpdateTip("test"), "A case-only schema rename did not refresh the tooltip.")
 
-        tray.input_suspension.SetFocusBypass(true, false)
+        tray.input_suspension.SetPasswordBypass(true)
         AssertTrue(!tray.UpdateTip(), "A password field changed the user-facing pause indicator.")
         tray.input_suspension.SetUserSuspended(!was_suspended)
         AssertTrue(tray.UpdateTip(), "A suspend state change did not refresh the tooltip.")

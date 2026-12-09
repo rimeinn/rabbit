@@ -310,7 +310,7 @@ TestHookOnDesktop(name) {
     }
     Focus(field, expected_bypass) {
         field.Focus()
-        input.UpdateFocusBypass()
+        input.UpdatePasswordBypass()
         AssertEqual(expected_bypass, input.password_bypass_active, "Native Edit focus did not update bypass state.")
     }
     WaitForResume() {

@@ -48,7 +48,7 @@ RabbitReadSessionStatus(rime, session_id) {
 
 class RabbitInputController {
     static FOCUS_POLL_INTERVAL := 50
-    static BYPASS_POLL_INTERVAL := 250
+    static PASSWORD_POLL_INTERVAL := 250
     ; 6000 * FOCUS_POLL_INTERVAL (50 ms) = one resource sample every 5 minutes.
     static RESOURCE_SAMPLE_INTERVAL := 6000
     static EVENT_OBJECT_FOCUS := 0x8005
@@ -77,7 +77,6 @@ class RabbitInputController {
             : 0
         this.suspend_hotkey_mask := 0
         this.suspend_hotkey := ""
-        this.suspend_hotkey_names := []
         this.prev_show := false
         this.prev_x := 4
         this.prev_y := 4
@@ -91,9 +90,8 @@ class RabbitInputController {
         this.focus_event_handler := this.OnFocusEvent.Bind(this)
         this.focus_event_callback := 0
         this.focus_event_hook := 0
-        this.bypass_poll_ticks := 0
-        this.focus_revision := 0
-        this.last_focus_hwnd := 0
+        this.password_poll_ticks := 0
+        this.password_focus_revision := 0
         this.input_suspension := input_suspension ? input_suspension : RabbitInputSuspension()
         this.registered_hotkeys := []
         this.registered_hotkey_names := Map()
@@ -261,13 +259,7 @@ class RabbitInputController {
             }
             return false
         }
-        ; The manual shortcut normally survives Suspend, but belongs to mstsc
-        ; along with the other keys while its remote input surface has focus.
-        if options = "S" {
-            this.suspend_hotkey_names.Push(name)
-        }
-        local disabled := options = "S" && this.input_suspension.remote_desktop_bypass_active
-        this.ApplyHotKey(name, callback, options . (disabled ? " Off" : " On"))
+        this.ApplyHotKey(name, callback, options . " On")
         this.registered_hotkeys.Push(name)
         this.registered_hotkey_names[name] := true
         return true
@@ -294,7 +286,7 @@ class RabbitInputController {
     StartFocusMonitor() {
         if !this.focus_timer_running {
             this.RegisterFocusEventHook()
-            this.UpdateFocusBypass()
+            this.UpdatePasswordBypass()
             SetTimer(
                 this.focus_timer_callback,
                 RabbitInputController.FOCUS_POLL_INTERVAL
@@ -304,7 +296,7 @@ class RabbitInputController {
     }
 
     RegisterFocusEventHook() {
-        if this.focus_event_hook {
+        if !this.password_field_detector || this.focus_event_hook {
             return false
         }
 
@@ -348,45 +340,29 @@ class RabbitInputController {
 
     OnFocusEvent(*) {
         try {
-            this.UpdateFocusBypass()
+            this.password_poll_ticks := 0
+            this.UpdatePasswordBypass()
         }
     }
 
-    IsRemoteDesktopSession(hwnd) {
-        return RabbitInputTarget.IsRemoteDesktopSession(hwnd)
-    }
-
-    UpdateFocusBypass(foreground_hwnd?) {
-        if this.disposed {
+    UpdatePasswordBypass() {
+        if this.disposed || !this.password_field_detector {
             return false
         }
         ; UI Automation can deliver a newer focus event during the query.
-        local revision := ++this.focus_revision
-        this.bypass_poll_ticks := 0
-        this.last_focus_hwnd := foreground_hwnd ?? this.GetForegroundWindow()
-        local remote_desktop := this.IsRemoteDesktopSession(this.last_focus_hwnd)
-        local password := !remote_desktop && this.password_field_detector
-            && this.password_field_detector.IsFocusedPasswordField()
-        return revision = this.focus_revision && this.SetFocusBypass(password, remote_desktop)
+        local revision := ++this.password_focus_revision
+        local enabled := this.password_field_detector.IsFocusedPasswordField()
+        return revision = this.password_focus_revision && this.SetPasswordBypass(enabled)
     }
 
-    SetFocusBypass(password, remote_desktop) {
+    SetPasswordBypass(enabled) {
         local previous_critical := Critical()
         try {
             if this.disposed {
                 return false
             }
-            ; A key may identify the remote surface while an older UIA query is still running.
-            this.focus_revision++
-            local remote_changed := this.input_suspension.remote_desktop_bypass_active != !!remote_desktop
-            local changed := this.input_suspension.SetFocusBypass(password, remote_desktop)
-            if remote_changed {
-                local name
-                for name in this.suspend_hotkey_names {
-                    this.ApplyHotKey(name, , remote_desktop ? "Off" : "On")
-                }
-            }
-            if changed && (password || remote_desktop) {
+            local changed := this.input_suspension.SetPasswordBypass(enabled)
+            if changed && this.password_bypass_active {
                 this.ClearCompositionIfActive()
             }
             return changed
@@ -413,11 +389,10 @@ class RabbitInputController {
         }
         this.registered_hotkeys := []
         this.registered_hotkey_names := Map()
-        this.suspend_hotkey_names := []
         this.input_suspension.space_down_replayed := false
         this.input_suspension.classifying_down := ""
         this.input_suspension.pending_releases.Clear()
-        this.input_suspension.SetFocusBypass(false, false)
+        this.input_suspension.SetPasswordBypass(false)
         this.replayed_down := Map()
     }
 
@@ -448,10 +423,6 @@ class RabbitInputController {
                 suspension.classifying_down := paired_down ? key : ""
                 foreground_hwnd := this.GetForegroundWindow()
                 input_target := this.input_target.Classify(foreground_hwnd, &editor, &force_direct)
-                ; The first intercepted key can precede the out-of-context focus event.
-                if input_target = RabbitInputTarget.REMOTE_DESKTOP {
-                    this.SetFocusBypass(false, true)
-                }
             } finally {
                 if !this.disposed {
                     suspension.classifying_down := previous_down
@@ -462,8 +433,7 @@ class RabbitInputController {
             }
         }
         if bypass_input || suspension.BypassesKey(key) {
-            if !suspension.remote_desktop_bypass_active && this.IsSuspendHotKey(key, mask)
-                && !this.IsRemoteDesktopSession(this.GetForegroundWindow()) {
+            if this.IsSuspendHotKey(key, mask) {
                 this.tray.ToggleSuspend()
             } else {
                 if paired_down && suspension.pending_releases.Count {
@@ -750,13 +720,14 @@ class RabbitInputController {
         ; key's Rime sequence.
         local previous_critical := Critical()
         try {
-            local foreground_hwnd := this.GetForegroundWindow()
-            this.CancelCompositionIfFocusChanged(foreground_hwnd)
-            this.bypass_poll_ticks++
-            if foreground_hwnd != this.last_focus_hwnd
-                || this.bypass_poll_ticks * RabbitInputController.FOCUS_POLL_INTERVAL
-                    >= RabbitInputController.BYPASS_POLL_INTERVAL {
-                this.UpdateFocusBypass(foreground_hwnd)
+            this.CancelCompositionIfFocusChanged(this.GetForegroundWindow())
+            if this.password_field_detector {
+                this.password_poll_ticks++
+                if this.password_poll_ticks * RabbitInputController.FOCUS_POLL_INTERVAL
+                    >= RabbitInputController.PASSWORD_POLL_INTERVAL {
+                    this.password_poll_ticks := 0
+                    this.UpdatePasswordBypass()
+                }
             }
         } finally {
             Critical(previous_critical)

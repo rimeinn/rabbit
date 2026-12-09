@@ -21,7 +21,7 @@
 #Include ..\..\Lib\RabbitInputTarget.ahk
 
 RunTest("input target reuses a class chain for the same HWND", TestDescribeClassChains.Bind())
-RunTest("Remote Desktop only bypasses focused mstsc session input", TestRemoteDesktopSessionFocus.Bind())
+RunTest("Only focused mstsc session input is a non-text target", TestRemoteDesktopSessionFocus.Bind())
 RunTest("Remote Desktop keeps local connection fields editable", TestRemoteDesktopLocalFields.Bind())
 RunTest("Explorer file view is a type-ahead target", TestExplorerFileViewIsTypeAhead.Bind())
 RunTest("Explorer edit control remains a text target", TestExplorerEditControlIsYes.Bind())
@@ -109,21 +109,17 @@ TestRemoteDesktopSessionFocus() {
     local capture := ["ihwindowclass", "uicontainerclass", "uimainclass", "atl:00007fff",
         "tscshellaxhostclass", "tscshellcontainerclass"]
     local descriptor := CreateTargetDescriptor("mstsc.exe", capture, shell)
-    AssertTrue(RabbitInputTarget.IsRemoteDesktopDescriptor(descriptor),
-        "The focused mstsc session did not bypass local input.")
-    AssertEqual(RabbitInputTarget.REMOTE_DESKTOP, RabbitInputTarget.ClassifyDescriptor(descriptor),
-        "The first key in the remote session could reach the local input engine.")
-    AssertTrue(!RabbitInputTarget.IsRemoteDesktopDescriptor(CreateTargetDescriptor("other.exe", capture, shell)),
-        "Another process using the same window classes was bypassed.")
-    AssertTrue(!RabbitInputTarget.IsRemoteDesktopDescriptor(
-        CreateTargetDescriptor("mstsc.exe", capture, ["#32770", "tscshellcontainerclass"])),
-        "An owned local dialog inherited its owner window's session bypass.")
-    descriptor.focus_classes := shell
-    AssertTrue(!RabbitInputTarget.IsRemoteDesktopDescriptor(descriptor),
-        "The session container alone was mistaken for keyboard capture.")
+    AssertEqual(RabbitInputTarget.NO, RabbitInputTarget.ClassifyDescriptor(descriptor),
+        "The focused mstsc session was not classified as a non-text target.")
+    descriptor := CreateTargetDescriptor("other.exe", capture, shell)
     AssertEqual(RabbitInputTarget.UNKNOWN, RabbitInputTarget.ClassifyDescriptor(descriptor),
-        "Unconfirmed mstsc focus changed the normal classification.")
-    AssertTrue(!RabbitInputTarget.IsRemoteDesktopSession(0), "Missing foreground window caused a bypass.")
+        "Another process using the same window classes was mistaken for mstsc.")
+    descriptor := CreateTargetDescriptor("mstsc.exe", capture, ["#32770", "tscshellcontainerclass"])
+    AssertEqual(RabbitInputTarget.UNKNOWN, RabbitInputTarget.ClassifyDescriptor(descriptor),
+        "An owned local dialog was mistaken for its owner's remote session.")
+    descriptor := CreateTargetDescriptor("mstsc.exe", shell, shell)
+    AssertEqual(RabbitInputTarget.UNKNOWN, RabbitInputTarget.ClassifyDescriptor(descriptor),
+        "The session container alone was mistaken for keyboard capture.")
 }
 
 TestRemoteDesktopLocalFields() {
@@ -134,8 +130,6 @@ TestRemoteDesktopLocalFields() {
         ["richedit50w", "ihwindowclass", "tscshellcontainerclass"]
     ] {
         descriptor := CreateTargetDescriptor("mstsc.exe", classes, [classes[-1]])
-        AssertTrue(!RabbitInputTarget.IsRemoteDesktopDescriptor(descriptor),
-            "A local mstsc field triggered the remote session bypass.")
         AssertEqual(RabbitInputTarget.YES, RabbitInputTarget.ClassifyDescriptor(descriptor),
             "A local mstsc edit lost normal text input.")
     }
