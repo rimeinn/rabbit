@@ -23,7 +23,10 @@ class RabbitInputTarget {
     static YES := "yes"
     static NO := "no"
     static TYPE_AHEAD := "type_ahead"
+    static REMOTE_DESKTOP := "remote_desktop"
     static UNKNOWN := "unknown"
+
+    static REMOTE_DESKTOP_CLASS := "TscShellContainerClass"
 
     static UIA_EDIT_CONTROL_TYPE_ID := 50004
     static UIA_BUTTON_CONTROL_TYPE_ID := 50000
@@ -155,6 +158,10 @@ class RabbitInputTarget {
     }
 
     static ClassifyDescriptor(descriptor, probe_browser := false) {
+        ; A first key can arrive before the focus hook suspends local input.
+        if descriptor.process_name = "mstsc.exe" && this.IsRemoteDesktopDescriptor(descriptor) {
+            return this.REMOTE_DESKTOP
+        }
         if this.ContainsEditableClass(descriptor.focus_classes) {
             return this.YES
         }
@@ -232,6 +239,29 @@ class RabbitInputTarget {
             }
         }
         return false
+    }
+
+    static IsRemoteDesktopSession(foreground_hwnd) {
+        ; Focus monitoring runs even when Rabbit's hotkeys are suspended.
+        ; Avoid a process lookup and a class-chain walk for unrelated windows.
+        try {
+            if !foreground_hwnd || WinGetClass(foreground_hwnd) != this.REMOTE_DESKTOP_CLASS {
+                return false
+            }
+        } catch TargetError, OSError {
+            return false
+        }
+        local descriptor := this.Describe(foreground_hwnd)
+        return descriptor && descriptor.active_hwnd == foreground_hwnd && this.IsRemoteDesktopDescriptor(descriptor)
+    }
+
+    static IsRemoteDesktopDescriptor(descriptor) {
+        ; Only the session's keyboard capture surface forwards keys to the remote host.
+        ; The same process also hosts local connection and credential controls.
+        return descriptor.process_name = "mstsc.exe"
+            && descriptor.active_classes.Length && descriptor.active_classes[1] = this.REMOTE_DESKTOP_CLASS
+            && this.ContainsClass(descriptor.focus_classes, "ihwindowclass")
+            && !this.ContainsEditableClass(descriptor.focus_classes)
     }
 
     static IsDesktop(descriptor) {

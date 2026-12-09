@@ -58,6 +58,9 @@ RunTest("password field bypass controls input hotkeys", TestPasswordFieldBypassC
 RunTest("queued password hotkeys bypass Rime", TestQueuedPasswordHotkeysBypassRime.Bind())
 RunTest("Space replay pairs across password focus changes", TestSpaceReplayAcrossPasswordFocus.Bind())
 RunTest("manual suspension and password focus change independently", TestManualSuspensionAndPasswordFocus.Bind())
+RunTest("mstsc focus suspends even without password detection", TestRemoteDesktopFocus.Bind())
+RunTest("mstsc and password bypass preserve manual suspension", TestRemoteDesktopSuspension.Bind())
+RunTest("first and queued mstsc keys bypass local hotkeys", TestRemoteDesktopKeys.Bind())
 RunTest("non-text target bypasses Rime input", TestNonTextTargetBypassesRimeInput.Bind())
 RunTest("type-ahead target uses Rime input", TestTypeAheadTargetUsesRimeInput.Bind())
 RunTest("type-ahead commit always uses SendText", TestTypeAheadCommitAlwaysUsesSendText.Bind())
@@ -729,11 +732,11 @@ TestPasswordFieldBypassControlsInputHotkeys() {
         AssertTrue(input.password_bypass_active && A_IsSuspended, "Password focus did not suspend input hotkeys.")
         AssertEqual(1, rime.clear_calls, "Entering a password field did not clear the Rime composition.")
         AssertEqual(1, candidate_box.hide_calls, "Entering a password field did not hide the candidate box.")
-        AssertTrue(!input.UpdatePasswordBypass(), "An unchanged password field repeated the focus transition.")
+        AssertTrue(!input.UpdateFocusBypass(), "An unchanged password field repeated the focus transition.")
         AssertTrue(A_IsSuspended, "An unchanged password field resumed input hotkeys.")
 
         detector.is_password := false
-        Loop Ceil(RabbitInputController.PASSWORD_POLL_INTERVAL / RabbitInputController.FOCUS_POLL_INTERVAL) {
+        Loop Ceil(RabbitInputController.BYPASS_POLL_INTERVAL / RabbitInputController.FOCUS_POLL_INTERVAL) {
             input.CheckCompositionFocus()
         }
         AssertTrue(!input.password_bypass_active && !A_IsSuspended, "The focus poll did not resume the group.")
@@ -763,7 +766,7 @@ TestQueuedPasswordHotkeysBypassRime() {
     try {
         input.RegisterHotKeys()
         detector.is_password := true
-        input.UpdatePasswordBypass()
+        input.UpdateFocusBypass()
         AssertTrue(A_IsSuspended, "Input hotkeys were still enabled in the password field.")
         ; Invoke the callbacks that AHK may already have queued before suspension.
         for entry in cases {
@@ -784,7 +787,7 @@ TestQueuedPasswordHotkeysBypassRime() {
         AssertEqual(0, rime.process_index, "The password-field suspend shortcut reached Rime.")
         AssertEqual(0, input.replayed_keys.Length, "The suspend shortcut was replayed to the password field.")
 
-        input.SetPasswordBypass(false)
+        input.SetFocusBypass(false, false)
         input.input_target := { Classify: EnterPasswordFieldDuringClassification }
         input.hotkey_callbacks["$h"].Call("$h")
         AssertEqual(0, rime.process_index, "A focus change during target classification let a key reach Rime.")
@@ -796,7 +799,7 @@ TestQueuedPasswordHotkeysBypassRime() {
     }
 
     EnterPasswordFieldDuringClassification(*) {
-        input.UpdatePasswordBypass()
+        input.UpdateFocusBypass()
         return RabbitInputTarget.YES
     }
 }
@@ -810,9 +813,9 @@ TestSpaceReplayAcrossPasswordFocus() {
     try {
         for index, password_on_down in [true, false] {
             input.replayed_keys := []
-            input.SetPasswordBypass(password_on_down)
+            input.SetFocusBypass(password_on_down, false)
             input.ProcessTextKey("Space", 0)
-            input.SetPasswordBypass(!password_on_down)
+            input.SetFocusBypass(!password_on_down, false)
             input.ProcessTextKey("Space", KeyDef.mask["Up"])
 
             AssertEqual(2, input.replayed_keys.Length, "A password focus change interrupted the Space down/up pair.")
@@ -834,25 +837,25 @@ TestManualSuspensionAndPasswordFocus() {
         RabbitPasswordFieldDetectorProbe(false), suspension)
     try {
         suspension.SetUserSuspended(true)
-        input.SetPasswordBypass(true)
-        input.SetPasswordBypass(false)
+        input.SetFocusBypass(true, false)
+        input.SetFocusBypass(false, false)
         AssertTrue(suspension.user_suspended && A_IsSuspended, "Leaving a password field undid manual suspension.")
 
-        input.SetPasswordBypass(true)
+        input.SetFocusBypass(true, false)
         suspension.SetUserSuspended(false)
         AssertTrue(!suspension.user_suspended && A_IsSuspended,
             "Manual resume enabled input while the password field still had focus.")
-        input.SetPasswordBypass(false)
+        input.SetFocusBypass(false, false)
         AssertTrue(!A_IsSuspended, "Releasing both reasons did not resume input.")
 
-        input.SetPasswordBypass(true)
+        input.SetFocusBypass(true, false)
         input.Dispose()
         AssertTrue(!A_IsSuspended, "Disposing the input owner left its password bypass active.")
 
         local disposed_input := input
         input := RabbitInputController({}, 42, {}, RabbitConfigSnapshot(), {}, {}, 0,
             RabbitPasswordFieldDetectorProbe(false), suspension)
-        input.SetPasswordBypass(true)
+        input.SetFocusBypass(true, false)
         disposed_input.Dispose()
         disposed_input.OnFocusEvent()
         AssertTrue(input.password_bypass_active && A_IsSuspended,
@@ -863,6 +866,95 @@ TestManualSuspensionAndPasswordFocus() {
     } finally {
         input.Dispose()
         suspension.SetUserSuspended(false)
+    }
+}
+
+TestRemoteDesktopFocus() {
+    local config := RabbitConfigSnapshot(Map("bypass_password_fields", false, "suspend_hotkey", "Control+Alt+Space"))
+    local rime := RabbitInputRimeProbe(), box := RabbitInputCandidateProbe()
+    local input := RabbitPasswordBypassControllerProbe(rime, box, config, 0)
+    local suspension := input.input_suspension
+    input.composition_owner_hwnd := 100
+    input.prev_show := true
+    input.remote := true
+    try {
+        input.StartFocusMonitor()
+        input.RegisterHotKeys()
+        AssertTrue(!input.password_field_detector && suspension.remote_desktop_bypass_active && A_IsSuspended,
+            "Startup in mstsc depended on password detection.")
+        AssertEqual("S Off", input.suspend_options, "The exempt shortcut was enabled at remote startup.")
+        AssertEqual(1, rime.clear_calls, "Remote focus retained the local composition.")
+        AssertEqual(1, box.hide_calls, "Remote focus retained the candidate box.")
+        input.OnFocusEvent()
+        AssertEqual(1, rime.clear_calls, "Repeated focus events cleared the composition twice.")
+        input.remote := false
+        Loop Ceil(RabbitInputController.BYPASS_POLL_INTERVAL / RabbitInputController.FOCUS_POLL_INTERVAL) {
+            input.CheckCompositionFocus()
+        }
+        AssertTrue(!suspension.remote_desktop_bypass_active && !A_IsSuspended,
+            "The fallback poll missed a local focus change within the same window.")
+        AssertEqual("On", input.suspend_options, "The suspend shortcut did not resume locally.")
+        input.remote := true
+        input.OnFocusEvent()
+        AssertEqual("Off", input.suspend_options, "The exempt shortcut was still active in mstsc.")
+    } finally {
+        input.Dispose()
+        input.hotkey_callbacks.Clear()
+    }
+    AssertTrue(!suspension.remote_desktop_bypass_active && !A_IsSuspended, "Disposal retained remote bypass.")
+}
+
+TestRemoteDesktopSuspension() {
+    local detector := RabbitPasswordFieldDetectorProbe(true)
+    local input := RabbitPasswordBypassControllerProbe({}, 0, RabbitConfigSnapshot(), detector)
+    local suspension := input.input_suspension
+    try {
+        input.OnFocusEvent()
+        AssertTrue(input.password_bypass_active && A_IsSuspended, "The local password field was not bypassed.")
+        input.remote := true
+        input.OnFocusEvent()
+        AssertTrue(!input.password_bypass_active && suspension.remote_desktop_bypass_active && A_IsSuspended,
+            "The remote session inherited local credential handling.")
+        input.remote := false
+        input.OnFocusEvent()
+        AssertTrue(input.password_bypass_active && !suspension.remote_desktop_bypass_active && A_IsSuspended,
+            "Leaving mstsc overrode the local password bypass.")
+        detector.is_password := false
+        suspension.SetUserSuspended(true)
+        input.remote := true
+        input.OnFocusEvent()
+        input.remote := false
+        input.OnFocusEvent()
+        AssertTrue(suspension.user_suspended && A_IsSuspended, "Leaving mstsc undid the user's manual pause.")
+    } finally {
+        input.Dispose()
+        suspension.SetUserSuspended(false)
+    }
+}
+
+TestRemoteDesktopKeys() {
+    local config := RabbitConfigSnapshot(Map("suspend_hotkey", "Control+Alt+Space"))
+    local rime := RabbitKeyReplayRimeProbe([])
+    local input := RabbitPasswordBypassControllerProbe(rime, 0, config, RabbitPasswordFieldDetectorProbe(false))
+    local toggles := 0
+    input.tray := { ToggleSuspend: (*) => toggles++ }
+    input.input_target.result := RabbitInputTarget.REMOTE_DESKTOP
+    try {
+        input.RegisterHotKeys()
+        input.hotkey_callbacks["$h"].Call("$h")
+        AssertTrue(input.input_suspension.pending_releases.Has("h"), "The first remote key lost its release.")
+        input.hotkey_callbacks["$h Up"].Call("$h Up")
+        AssertTrue(A_IsSuspended && !input.input_suspension.pending_releases.Count, "The hook did not suspend.")
+        input.hotkey_callbacks["$^!Space"].Call("$^!Space")
+        AssertEqual(0, toggles, "A queued remote shortcut toggled local suspension.")
+        AssertEqual(0, rime.process_index, "A remote key reached Rime.")
+        AssertEqual(3, input.replayed_keys.Length, "Remote callbacks did not replay exactly once.")
+        AssertTrue(input.replayed_keys[1].key = "h" && !input.replayed_keys[1].mask
+            && input.replayed_keys[2].key = "h" && input.replayed_keys[2].mask = KeyDef.mask["Up"]
+            && input.replayed_keys[3].key = "Space", "Remote key replay changed the event sequence.")
+    } finally {
+        input.Dispose()
+        input.hotkey_callbacks.Clear()
     }
 }
 
@@ -1451,6 +1543,11 @@ class RabbitPasswordFieldDetectorProbe {
 class RabbitPasswordBypassControllerProbe extends RabbitInputController {
     hotkey_callbacks := Map()
     replayed_keys := []
+    remote := false
+
+    IsRemoteDesktopSession(hwnd) {
+        return this.remote
+    }
 
     __New(rime, candidate_box, config, detector) {
         super.__New(
@@ -1466,6 +1563,9 @@ class RabbitPasswordBypassControllerProbe extends RabbitInputController {
     }
 
     ApplyHotKey(name, callback?, options := "") {
+        if name = "$^!Space" {
+            this.suspend_options := options
+        }
         if IsSet(callback) {
             this.hotkey_callbacks[name] := callback
         }

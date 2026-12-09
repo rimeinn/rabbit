@@ -18,14 +18,17 @@
 class RabbitInputSuspension {
     user_suspended := A_IsSuspended
     password_bypass_active := false
+    remote_desktop_bypass_active := false
     resume_timer := 0
     held_vk := 0
     classifying_down := ""
     pending_releases := Map()
     space_down_replayed := false
 
+    suspend_requested => this.user_suspended || this.password_bypass_active || this.remote_desktop_bypass_active
+
     BypassesKey(key) {
-        return this.password_bypass_active || this.user_suspended || A_IsSuspended || this.pending_releases.Has(key)
+        return this.suspend_requested || A_IsSuspended || this.pending_releases.Has(key)
     }
 
     SetUserSuspended(enabled) {
@@ -33,15 +36,18 @@ class RabbitInputSuspension {
         this.Apply()
     }
 
-    SetPasswordBypass(enabled) {
-        local changed := this.password_bypass_active != !!enabled
-        this.password_bypass_active := !!enabled
+    SetFocusBypass(password, remote_desktop) {
+        ; Moving directly between two bypassed targets must not briefly resume the hook.
+        local changed := this.password_bypass_active != !!password
+            || this.remote_desktop_bypass_active != !!remote_desktop
+        this.password_bypass_active := !!password
+        this.remote_desktop_bypass_active := !!remote_desktop
         this.Apply()
         return changed
     }
 
     Apply() {
-        local suspend_input := this.user_suspended || this.password_bypass_active
+        local suspend_input := this.suspend_requested
         if suspend_input && !A_IsSuspended {
             ; The hook may already have swallowed and queued both transitions.
             ; Keep their callbacks eligible until the intercepted release is forwarded.
@@ -70,7 +76,7 @@ class RabbitInputSuspension {
         }
         this.held_vk := 0
         ; A focus callback can interrupt a Win32 query; apply the latest request.
-        local desired := this.user_suspended || this.password_bypass_active
+        local desired := this.suspend_requested
         if A_IsSuspended != desired {
             Suspend(desired)
         }
