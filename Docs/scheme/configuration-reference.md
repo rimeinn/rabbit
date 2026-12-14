@@ -9,7 +9,7 @@
 | `language` | `auto` | 界面语言；需要重新部署 |
 | `show_tips` | `true` | 是否显示输入状态提示 |
 | `show_tips_time` | `1200` | 状态提示时长，单位为毫秒 |
-| `suspend_hotkey` | `null` | 暂停／恢复快捷键 |
+| `suspend_hotkey` | `null` | 启用／禁用快捷键，例如 `Control+Shift+F12` 或 `Alt+a`。设为 `null` 解除绑定 |
 | `global_ascii` | `false` | 是否在程序之间共享中西文状态 |
 | `fix_candidate_box` | `false` | 组字时保持候选窗位置 |
 | `bypass_password_fields` | `true` | 密码输入框绕过 Rime |

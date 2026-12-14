@@ -137,7 +137,7 @@ class RabbitInputHotkeys {
         local token
         for token in StrSplit(binding, "+") {
             token := Trim(token)
-            if !token {
+            if token = "" {
                 return
             }
             if token = "Release" {
@@ -152,14 +152,14 @@ class RabbitInputHotkeys {
                     return
                 }
                 modifiers.Push(token)
-            } else if target {
+            } else if target != "" {
                 return
             } else {
                 target := token
             }
         }
 
-        if !target {
+        if target = "" {
             if modifiers.Length != 1 {
                 return
             }

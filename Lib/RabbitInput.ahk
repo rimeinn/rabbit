@@ -18,6 +18,7 @@
 
 #Include RabbitCommon.ahk
 #Include RabbitKeyTable.ahk
+#Include RabbitSuspendHotkey.ahk
 #Include RabbitInputSuspension.ahk
 #Include RabbitInputTarget.ahk
 #Include RabbitPasswordField.ahk
@@ -194,49 +195,46 @@ class RabbitInputController {
         local keys := StrSplit(this.config.suspend_hotkey, "+", " ", 4)
         local mask := 0
         local target_key := ""
-        local num_modifiers := 0
         local k
         for k in keys {
             if k = "Control" {
-                num_modifiers += !(mask & ctrl)
                 mask |= ctrl
             } else if k = "Alt" {
-                num_modifiers += !(mask & alt)
                 mask |= alt
             } else if k = "Shift" {
-                num_modifiers += !(mask & shift)
                 mask |= shift
-            } else if !target_key {
+            } else if target_key = "" {
                 target_key := k
             }
         }
 
         local callback, m
-        if target_key {
+        if target_key != "" {
             if KeyDef.rime_to_ahk.Has(target_key) {
                 target_key := KeyDef.rime_to_ahk[target_key]
             }
             ; Caps Lock is reserved for its standalone ascii_composer switch.
             ; Do not let the suspend setting introduce a Caps Lock combination.
-            if target_key = "CapsLock" {
+            if target_key = "CapsLock" || RabbitSuspendHotkey.IsReserved(mask, target_key) {
+                return
+            }
+            if mask = alt && !RabbitSuspendHotkey.IsMainKey(target_key) {
                 return
             }
             callback := this.ProcessConfiguredKey.Bind(this, target_key, mask, false)
-            if num_modifiers = 1 {
-                if mask & ctrl {
-                    this.RegisterHotKey("$<^" . target_key, callback, "S", true)
-                    this.RegisterHotKey("$>^" . target_key, callback, "S", true)
-                    this.suspend_hotkey_mask := mask
-                    this.suspend_hotkey := target_key
-                }
-            } else if num_modifiers > 1 {
+            if mask = ctrl {
+                this.RegisterHotKey("$<^" . target_key, callback, "S", true)
+                this.RegisterHotKey("$>^" . target_key, callback, "S", true)
+            } else if mask & (ctrl | alt) {
                 m := "$" . (mask & shift ? "+" : "") .
                                 (mask & ctrl ? "^" : "") .
                                 (mask & alt ? "!" : "")
                 this.RegisterHotKey(m . target_key, callback, "S", true)
-                this.suspend_hotkey_mask := mask
-                this.suspend_hotkey := target_key
+            } else {
+                return
             }
+            this.suspend_hotkey_mask := mask
+            this.suspend_hotkey := target_key
         } else if keys.Length == 1 && keys[1] = "Shift" {
             ; A standalone Shift key is intentionally unsupported for now.
             callback := this.ProcessConfiguredKey.Bind(this, "LShift", shift, false)
@@ -539,7 +537,7 @@ class RabbitInputController {
     }
 
     IsSuspendHotKey(key, mask) {
-        return this.suspend_hotkey && this.suspend_hotkey_mask
+        return this.suspend_hotkey != "" && this.suspend_hotkey_mask
             && (key = this.suspend_hotkey || SubStr(key, 2) = this.suspend_hotkey)
             && (mask = this.suspend_hotkey_mask)
     }

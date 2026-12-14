@@ -26,6 +26,7 @@
 #Include ..\..\Lib\RabbitKeyTable.ahk
 #Include ..\..\Lib\RabbitPopupPlacement.ahk
 #Include ..\..\Lib\RabbitRuntimeState.ahk
+#Include ..\..\Lib\RabbitSuspendHotkey.ahk
 #Include ..\..\Lib\RabbitUIStyleSnapshot.ahk
 
 if A_Args.Length && A_Args[1] = "floating-preedit-placement" {
@@ -34,6 +35,7 @@ if A_Args.Length && A_Args[1] = "floating-preedit-placement" {
 }
 
 RunTest("input hotkey ownership", TestInputHotkeyOwnership.Bind())
+RunTest("recordable suspend shortcuts match registration", TestRecordableSuspendHotkeys)
 RunTest("replacement input owner re-enables hotkeys", TestReplacementInputOwnerEnablesHotkeys.Bind())
 RunTest("configured input hotkey selection", TestConfiguredInputHotkeySelection.Bind())
 RunTest("shifted hotkey callbacks preserve order and masks", TestShiftedHotkeyCallbacks.Bind())
@@ -70,6 +72,31 @@ RunTest("missing pre-key status preserves the per-process mode", TestMissingStat
 RunTest("failed status copy still releases the native status", TestFailedStatusCopy.Bind())
 RunTest("runtime replacement during a commit skips the old context", TestDisposeDuringCommit.Bind())
 RunTest("steady and reentrant input retain the latest refresh", TestInputRefreshWork.Bind())
+
+TestRecordableSuspendHotkeys() {
+    local alt := KeyDef.mask["Alt"], ctrl := KeyDef.mask["Ctrl"], shift := KeyDef.mask["Shift"]
+    local combo, input, key
+    for combo in [[alt, "a", "$!a"], [alt, "0", "$!0"], [ctrl, "Space", "$<^Space"],
+        [alt | shift, "k", "$+!k"], [ctrl | shift, "F12", "$+^F12"]] {
+        AssertEqual("", RabbitSuspendHotkey.Validate(combo[1], combo[2]), "A supported chord was rejected.")
+        key := RabbitSuspendHotkey.Format(combo[1], combo[2])
+        input := RabbitHotKeyRegistrationProbe(RabbitConfigSnapshot(Map("suspend_hotkey", key)))
+        input.RegisterHotKeys()
+        AssertEqual("S On", input.options_by_name[combo[3]], "Shortcut could not resume Rabbit: " . key)
+        AssertTrue(input.IsSuspendHotKey(combo[2], combo[1]), "Shortcut did not match: " . key)
+        input.Dispose()
+    }
+    for combo in [[0, "a"], [shift, "a"], [ctrl, "CapsLock"], [alt, "Tab"], [alt, "F4"],
+        [alt | shift, "Tab"], [alt | ctrl, "Delete"], [ctrl | KeyDef.mask["Win"], "k"], [alt, "RCtrl"]] {
+        AssertTrue(RabbitSuspendHotkey.Validate(combo[1], combo[2]) != "", "Recorder accepted " . combo[2])
+    }
+    for key in ["Alt+Tab", "Alt+F4", "Alt+RCtrl", "Control+Alt", "Shift+a"] {
+        input := RabbitHotKeyRegistrationProbe(RabbitConfigSnapshot(Map("suspend_hotkey", key)))
+        input.RegisterHotKeys()
+        AssertEqual("", input.suspend_hotkey, "Unexpected toggle registration: " . key)
+        input.Dispose()
+    }
+}
 
 TestInputHotkeyOwnership() {
     local input := RabbitHotKeyRegistrationProbe(RabbitConfigSnapshot(Map("suspend_hotkey", "Control+Alt+Space")))
@@ -148,6 +175,7 @@ class RabbitHotKeyRegistrationProbe extends RabbitInputController {
 TestConfiguredInputHotkeySelection() {
     local hotkeys := RabbitInputHotkeys()
     hotkeys.AddBinding("Control+space", "key_binder")
+    hotkeys.AddBinding("Control+0", "switcher")
     hotkeys.AddBinding("Control+Shift+percent", "key_binder")
     hotkeys.AddBinding("Release+Shift+Tab", "switcher")
     hotkeys.AddBinding("Alt+v", "key_binder")
@@ -167,6 +195,7 @@ TestConfiguredInputHotkeySelection() {
     local control := FindInputRegistration(registrations, "LCtrl")
 
     AssertTrue(control_space, "The configured Control+space binding was not collected.")
+    AssertTrue(FindInputRegistration(registrations, "^0"), "The digit zero was treated as an empty key.")
     AssertTrue(percent, "The configured Control+Shift+percent binding was not collected.")
     AssertEqual(
         KeyDef.mask["Ctrl"],
