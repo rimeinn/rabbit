@@ -18,6 +18,8 @@
 
 #Include ..\support\RabbitTestCommon.ahk
 #Include ..\..\Lib\RabbitConfigValue.ahk
+#Include ..\..\Lib\RabbitListReorder.ahk
+#Include ..\..\Lib\RabbitPunctuatorMapDialog.ahk
 #Include ..\..\Lib\RabbitSettingsWindow.ahk
 
 RunTest("settings window navigation", TestSettingsWindowNavigation.Bind())
@@ -41,6 +43,7 @@ RunTest("settings window defers its initial appearance preview", TestSettingsWin
 RunTest("maintenance refreshes labels under a style draft", TestSettingsPreviewRebind.Bind())
 RunTest("settings window previews pending candidate labels", TestSettingsWindowPreviewsPendingLabels.Bind())
 RunTest("settings window saves switcher settings", TestSettingsWindowSavesSwitcherSettings.Bind())
+RunTest("list drops move selected items across multiple rows", TestSettingsListDrops)
 RunTest("settings window exposes settings for highlighted schema", TestSettingsWindowExposesSchemaSettings.Bind())
 RunTest("settings window reorders selected schemas", TestSettingsWindowReordersSelectedSchemas.Bind())
 RunTest("dark switcher uses themed option headers", TestDarkSwitcherUsesThemedOptionHeaders.Bind())
@@ -704,6 +707,36 @@ TestSettingsWindowPreviewsPendingLabels() {
             "The appearance preview used the wrong pending candidate label."
         )
     } finally {
+        window.Dispose()
+    }
+}
+
+TestSettingsListDrops() {
+    local window := RabbitSettingsWindow(RabbitSettingsSwitcherWorkflowProbe([])), dialog := 0
+    try {
+        window.SelectPage(2)
+        local page := window.switcher_page, id
+        for id in ["schema_c", "schema_d"] {
+            page.items[page.list.Add("Check", id)] := {id: id, name: id, author: "", description: ""}
+        }
+        local reorder := RabbitListReorder(page.MoveSwitcherSchema.Bind(page), page.GetCheckedSwitcherRows.Bind(page))
+        AssertEqual(0, reorder.Target(2, 5), "An unchecked schema can be dragged.")
+        AssertEqual(0, reorder.Target(1, 3), "A drop in the same enabled slot moved an item.")
+        AssertEqual(3, reorder.Target(1, 5), "The insertion slot counted unchecked schemas.")
+        reorder.Drop(page.list, 1, 3)
+        AssertEqual("schema_b", page.items[2].id, "An unchecked schema moved.")
+        AssertEqual("schema_c", page.items[1].id, "Intermediate rows lost their order.")
+        AssertEqual("schema_a", page.SelectedSchemaIds()[3], "The enabled schema did not move to the end.")
+        dialog := RabbitPunctuatorEntryDialog(window, "punctuator/half_shape", ".", ["a", "b", "c"])
+        dialog.candidate_list.Choose(1)
+        reorder := RabbitListReorder(dialog.MoveCandidate.Bind(dialog), 0)
+        reorder.Drop(dialog.candidate_list, 1, reorder.Target(1, 4))
+        AssertEqual("a", dialog.GetCandidates()[3], "Candidate order was not persisted by a ListBox drop.")
+        AssertEqual(3, dialog.candidate_list.Value, "ListBox selection did not follow the moved item.")
+    } finally {
+        if dialog {
+            dialog.Dispose()
+        }
         window.Dispose()
     }
 }

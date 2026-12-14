@@ -20,6 +20,7 @@
 #Include RabbitWindowTheme.ahk
 
 #Include RabbitI18n.ahk
+#Include RabbitListReorder.ahk
 #Include RabbitFontSpec.ahk
 #Include RabbitUIStyle.ahk
 
@@ -121,6 +122,7 @@ class RabbitAdvancedFontSettingsDialog extends RabbitModalDialog {
             list_options . " -Multi NoSort",
             [RabbitI18n.Text("appearance.order"), RabbitI18n.Text("controls.fonts"), RabbitI18n.Text("appearance.unicode_range")]
         )
+        RabbitListReorder.Attach(this.fallback_list, this.MoveEntry.Bind(this))
         this.fallback_list.ModifyCol(1, 54)
         this.fallback_list.ModifyCol(2, 286)
         this.fallback_list.ModifyCol(3, 225)

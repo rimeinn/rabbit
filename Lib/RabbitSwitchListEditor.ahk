@@ -18,6 +18,7 @@
 #Include RabbitSwitchList.ahk
 #Include RabbitWindowTheme.ahk
 #Include RabbitI18n.ahk
+#Include RabbitListReorder.ahk
 #Include RabbitConfigToolTip.ahk
 #Include RabbitConfigValue.ahk
 
@@ -80,6 +81,7 @@ class RabbitSwitchListEditor {
             [""]
         )
         owner.TrackScrollableContentControl(this.list)
+        RabbitListReorder.Attach(this.list, this.MoveEntry.Bind(this))
         this.list.OnEvent(
             "ItemSelect",
             (ctrl, row, selected) => selected ? this.OnEntrySelected(row) : 0
@@ -143,6 +145,8 @@ class RabbitSwitchListEditor {
             ]
         )
         owner.TrackScrollableContentControl(this.state_list)
+        RabbitListReorder.Attach(this.state_list, this.MoveState.Bind(this),
+            0, () => this.kind = RabbitSwitchList.RADIO)
         this.state_list.OnEvent(
             "ItemSelect",
             (ctrl, row, selected) => selected ? this.OnStateSelected(row) : 0
@@ -965,8 +969,10 @@ class RabbitSwitchListEditor {
         this.MoveArrayItem(this.abbrev, row, target)
         if this.reset_value = row - 1 {
             this.reset_value := target - 1
-        } else if this.reset_value = target - 1 {
-            this.reset_value := row - 1
+        } else if row - 1 < this.reset_value && this.reset_value <= target - 1 {
+            this.reset_value -= 1
+        } else if target - 1 <= this.reset_value && this.reset_value < row - 1 {
+            this.reset_value += 1
         }
         this.RefreshStateList(target)
         return true

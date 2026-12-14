@@ -29,6 +29,7 @@
 #Include RabbitWindowTheme.ahk
 
 #Include RabbitI18n.ahk
+#Include RabbitListReorder.ahk
 #Include RabbitCommon.ahk
 #Include RabbitConfigValue.ahk
 #Include RabbitEngineLists.ahk
@@ -538,6 +539,7 @@ class RabbitSchemaSettingsDialog extends Gui {
             )
             controls.list.OnEvent("DoubleClick", (ctrl, row) => this.EditListItem(field, row))
         }
+        RabbitListReorder.Attach(controls.list, this.MoveListItem.Bind(this, field))
         this.TrackScrollableContentControl(controls.list)
         controls.list.GetPos(, , , &list_height)
         reset_y := list_y + list_height + 4

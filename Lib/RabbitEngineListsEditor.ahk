@@ -21,6 +21,7 @@
 #Include RabbitStringListItemDialog.ahk
 
 #Include RabbitI18n.ahk
+#Include RabbitListReorder.ahk
 
 class RabbitEngineListsEditor {
     static MeasureHeight(owner, field) {
@@ -75,6 +76,7 @@ class RabbitEngineListsEditor {
         )
         this.owner.TrackScrollableContentControl(card.list)
         card.list.OnEvent("DoubleClick", (*) => this.EditItem(name))
+        RabbitListReorder.Attach(card.list, this.MoveItem.Bind(this, name))
         card.list.GetPos(, , , &list_height)
         buttons_y := y + 28 + list_height + 4
         button_width := Floor((width - button_gap * 3) / 4)

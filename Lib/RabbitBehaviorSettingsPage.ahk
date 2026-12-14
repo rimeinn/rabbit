@@ -19,6 +19,7 @@
 #Include RabbitConfigToolTip.ahk
 #Include RabbitConfigValue.ahk
 #Include RabbitI18n.ahk
+#Include RabbitListReorder.ahk
 #Include RabbitKeyBindingDialog.ahk
 #Include RabbitMenuSettings.ahk
 #Include RabbitModelSettingsPage.ahk
@@ -158,6 +159,7 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
             "  " . RabbitI18n.Text("controls.action")
         )
         this.binding_list.OnEvent("DoubleClick", (ctrl, row) => this.EditBinding(row))
+        RabbitListReorder.Attach(this.binding_list, this.MoveBinding.Bind(this))
         this.binding_add := this.owner.AddButton("x250 y484 w86 h32 Hidden +0x2000", RabbitI18n.Text("controls.add"))
         this.binding_add.OnEvent("Click", (*) => this.AddBinding())
         this.binding_edit := this.owner.AddButton("x344 y484 w86 h32 Hidden +0x2000", RabbitI18n.Text("controls.edit"))
@@ -193,6 +195,7 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
         this.menu_labels_label := this.owner.AddText("x260 y270 w506 h22 Hidden", RabbitI18n.Text("controls.labels"))
         this.menu_labels := this.owner.AddListBox("x260 y298 w506 r5 -Multi Hidden")
         this.menu_labels.OnEvent("DoubleClick", (*) => this.EditMenuLabel())
+        RabbitListReorder.Attach(this.menu_labels, this.MoveMenuLabel.Bind(this))
         this.menu_labels_add := this.owner.AddButton("x260 y410 w58 h28 Hidden +0x2000", RabbitI18n.Text("controls.add"))
         this.menu_labels_add.OnEvent("Click", (*) => this.AddMenuLabel())
         this.menu_labels_edit := this.owner.AddButton("x324 y410 w58 h28 Hidden +0x2000", RabbitI18n.Text("controls.edit"))

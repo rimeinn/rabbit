@@ -22,6 +22,7 @@
 #Include RabbitWindowTheme.ahk
 
 #Include RabbitI18n.ahk
+#Include RabbitListReorder.ahk
 #Include RabbitConfigValue.ahk
 #Include RabbitUIStyle.ahk
 
@@ -118,6 +119,7 @@ class RabbitPunctuatorEntryDialog extends RabbitModalDialog {
 
         this.list_label := this.AddText("x20 y98 w110 h22", RabbitI18n.Text("punctuator.candidates"))
         this.candidate_list := this.AddListBox("x140 y94 w300 r4", [])
+        RabbitListReorder.Attach(this.candidate_list, this.MoveCandidate.Bind(this))
         this.candidate_add := this.AddButton("x448 y94 w92 h26", RabbitI18n.Text("controls.add"))
         this.candidate_add.OnEvent("Click", (*) => this.AddCandidate())
         this.candidate_edit := this.AddButton("x448 y126 w92 h26", RabbitI18n.Text("controls.edit"))
@@ -219,47 +221,44 @@ class RabbitPunctuatorEntryDialog extends RabbitModalDialog {
     }
 
     EditCandidate(row := 0) {
-        local candidates, item
+        local candidates := this.GetCandidates(), item
         if !row {
             row := this.candidate_list.Value
         }
-        if row < 1 || row > this.candidate_list.GetCount() {
+        if row < 1 || row > candidates.Length {
             this.status.Value := RabbitI18n.Text("punctuator.select_candidate")
             return false
         }
         item := RabbitStringListItemDialog(
             this,
-            this.candidate_list.GetText(row),
+            candidates[row],
             true,
             this.window_theme.dark_mode_reader
         ).ShowModal()
         if !item {
             return false
         }
-        candidates := this.GetCandidates()
         candidates[row] := item["value"]
         this.RefreshCandidates(candidates, row)
         return true
     }
 
     DeleteCandidate() {
-        local candidates, row := this.candidate_list.Value
-        if row < 1 || row > this.candidate_list.GetCount() {
+        local candidates := this.GetCandidates(), row := this.candidate_list.Value
+        if row < 1 || row > candidates.Length {
             this.status.Value := RabbitI18n.Text("punctuator.select_candidate")
             return false
         }
-        candidates := this.GetCandidates()
         candidates.RemoveAt(row)
         this.RefreshCandidates(candidates, Min(row, candidates.Length))
         return true
     }
 
     MoveCandidate(offset) {
-        local candidates, row := this.candidate_list.Value, target := row + offset, value
-        if row < 1 || target < 1 || target > this.candidate_list.GetCount() {
+        local candidates := this.GetCandidates(), row := this.candidate_list.Value, target := row + offset, value
+        if row < 1 || target < 1 || target > candidates.Length {
             return false
         }
-        candidates := this.GetCandidates()
         value := candidates.RemoveAt(row)
         candidates.InsertAt(target, value)
         this.RefreshCandidates(candidates, target)
@@ -267,11 +266,7 @@ class RabbitPunctuatorEntryDialog extends RabbitModalDialog {
     }
 
     GetCandidates() {
-        local candidates := []
-        Loop this.candidate_list.GetCount() {
-            candidates.Push(this.candidate_list.GetText(A_Index))
-        }
-        return candidates
+        return ControlGetItems(this.candidate_list)
     }
 
     RefreshCandidates(candidates, selected_row := 0) {
@@ -306,10 +301,10 @@ class RabbitPunctuatorEntryDialog extends RabbitModalDialog {
                     }
                     definition := Map("pair", [this.pair_left.Value, this.pair_right.Value])
                 case "list":
-                    if !this.candidate_list.GetCount() {
+                    definition := this.GetCandidates()
+                    if !definition.Length {
                         throw ValueError(RabbitI18n.Text("punctuator.candidates_required"))
                     }
-                    definition := this.GetCandidates()
                 default:
                     raw := this.custom_edit.Value
                     if this.original_definition && raw = RabbitConfigValue.ToYaml(this.original_definition) {

@@ -19,6 +19,7 @@
 #Include RabbitConfigToolTip.ahk
 #Include RabbitDeploymentPlan.ahk
 #Include RabbitI18n.ahk
+#Include RabbitListReorder.ahk
 #Include RabbitModelSettingsPage.ahk
 #Include RabbitSchemaSettingsDialog.ahk
 
@@ -91,6 +92,7 @@ class RabbitSwitcherSettingsPage extends RabbitModelSettingsPage {
             "ItemCheck",
             (ctrl, row, checked) => this.OnSwitcherSchemaCheck(row, checked)
         )
+        RabbitListReorder.Attach(this.list, this.MoveSwitcherSchema.Bind(this), this.GetCheckedSwitcherRows.Bind(this))
         this.details := this.owner.AddText(
             "x526 y174 w248 h274 Hidden",
             RabbitI18n.Text("controls.scheme_hint")
@@ -704,7 +706,7 @@ class RabbitSwitcherSettingsPage extends RabbitModelSettingsPage {
         local row := this.list.GetNext(0)
         local rows := this.GetCheckedSwitcherRows()
         local target_row
-        if !row || (direction != -1 && direction != 1) {
+        if !row || !direction {
             return false
         }
         for checked_index, checked_row in rows {
@@ -718,9 +720,15 @@ class RabbitSwitcherSettingsPage extends RabbitModelSettingsPage {
         }
         target_row := rows[index + direction]
         current_item := this.items[row]
-        this.items[row] := this.items[target_row]
+        ; Keep unchecked slots fixed when dragging through several selected schemas.
+        local step := direction > 0 ? 1 : -1
+        Loop Abs(direction) {
+            row := rows[index]
+            index += step
+            this.items[row] := this.items[rows[index]]
+            this.list.Modify(row, "", this.items[row].name)
+        }
         this.items[target_row] := current_item
-        this.list.Modify(row, "", this.items[row].name)
         this.list.Modify(target_row, "Select Focus Vis", this.items[target_row].name)
         this.ShowSwitcherDetails(target_row)
         this.UpdateSwitcherMoveButtons(target_row)
