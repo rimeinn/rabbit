@@ -190,8 +190,30 @@ jobs:
         with:
           submodules: 'recursive'
 
-      - name: Download Dependencies
+      # Other matrix jobs may already be uploading their packages.
+      - name: Download AutoHotkey binaries
         uses: actions/download-artifact@v8
+        with:
+          name: AutoHotkey
+          path: AutoHotkey
+
+      - name: Download icons
+        uses: actions/download-artifact@v8
+        with:
+          name: Icon
+          path: Icon
+
+      - name: Download Rime library
+        uses: actions/download-artifact@v8
+        with:
+          name: Rime
+          path: Rime
+
+      - name: Download shared data
+        uses: actions/download-artifact@v8
+        with:
+          name: Data
+          path: Data
 
       - name: Copy Artifacts
         run: |
