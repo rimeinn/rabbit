@@ -335,7 +335,7 @@ class RabbitBehaviorSettingsModel {
         return values.language != original.language
             || values.show_tips != original.show_tips
             || values.show_tips_time != original.show_tips_time
-            || values.suspend_hotkey != original.suspend_hotkey
+            || values.suspend_hotkey !== original.suspend_hotkey
             || values.send_by_clipboard_length != original.send_by_clipboard_length
             || values.global_ascii != original.global_ascii
             || values.fix_candidate_box != original.fix_candidate_box
@@ -443,7 +443,7 @@ class RabbitBehaviorSettingsModel {
         if !this.api.customize_int(this.settings, "show_tips_time", values.show_tips_time) {
             return false
         }
-        if values.suspend_hotkey != this.original_values.suspend_hotkey {
+        if values.suspend_hotkey !== this.original_values.suspend_hotkey {
             if values.suspend_hotkey {
                 if !this.api.customize_string(this.settings, "suspend_hotkey", values.suspend_hotkey) {
                     return false

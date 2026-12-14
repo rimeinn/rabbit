@@ -26,6 +26,7 @@
 #Include ..\..\Lib\RabbitKeyTable.ahk
 #Include ..\..\Lib\RabbitPopupPlacement.ahk
 #Include ..\..\Lib\RabbitRuntimeState.ahk
+#Include ..\..\Lib\RabbitRimeHotkey.ahk
 #Include ..\..\Lib\RabbitSuspendHotkey.ahk
 #Include ..\..\Lib\RabbitUIStyleSnapshot.ahk
 
@@ -79,7 +80,7 @@ TestRecordableSuspendHotkeys() {
     for combo in [[alt, "a", "$!a"], [alt, "0", "$!0"], [ctrl, "Space", "$<^Space"],
         [alt | shift, "k", "$+!k"], [ctrl | shift, "F12", "$+^F12"]] {
         AssertEqual("", RabbitSuspendHotkey.Validate(combo[1], combo[2]), "A supported chord was rejected.")
-        key := RabbitSuspendHotkey.Format(combo[1], combo[2])
+        key := RabbitRimeHotkey.Format(combo[1], combo[2])
         input := RabbitHotKeyRegistrationProbe(RabbitConfigSnapshot(Map("suspend_hotkey", key)))
         input.RegisterHotKeys()
         AssertEqual("S On", input.options_by_name[combo[3]], "Shortcut could not resume Rabbit: " . key)

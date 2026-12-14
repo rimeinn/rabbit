@@ -45,11 +45,4 @@ class RabbitSuspendHotkey {
         }
         return ""
     }
-
-    static Format(mask, key := "") {
-        return (mask & KeyDef.mask["Ctrl"] ? "Control+" : "")
-            . (mask & KeyDef.mask["Alt"] ? "Alt+" : "")
-            . (mask & KeyDef.mask["Shift"] ? "Shift+" : "")
-            . key
-    }
 }

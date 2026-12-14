@@ -18,7 +18,6 @@
 
 #Include RabbitConfigToolTip.ahk
 #Include RabbitI18n.ahk
-#Include RabbitRimeHotkey.ahk
 
 ; The label and its remove button share a single row in both shortcut editors.
 class RabbitHotkeyTag {
@@ -52,7 +51,7 @@ class RabbitHotkeyTag {
     }
 
     SetKey(key) {
-        this.label := RabbitRimeHotkey.Display(key)
+        this.label := key
         this.text_width := this.Measure(this.label)
         RabbitConfigToolTip.Attach(this.button, key)
         return Max(36, this.text_width + 18)

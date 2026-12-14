@@ -20,8 +20,8 @@
 #Include RabbitKeyTable.ahk
 #Include RabbitRimeHotkey.ahk
 
-; The policy supplies the spelling of a captured shortcut and
-; decides whether a lone modifier or Escape is a meaningful binding.
+; Both recorders show the same Rime expression that will be saved.
+; The policy decides whether a lone modifier or Escape is a meaningful binding.
 class RabbitKeyCapture {
     hook := 0
 
@@ -64,7 +64,7 @@ class RabbitKeyCapture {
     }
 
     Preview(combo, error_key := "") {
-        this.edit.Value := error_key != "" ? RabbitI18n.Text(error_key) : RabbitRimeHotkey.Display(combo)
+        this.edit.Value := error_key != "" ? RabbitI18n.Text(error_key) : combo
     }
 
     Cancel() {
@@ -136,7 +136,7 @@ class RabbitKeyCapture {
             mask |= KeyDef.mask.Get(held_key, 0)
         }
         if KeyDef.modifier_code.Has(key) && !(mask & KeyDef.mask["Win"]) {
-            this.Preview(this.policy.Format(mask, "…"))
+            this.Preview(RabbitRimeHotkey.Format(mask, "…"))
             return
         }
         local error_key := this.policy.Validate(mask, key)
@@ -145,7 +145,7 @@ class RabbitKeyCapture {
             this.Preview("", error_key)
             return
         }
-        this.pending := this.policy.Format(mask, StrLen(key) = 1 ? StrLower(key) : key)
+        this.pending := RabbitRimeHotkey.Format(mask, StrLen(key) = 1 ? StrLower(key) : key)
         this.Preview(this.pending)
     }
 }

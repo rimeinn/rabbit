@@ -78,7 +78,7 @@ class RabbitHotkeyRecorder extends RabbitKeyCapture {
 
     Commit(combo) {
         this.Cancel()
-        if combo != this.current {
+        if combo !== this.current {
             this.Value := combo
             this.on_change.Call()
         }

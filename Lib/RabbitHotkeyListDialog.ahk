@@ -20,7 +20,6 @@
 #Include RabbitI18n.ahk
 #Include RabbitListReorder.ahk
 #Include RabbitModalDialog.ahk
-#Include RabbitRimeHotkey.ahk
 #Include RabbitWindowTheme.ahk
 #Include RabbitUIStyle.ahk
 
@@ -69,14 +68,10 @@ class RabbitHotkeyListDialog extends RabbitModalDialog {
     }
 
     Refresh(selected) {
-        local labels := [], value
-        for value in this.items {
-            labels.Push(RabbitRimeHotkey.Display(value))
-        }
         this.list.Delete()
-        this.list.Add(labels)
-        if labels.Length {
-            this.list.Choose(Min(Max(1, selected), labels.Length))
+        this.list.Add(this.items)
+        if this.items.Length {
+            this.list.Choose(Min(Max(1, selected), this.items.Length))
         }
         this.UpdateButtons()
         this.status.Text := RabbitI18n.Text("controls.hotkey_sort")

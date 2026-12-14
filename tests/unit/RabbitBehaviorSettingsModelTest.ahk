@@ -87,6 +87,16 @@ TestBehaviorSettingsModelIsolatesConfigFiles() {
 
         calls.Length := 0
         values := model.GetCurrentValues()
+        values.suspend_hotkey := "Control+Space"
+        AssertTrue(model.Save(values), "Could not stage the previous space spelling.")
+        calls.Length := 0
+        values := model.GetCurrentValues()
+        values.suspend_hotkey := "Control+space"
+        AssertTrue(model.Save(values) && BehaviorCallsHave(calls, "set_string:rabbit:suspend_hotkey:Control+space"),
+            "Re-recording a shortcut did not save a case-only change.")
+
+        calls.Length := 0
+        values := model.GetCurrentValues()
         values.suspend_hotkey := ""
         AssertTrue(model.Save(values), "The model failed to disable the suspend hotkey.")
         AssertTrue(

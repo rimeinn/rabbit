@@ -48,19 +48,4 @@ class RabbitRimeHotkey {
             . (mask & KeyDef.mask["Shift"] ? "Shift+" : "")
             . key
     }
-
-    static Display(value) {
-        local token, result := ""
-        for token in StrSplit(value, "+") {
-            if token = "Control" {
-                token := "Ctrl"
-            } else if KeyDef.rime_to_ahk.Has(token) {
-                token := KeyDef.rime_to_ahk[token]
-            } else if StrLen(token) = 1 {
-                token := StrUpper(token)
-            }
-            result .= (result = "" ? "" : " + ") . token
-        }
-        return result
-    }
 }
