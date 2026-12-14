@@ -23,6 +23,8 @@
 #Include RabbitWindowTheme.ahk
 
 class RabbitSettingsController {
+    input_suspension := 0
+
     __New(rime_api, maintenance_callback, language_callback := 0) {
         this.rime := rime_api
         this.maintenance_callback := maintenance_callback
@@ -44,7 +46,9 @@ class RabbitSettingsController {
             page_id,
             installing,
             RabbitWindowThemeController,
-            true
+            true,
+            0,
+            this.input_suspension
         )
     }
 

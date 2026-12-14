@@ -69,6 +69,7 @@ class RabbitApplication {
 
         this.settings := this.CreateSettingsController()
         this.tray := this.CreateTrayController()
+        this.settings.input_suspension := this.tray.input_suspension
         this.coordinator := this.CreateDeploymentCoordinator()
         this.tray.SetupMenu()
         this.tray.UpdateIcon()

@@ -408,7 +408,7 @@ class RabbitInputController {
         local input_target, editor := 0, force_direct := false
         local code := KeyDef.GetKeyCode(key)
         local previous_critical, rime_mask, commit_text := ""
-        if !code || this.disposed {
+        if !code || this.disposed || this.input_suspension.recording {
             return
         }
         local suspension := this.input_suspension

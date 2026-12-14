@@ -18,6 +18,7 @@
 
 #Include RabbitConfigToolTip.ahk
 #Include RabbitConfigValue.ahk
+#Include RabbitHotkeyRecorder.ahk
 #Include RabbitI18n.ahk
 #Include RabbitListReorder.ahk
 #Include RabbitKeyBindingDialog.ahk
@@ -94,7 +95,7 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
         this.language_choice := this.owner.AddDropDownList("x366 y170 w250 Hidden")
         this.PopulateLanguageChoices()
         this.language_choice.OnEvent("Change", (*) => this.OnBehaviorChanged())
-        this.rabbit_group := this.owner.AddGroupBox("x246 y210 w538 h190 Hidden",
+        this.rabbit_group := this.owner.AddGroupBox("x246 y210 w538 h170 Hidden",
             RabbitI18n.Text("controls.rabbit_behavior"))
         this.show_tips := this.owner.AddCheckbox("x260 y236 w190 h24 Hidden", RabbitI18n.Text("controls.show_tips"))
         this.show_tips.OnEvent("Click", (*) => this.OnBehaviorChanged())
@@ -103,39 +104,38 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
         this.show_tips_time.OnEvent("Change", (*) => this.OnBehaviorChanged())
         this.suspend_hotkey_label := this.owner.AddText("x260 y268 w132 h22 Hidden",
             RabbitI18n.Text("controls.suspend_hotkey"))
-        this.suspend_hotkey := this.owner.AddEdit("x394 y264 w372 r1 -Multi Hidden")
-        RabbitConfigToolTip.SetEditCue(this.suspend_hotkey, RabbitI18n.Text("controls.suspend_example"))
-        this.suspend_hotkey.OnEvent("Change", (*) => this.OnBehaviorChanged())
-        this.clipboard_mode_label := this.owner.AddText("x260 y300 w96 h22 Hidden", RabbitI18n.Text("controls.clipboard"))
+        this.suspend_hotkey := RabbitHotkeyRecorder(this.owner, 394, 264,
+            this.OnBehaviorChanged.Bind(this), this.owner.input_suspension)
+        this.clipboard_mode_label := this.owner.AddText("x260 y302 w96 h22 Hidden", RabbitI18n.Text("controls.clipboard"))
         this.clipboard_mode := this.owner.AddDropDownList(
-            "x358 y296 w164 Choose3 Hidden",
+            "x358 y298 w164 Choose3 Hidden",
             [RabbitI18n.Text("controls.clipboard_never"), RabbitI18n.Text("controls.clipboard_always"), RabbitI18n.Text("controls.clipboard_threshold")]
         )
         this.clipboard_mode.OnEvent("Change", (*) => this.OnClipboardModeChanged())
-        this.clipboard_length_label := this.owner.AddText("x536 y300 w110 h22 Hidden",
+        this.clipboard_length_label := this.owner.AddText("x536 y302 w110 h22 Hidden",
             RabbitI18n.Text("controls.clipboard_length"))
-        this.clipboard_length := this.owner.AddEdit("x648 y296 w118 r1 Number -Multi Hidden")
+        this.clipboard_length := this.owner.AddEdit("x648 y298 w118 r1 Number -Multi Hidden")
         this.clipboard_length.OnEvent("Change", (*) => this.OnBehaviorChanged())
         this.global_ascii := this.owner.AddCheckbox("x260 y326 w238 h24 Hidden", RabbitI18n.Text("controls.global_ascii"))
         this.global_ascii.OnEvent("Click", (*) => this.OnBehaviorChanged())
-        this.fix_candidate_box := this.owner.AddCheckbox("x260 y352 w238 h24 Hidden",
+        this.fix_candidate_box := this.owner.AddCheckbox("x260 y350 w238 h24 Hidden",
             RabbitI18n.Text("controls.fixed_candidate"))
         this.fix_candidate_box.OnEvent("Click", (*) => this.OnBehaviorChanged())
         this.bypass_password_fields := this.owner.AddCheckbox("x510 y326 w256 h24 Hidden",
             RabbitI18n.Text("controls.password_bypass"))
         this.bypass_password_fields.OnEvent("Click", (*) => this.OnBehaviorChanged())
 
-        this.ascii_switch_group := this.owner.AddGroupBox("x246 y406 w538 h142 Hidden",
+        this.ascii_switch_group := this.owner.AddGroupBox("x246 y386 w538 h142 Hidden",
             RabbitI18n.Text("controls.ascii_keys"))
         this.ascii_switch_controls := Map()
-        this.AddAsciiSwitchControl("Shift_L", RabbitI18n.Text("controls.left_shift"), 260, 432)
-        this.AddAsciiSwitchControl("Shift_R", RabbitI18n.Text("controls.right_shift"), 432, 432)
-        this.AddAsciiSwitchControl("Caps_Lock", "Caps Lock：", 604, 432)
-        this.AddAsciiSwitchControl("Control_L", RabbitI18n.Text("controls.left_ctrl"), 260, 472)
-        this.AddAsciiSwitchControl("Control_R", RabbitI18n.Text("controls.right_ctrl"), 432, 472)
-        this.AddAsciiSwitchControl("Eisu_toggle", RabbitI18n.Text("controls.eisu"), 604, 472)
+        this.AddAsciiSwitchControl("Shift_L", RabbitI18n.Text("controls.left_shift"), 260, 412)
+        this.AddAsciiSwitchControl("Shift_R", RabbitI18n.Text("controls.right_shift"), 432, 412)
+        this.AddAsciiSwitchControl("Caps_Lock", "Caps Lock：", 604, 412)
+        this.AddAsciiSwitchControl("Control_L", RabbitI18n.Text("controls.left_ctrl"), 260, 452)
+        this.AddAsciiSwitchControl("Control_R", RabbitI18n.Text("controls.right_ctrl"), 432, 452)
+        this.AddAsciiSwitchControl("Eisu_toggle", RabbitI18n.Text("controls.eisu"), 604, 452)
         this.good_old_caps_lock := this.owner.AddCheckbox(
-            "x260 y504 w310 h24 Hidden",
+            "x260 y484 w310 h24 Hidden",
             RabbitI18n.Text("controls.caps_lock")
         )
         this.good_old_caps_lock.OnEvent("Click", (*) => this.OnBehaviorChanged())
@@ -300,7 +300,6 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
             this.show_tips_time_label,
             this.show_tips_time,
             this.suspend_hotkey_label,
-            this.suspend_hotkey,
             this.clipboard_mode_label,
             this.clipboard_mode,
             this.clipboard_length_label,
@@ -341,7 +340,8 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
         RabbitConfigToolTip.Apply("rabbit", "language", this.language_label, this.language_choice)
         RabbitConfigToolTip.Apply("rabbit", "show_tips", this.show_tips)
         RabbitConfigToolTip.Apply("rabbit", "show_tips_time", this.show_tips_time_label, this.show_tips_time)
-        RabbitConfigToolTip.Apply("rabbit", "suspend_hotkey", this.suspend_hotkey_label, this.suspend_hotkey)
+        RabbitConfigToolTip.Apply("rabbit", "suspend_hotkey", this.suspend_hotkey_label,
+            this.suspend_hotkey.record, this.suspend_hotkey.edit)
         RabbitConfigToolTip.Apply("rabbit", "send_by_clipboard_length", this.clipboard_mode_label,
             this.clipboard_mode, this.clipboard_length_label, this.clipboard_length)
         RabbitConfigToolTip.Apply("rabbit", "global_ascii", this.global_ascii)
@@ -431,6 +431,7 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
         local menu_visible := visible && this.tabs.Value = 3
         local punctuator_visible := visible && this.tabs.Value = 4
         local recognizer_visible := visible && this.tabs.Value = 5
+        this.suspend_hotkey.SetVisible(common_visible)
         for ctrl in this.common_controls {
             ctrl.Visible := common_visible
         }
@@ -450,6 +451,20 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
 
     OnTabChanged() {
         this.SetTabControlsVisible(this.tabs.Visible)
+    }
+
+    DetachModel() {
+        if HasProp(this, "suspend_hotkey") {
+            this.suspend_hotkey.Cancel()
+        }
+        super.DetachModel()
+    }
+
+    Dispose() {
+        if HasProp(this, "suspend_hotkey") {
+            this.suspend_hotkey.Dispose()
+        }
+        super.Dispose()
     }
 
     PopulateLanguageChoices(preference := "auto") {

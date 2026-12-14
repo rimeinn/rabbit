@@ -20,6 +20,8 @@
 #NoTrayIcon
 #Include ..\support\RabbitTestCommon.ahk
 #Include ..\..\Lib\RabbitConfigSnapshot.ahk
+#Include ..\..\Lib\RabbitHotkeyRecorder.ahk
+#Include ..\..\Lib\RabbitRimeKeyRecorder.ahk
 #Include ..\..\Lib\RabbitInput.ahk
 #Include ..\..\Lib\RabbitInputHotkeys.ahk
 #Include ..\..\Lib\RabbitInputTarget.ahk
@@ -28,15 +30,16 @@
 #Include ..\..\Lib\RabbitTrayMenu.ahk
 
 if A_Args.Length {
-    RunTest("native password Edit keyboard messages", TestHookOnDesktop.Bind(A_Args[1]))
+    RunTest("native keyboard messages", TestHookOnDesktop.Bind(A_Args[1], A_Args.Length > 1))
 } else {
+    RunTest("hotkey recording with active input hooks", RunOnTestDesktop.Bind(true))
     RunTest("password bypass and manual suspension with real keyboard hooks", RunOnTestDesktop)
 }
 ExitApp(test_failure_count ? 1 : 0)
 
 ; SendInput routes to the input desktop. A hidden GUI or ControlSend would bypass
 ; the very hook suppression this test exercises. Only the child installs hotkeys.
-RunOnTestDesktop() {
+RunOnTestDesktop(recording := false) {
     local name := "RabbitPasswordHooks" . DllCall("GetCurrentProcessId", "UInt") . "_" . A_TickCount
     local original := DllCall("OpenInputDesktop", "UInt", 0, "Int", 0, "UInt", 0x101, "Ptr")
     local desktop := 0, child := 0, switched := false
@@ -50,6 +53,7 @@ RunOnTestDesktop() {
         NumPut("UInt", startup.Size, startup)
         NumPut("Ptr", StrPtr(name), startup, 2 * A_PtrSize)
         local command := '"' . A_AhkPath . '" /ErrorStdOut "' . A_ScriptFullPath . '" ' . name
+            . (recording ? " record" : "")
         EnvSet("RABBIT_TEST_LOG_FILE", log)
         if !DllCall("CreateProcessW", "Str", A_AhkPath, "Str", command, "Ptr", 0, "Ptr", 0, "Int", 0, "UInt", 0,
             "Ptr", 0, "Str", A_ScriptDir, "Ptr", startup, "Ptr", process) {
@@ -62,7 +66,7 @@ RunOnTestDesktop() {
         AssertEqual(0, DllCall("WaitForSingleObject", "Ptr", child, "UInt", 12000), "The hook test timed out.")
         local code := 1
         AssertTrue(DllCall("GetExitCodeProcess", "Ptr", child, "UInt*", &code), "Failed to read child exit status.")
-        if code || !FileExist(log) || !InStr(FileRead(log), "PASS: native password Edit keyboard messages") {
+        if code || !FileExist(log) || !InStr(FileRead(log), "PASS: native keyboard messages") {
             throw Error(FileExist(log) ? FileRead(log) : "No result from the hook test child.")
         }
     } finally {
@@ -105,7 +109,7 @@ InputDesktopName() {
     }
 }
 
-TestHookOnDesktop(name) {
+TestHookOnDesktop(name, recording) {
     local desktop := DllCall("GetThreadDesktop", "UInt", DllCall("GetCurrentThreadId"), "Ptr")
     AssertTrue(RegExMatch(name, "^RabbitPasswordHooks\d+_\d+$") && DesktopName(desktop) == name,
         "Refusing to install test hooks outside the private desktop.")
@@ -125,7 +129,15 @@ TestHookOnDesktop(name) {
         tray.input_suspension
     )
     local messages := [], observer := RecordMessage, held := Map(), still_pressed
+    local recorder := 0, rime_recorder := 0
     try {
+        if recording {
+            recorder := RabbitHotkeyRecorder(test_gui, 12, 90, (*) => 0, tray.input_suspension)
+            recorder.SetVisible(true)
+            test_gui.input_suspension := tray.input_suspension
+            rime_recorder := RabbitRimeKeyRecorder(test_gui, test_gui.AddEdit("x12 y168 w200"),
+                test_gui.AddButton("x218 y168 w100", "Record"))
+        }
         test_gui.Show("AutoSize")
         WinActivate("ahk_id " . test_gui.Hwnd)
         AssertTrue(WinWaitActive("ahk_id " . test_gui.Hwnd, , 2), "Private test window did not activate.")
@@ -137,6 +149,12 @@ TestHookOnDesktop(name) {
         OnMessage(0x101, observer)
 
         local h := 0x48, space := 0x20, shift := 0x10, ctrl := 0x11
+        if recording {
+            Focus(plain, false)
+            WaitForResume()
+            TestRecorder()
+            return
+        }
         local lower := GetKeyState("CapsLock", "T") ? "H" : "h"
         Press(h)
         Release(h)
@@ -287,6 +305,12 @@ TestHookOnDesktop(name) {
             AssertEqual(0, Count(vk, 0x100), "A restored shifted key handled by Rime also reached the Edit.")
         }
     } finally {
+        if recorder {
+            recorder.Dispose()
+        }
+        if rime_recorder {
+            rime_recorder.Cancel()
+        }
         OnMessage(0x100, observer, 0)
         OnMessage(0x101, observer, 0)
         input.Dispose()
@@ -299,6 +323,83 @@ TestHookOnDesktop(name) {
             }
         }
         test_gui.Destroy()
+    }
+
+    TestRecorder() {
+        local before := rime.calls, alt := 0x12, a := 0x41, escape := 0x1B, f12 := 0x7B
+        recorder.Toggle()
+        Press(ctrl)
+        Press(space)
+        Release(ctrl)
+        AssertTrue(recorder.hook, "Recording finished before the main key was released.")
+        Release(space)
+        WaitForResume()
+        AssertEqual("Control+Space", recorder.Value, "Could not record the currently active toggle.")
+        AssertTrue(!tray.input_suspension.user_suspended, "Recording triggered a manual pause.")
+        recorder.Toggle()
+        Press(ctrl)
+        Press(alt)
+        Release(ctrl)
+        Release(alt)
+        AssertTrue(recorder.hook && recorder.Value = "Control+Space", "Modifiers alone changed the draft.")
+        Press(ctrl)
+        Press(shift)
+        Press(f12)
+        Release(f12)
+        Release(shift)
+        Release(ctrl)
+        WaitForResume()
+        AssertEqual("Control+Shift+F12", recorder.Value, "A chord containing Shift was misidentified.")
+        recorder.Toggle()
+        Press(alt)
+        Press(a)
+        Press(a)
+        Release(a)
+        Release(alt)
+        WaitForResume()
+        AssertEqual("Alt+a", recorder.Value, "Alt plus a letter was not captured.")
+        recorder.Toggle()
+        Press(escape)
+        Release(escape)
+        WaitForResume()
+        AssertTrue(!recorder.hook && recorder.Value = "Alt+a", "Escape did not restore the old shortcut.")
+        rime_recorder.Toggle()
+        Press(escape)
+        Release(escape)
+        WaitForResume()
+        AssertEqual("Escape", rime_recorder.edit.Value, "Escape could not be bound in Rime.")
+        rime_recorder.Toggle()
+        Press(shift)
+        Release(shift)
+        WaitForResume()
+        AssertEqual("Shift_L", rime_recorder.edit.Value, "A single Shift lost its side.")
+        rime_recorder.Toggle()
+        Press(ctrl)
+        Press(0xDB)
+        Release(0xDB)
+        Release(ctrl)
+        WaitForResume()
+        AssertEqual("Control+bracketleft", rime_recorder.edit.Value, "Rime punctuation was not encoded.")
+        AssertEqual(before, rime.calls, "A recorded key reached Rime.")
+        input.Dispose()
+        local replacement := RabbitConfigSnapshot(Map("suspend_hotkey", recorder.Value, "show_tips", false))
+        input := RabbitInputController(rime, 1, {}, replacement, {}, tray, { Classify: Classify },
+            0, tray.input_suspension)
+        input.RegisterHotKeys()
+        Press(alt)
+        Press(a)
+        Release(a)
+        Release(alt)
+        AssertTrue(tray.input_suspension.user_suspended, "Recorded Alt shortcut did not disable Rabbit.")
+        recorder.Toggle()
+        plain.Focus()
+        Sleep(60)
+        AssertTrue(!recorder.hook && A_IsSuspended, "Losing focus cleared the user's pause or left capture active.")
+        Press(alt)
+        Press(a)
+        Release(a)
+        Release(alt)
+        WaitForResume()
     }
 
     Classify(*) {
@@ -335,7 +436,9 @@ TestHookOnDesktop(name) {
     Inject(key, up, queued_tap := false) {
         local focus := DllCall("GetFocus", "Ptr")
         AssertTrue(InputDesktopName() == name && WinActive("ahk_id " . test_gui.Hwnd)
-            && (focus = plain.Hwnd || focus = password.Hwnd), "Private test field lost focus before SendInput.")
+            && (focus = plain.Hwnd || focus = password.Hwnd || (recorder && focus = recorder.record.Hwnd)
+                || (rime_recorder && focus = rime_recorder.record.Hwnd)),
+            "Private test field lost focus before SendInput.")
         local stride := A_PtrSize = 8 ? 40 : 28
         local sequence := queued_tap ? [false, true] : [up]
         local events := Buffer(stride * sequence.Length, 0)

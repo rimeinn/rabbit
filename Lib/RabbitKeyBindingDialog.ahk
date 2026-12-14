@@ -18,6 +18,7 @@
 
 #Include RabbitConfigValue.ahk
 #Include RabbitModalDialog.ahk
+#Include RabbitRimeKeyRecorder.ahk
 #Include RabbitUIStyle.ahk
 #Include RabbitWindowTheme.ahk
 
@@ -50,7 +51,9 @@ class RabbitKeyBindingDialog extends RabbitModalDialog {
         }
 
         this.AddText("x20 y22 w86 h22", RabbitI18n.Text("controls.binding_key"))
-        this.accept := this.AddEdit("x110 y18 w330 r1 -Multi", this.binding.Has("accept") ? this.binding["accept"] : "")
+        this.accept := this.AddEdit("x110 y18 w242 r1 -Multi", this.binding.Has("accept") ? this.binding["accept"] : "")
+        this.record := this.AddButton("x360 y17 w80 h28", RabbitI18n.Text("controls.hotkey_record"))
+        this.recorder := RabbitRimeKeyRecorder(this, this.accept, this.record)
         this.AddText("x20 y60 w86 h22", RabbitI18n.Text("controls.binding_when"))
         this.when := this.AddComboBox(
             "x110 y56 w330",
@@ -71,12 +74,20 @@ class RabbitKeyBindingDialog extends RabbitModalDialog {
         this.window_theme.Register()
     }
 
+    Dispose() {
+        if !this.disposed {
+            this.recorder.Cancel()
+            super.Dispose()
+        }
+    }
+
     SaveBinding() {
+        this.recorder.Cancel()
         local accept := Trim(this.accept.Value)
         local action_key := Trim(this.action_key.Text)
         local action_value := Trim(this.action_value.Value)
         local when := Trim(this.when.Text)
-        if !accept {
+        if accept = "" {
             this.status.Value := RabbitI18n.Text("controls.binding_key_required")
             return false
         }

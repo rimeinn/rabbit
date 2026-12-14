@@ -88,7 +88,8 @@ class RabbitSettingsWindow extends Gui {
         installing := false,
         theme_factory := RabbitWindowThemeController,
         load_after_show := false,
-        rime_depot_factory := 0
+        rime_depot_factory := 0,
+        input_suspension := 0
     ) {
         local initial_dark_mode := false, initial_page, index, factory
         local page_names := []
@@ -104,6 +105,7 @@ class RabbitSettingsWindow extends Gui {
         }
         super.__New("-MaximizeBox -MinimizeBox", RabbitI18n.Text("settings.title"), this)
         this.workflow := workflow
+        this.input_suspension := input_suspension
         this.close_prompt := close_prompt
         this.installing := installing
         this.appearance_page := 0

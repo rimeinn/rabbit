@@ -18,6 +18,7 @@
 class RabbitInputSuspension {
     user_suspended := A_IsSuspended
     password_bypass_active := false
+    recording := false
     resume_timer := 0
     held_vk := 0
     classifying_down := ""
@@ -33,6 +34,11 @@ class RabbitInputSuspension {
         this.Apply()
     }
 
+    SetRecording(enabled) {
+        this.recording := enabled
+        this.Apply()
+    }
+
     SetPasswordBypass(enabled) {
         local changed := this.password_bypass_active != !!enabled
         this.password_bypass_active := !!enabled
@@ -41,7 +47,7 @@ class RabbitInputSuspension {
     }
 
     Apply() {
-        local suspend_input := this.user_suspended || this.password_bypass_active
+        local suspend_input := this.user_suspended || this.password_bypass_active || this.recording
         if suspend_input && !A_IsSuspended {
             ; The hook may already have swallowed and queued both transitions.
             ; Keep their callbacks eligible until the intercepted release is forwarded.
@@ -70,7 +76,7 @@ class RabbitInputSuspension {
         }
         this.held_vk := 0
         ; A focus callback can interrupt a Win32 query; apply the latest request.
-        local desired := this.user_suspended || this.password_bypass_active
+        local desired := this.user_suspended || this.password_bypass_active || this.recording
         if A_IsSuspended != desired {
             Suspend(desired)
         }

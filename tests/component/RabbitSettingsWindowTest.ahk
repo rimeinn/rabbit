@@ -49,6 +49,7 @@ RunTest("settings window reorders selected schemas", TestSettingsWindowReordersS
 RunTest("dark switcher uses themed option headers", TestDarkSwitcherUsesThemedOptionHeaders.Bind())
 RunTest("settings window saves behavior settings", TestSettingsWindowSavesBehaviorSettings.Bind())
 RunTest("settings window exposes default behavior controls", TestSettingsWindowDefaultBehaviorControls.Bind())
+RunTest("hotkey recorder edits only the behavior draft", TestSettingsHotkeyRecorder)
 RunTest("settings window exposes menu controls", TestSettingsWindowMenuControls.Bind())
 RunTest("settings window exposes punctuation map controls", TestSettingsWindowPunctuatorControls.Bind())
 RunTest("settings window exposes recognizer pattern controls", TestSettingsWindowRecognizerControls.Bind())
@@ -1606,6 +1607,40 @@ class RabbitSettingsAdvancedFontDialogProbe {
     }
 }
 
+TestSettingsHotkeyRecorder() {
+    local window := RabbitSettingsWindow(RabbitSettingsBehaviorWorkflowProbe([]))
+    try {
+        window.SelectPage(3)
+        local page := window.behavior_page, recorder := page.suspend_hotkey
+        AssertTrue(recorder.record.Visible && !recorder.tag.remove.Visible, "Empty shortcut actions are incorrect.")
+        AssertTrue(recorder.edit.Type = "Edit" && recorder.edit.Visible && !recorder.edit.Enabled,
+            "The toggle shortcut can be typed manually.")
+        AssertEqual("未设置", recorder.edit.Value, "An empty shortcut should have a placeholder.")
+        recorder.Value := "future+CustomKey"
+        AssertEqual("future+CustomKey", page.GetValues().suspend_hotkey, "Unknown shortcut was rewritten.")
+        AssertTrue(!page.dirty, "Loading a shortcut dirtied the draft.")
+        recorder.Commit("Control+Alt+k")
+        AssertTrue(page.dirty && recorder.tag.remove.Visible && !recorder.edit.Visible, "The tag was not shown.")
+        AssertEqual("Ctrl + Alt + K", recorder.tag.button.Text, "The recorded shortcut was formatted incorrectly.")
+        AssertEqual("×", recorder.tag.remove.Text, "The remove button is not part of the shortcut.")
+        recorder.BeginPreview()
+        AssertTrue(recorder.edit.Visible && !recorder.tag.button.Visible, "The preview overlaps the saved key.")
+        AssertEqual(RabbitI18n.Text("controls.hotkey_prompt"), recorder.edit.Value, "Recording prompt is missing.")
+        recorder.Preview("", "controls.hotkey_modifier")
+        AssertEqual(RabbitI18n.Text("controls.hotkey_modifier"), recorder.edit.Value, "Error did not replace prompt.")
+        recorder.Refresh()
+        AssertEqual("Control+Alt+k", page.GetValues().suspend_hotkey, "Display formatting leaked into YAML.")
+        page.SelectTab(2)
+        AssertTrue(!recorder.record.Visible && !recorder.tag.button.Visible, "Recorder leaked onto another tab.")
+        page.SelectTab(1)
+        AssertTrue(recorder.tag.button.Visible && recorder.tag.remove.Visible, "Missing tag after return.")
+        recorder.Commit("")
+        AssertTrue(!recorder.tag.remove.Visible && page.GetValues().suspend_hotkey = "", "Remove did not clear.")
+    } finally {
+        window.Dispose()
+    }
+}
+
 TestSettingsWindowDefaultBehaviorControls() {
     static LB_GETCOUNT := 0x018B
     local calls := []
@@ -1619,11 +1654,6 @@ TestSettingsWindowDefaultBehaviorControls() {
         AssertEqual("5", RabbitSettingsEditCue(window.behavior_page.menu_page_size), "The page-size placeholder was wrong.")
         AssertEqual(0, SendMessage(LB_GETCOUNT, 0, 0, window.behavior_page.menu_labels.Hwnd),
             "The candidate-label list showed unexpected entries.")
-        AssertEqual(
-            "例如：Control+Shift+F12",
-            RabbitSettingsEditCue(window.behavior_page.suspend_hotkey),
-            "The suspend-hotkey placeholder was wrong."
-        )
         window.behavior_page.tabs.Choose(2)
         window.behavior_page.OnTabChanged()
         AssertTrue(window.behavior_page.binding_list.Visible, "The key-binding tab did not show the binding list.")
