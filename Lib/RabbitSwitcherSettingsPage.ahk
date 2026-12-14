@@ -18,6 +18,7 @@
 
 #Include RabbitConfigToolTip.ahk
 #Include RabbitDeploymentPlan.ahk
+#Include RabbitHotkeyList.ahk
 #Include RabbitI18n.ahk
 #Include RabbitListReorder.ahk
 #Include RabbitModelSettingsPage.ahk
@@ -60,11 +61,15 @@ class RabbitSwitcherSettingsPage extends RabbitModelSettingsPage {
     }
 
     Dispose() {
+        if HasProp(this, "hotkeys") {
+            this.hotkeys.Dispose()
+        }
         this.depot_tab := 0
         super.Dispose()
     }
 
     CreateControls() {
+        this.status := this.owner.AddText("x230 y628 w570 h18 Hidden", "")
         local surface_options := this.owner.initial_dark_mode ? " cF0F0F0 Background2B2B2B" : ""
         this.tabs := this.owner.AddTab3(
             "x230 y136 w570 h450 Hidden"
@@ -133,9 +138,7 @@ class RabbitSwitcherSettingsPage extends RabbitModelSettingsPage {
         this.caption := this.owner.AddEdit("x344 y170 w430 r1 -Multi Hidden")
         this.caption.OnEvent("Change", (*) => this.MarkSwitcherDirty())
         this.hotkeys_label := this.owner.AddText("x254 y206 w88 h24 Hidden", RabbitI18n.Text("controls.hotkeys"))
-        this.hotkeys := this.owner.AddEdit("x344 y202 w430 r1 -Multi Hidden")
-        RabbitConfigToolTip.SetEditCue(this.hotkeys, RabbitI18n.Text("controls.hotkeys_hint"))
-        this.hotkeys.OnEvent("Change", (*) => this.MarkSwitcherDirty())
+        this.hotkeys := RabbitHotkeyList(this.owner, 344, 202, this.status, this.MarkSwitcherDirty.Bind(this))
         this.fold_options := this.owner.AddCheckbox("x254 y234 w208 h24 Hidden",
             RabbitI18n.Text("controls.fold_options"))
         this.fold_options.OnEvent("Click", (*) => this.OnSwitcherFoldChanged())
@@ -189,7 +192,6 @@ class RabbitSwitcherSettingsPage extends RabbitModelSettingsPage {
             this.caption_label,
             this.caption,
             this.hotkeys_label,
-            this.hotkeys,
             this.fold_options,
             this.abbreviate_options,
             this.prefix_label,
@@ -217,7 +219,6 @@ class RabbitSwitcherSettingsPage extends RabbitModelSettingsPage {
         this.tabs.UseTab(3)
         this.depot_tab.CreateControls()
         this.tabs.UseTab()
-        this.status := this.owner.AddText("x230 y628 w570 h18 Hidden", "")
         this.ApplySwitcherConfigToolTips()
     }
 
@@ -226,7 +227,7 @@ class RabbitSwitcherSettingsPage extends RabbitModelSettingsPage {
             this.move_up, this.move_down)
         RabbitConfigToolTip.Apply("default", "switcher/fix_schema_list_order", this.fix_order)
         RabbitConfigToolTip.Apply("default", "switcher/caption", this.caption_label, this.caption)
-        RabbitConfigToolTip.Apply("default", "switcher/hotkeys", this.hotkeys_label, this.hotkeys)
+        RabbitConfigToolTip.Apply("default", "switcher/hotkeys", this.hotkeys_label, this.hotkeys.entry.edit)
         RabbitConfigToolTip.Apply("default", "switcher/fold_options", this.fold_options)
         RabbitConfigToolTip.Apply("default", "switcher/abbreviate_options", this.abbreviate_options)
         RabbitConfigToolTip.Apply("default", "switcher/option_list_prefix", this.prefix_label, this.prefix)
@@ -250,6 +251,7 @@ class RabbitSwitcherSettingsPage extends RabbitModelSettingsPage {
         local schema_visible := visible && this.tabs.Value = 1
         local menu_visible := visible && this.tabs.Value = 2
         local depot_visible := visible && this.tabs.Value = 3
+        this.hotkeys.SetVisible(menu_visible)
         for ctrl in this.schema_controls {
             ctrl.Visible := schema_visible && (ctrl != this.list_header || this.owner.initial_dark_mode)
         }

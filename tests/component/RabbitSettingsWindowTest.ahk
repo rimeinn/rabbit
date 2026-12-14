@@ -18,8 +18,10 @@
 
 #Include ..\support\RabbitTestCommon.ahk
 #Include ..\..\Lib\RabbitConfigValue.ahk
+#Include ..\..\Lib\RabbitHotkeyListDialog.ahk
 #Include ..\..\Lib\RabbitListReorder.ahk
 #Include ..\..\Lib\RabbitPunctuatorMapDialog.ahk
+#Include ..\..\Lib\RabbitRimeHotkey.ahk
 #Include ..\..\Lib\RabbitSettingsWindow.ahk
 
 RunTest("settings window navigation", TestSettingsWindowNavigation.Bind())
@@ -43,6 +45,7 @@ RunTest("settings window defers its initial appearance preview", TestSettingsWin
 RunTest("maintenance refreshes labels under a style draft", TestSettingsPreviewRebind.Bind())
 RunTest("settings window previews pending candidate labels", TestSettingsWindowPreviewsPendingLabels.Bind())
 RunTest("settings window saves switcher settings", TestSettingsWindowSavesSwitcherSettings.Bind())
+RunTest("switcher shortcut chips and management drafts", TestSettingsSwitcherHotkeys)
 RunTest("list drops move selected items across multiple rows", TestSettingsListDrops)
 RunTest("settings window exposes settings for highlighted schema", TestSettingsWindowExposesSchemaSettings.Bind())
 RunTest("settings window reorders selected schemas", TestSettingsWindowReordersSelectedSchemas.Bind())
@@ -708,6 +711,64 @@ TestSettingsWindowPreviewsPendingLabels() {
             "The appearance preview used the wrong pending candidate label."
         )
     } finally {
+        window.Dispose()
+    }
+}
+
+TestSettingsSwitcherHotkeys() {
+    local window := RabbitSettingsWindow(RabbitSettingsSwitcherWorkflowProbe([])), dialog := 0
+    try {
+        window.SelectPage(2)
+        local page := window.switcher_page, keys := page.hotkeys
+        page.SelectTab(2)
+        keys.Value := "Control+grave,  F4"
+        AssertEqual("Control+grave,  F4", page.GetValues().hotkeys, "Opening the page rewrote the expression.")
+        AssertTrue(keys.shown = 2 && keys.more.Text = "+" && !page.dirty, "Short list did not fit.")
+        keys.MoveItem(2, 1)
+        AssertTrue(page.dirty && page.GetValues().hotkeys == "F4, Control+grave", "Chip drag was not staged.")
+        keys.RemoveItem(2)
+        AssertEqual("F4", keys.Value, "Removing a chip removed the wrong entry.")
+        keys.Value := "F1, F2, F3, F4, F5, F6"
+        local added := "Control+Alt+Shift+F12"
+        local draft := keys.items.Clone()
+        draft.Push(added)
+        keys.EndEdit(draft, 7)
+        AssertTrue(keys.overflow && keys.more.Text = "…" && keys.shown = 7, "No preview of the new key.")
+        local last := keys.tags[keys.shown], label := last.button.Text
+        AssertTrue(last.button.Visible && last.remove.Visible && StrLen(label) > 1 && SubStr(label, -1) = "…",
+            "The clipped label must show part of the shortcut and an ellipsis.")
+        AssertEqual(added, RabbitConfigToolTip.GetText(last.button), "The preview lost the complete shortcut.")
+        AssertEqual(added, keys.items[7], "The preview was saved as a truncated key.")
+        local left, width, more_x
+        last.remove.GetPos(&left, , &width)
+        keys.more.GetPos(&more_x)
+        AssertTrue(left + width <= more_x, "The partial key overlapped the management button.")
+        keys.RemoveItem(7)
+        AssertTrue(!keys.overflow && keys.more.Text = "+" && !last.button.Visible, "The overflow did not clear.")
+        keys.Value := "F1, F2, F3, F4, F5, F6, F7, F8"
+        dialog := RabbitHotkeyListDialog(window, keys.items, 8)
+        dialog.MoveItem(-7)
+        AssertEqual("F8", dialog.items[1], "A long move failed.")
+        AssertEqual(1, dialog.list.Value, "Selection did not follow the item.")
+        dialog.DeleteItem()
+        dialog.Dispose()
+        AssertTrue(!dialog.result && keys.items.Length = 8 && keys.items[8] = "F8", "Cancel changed the page.")
+        dialog := RabbitHotkeyListDialog(window, keys.items, 1)
+        dialog.MoveItem(7)
+        dialog.Accept()
+        keys.ApplyItems(dialog.result)
+        AssertEqual("F2, F3, F4, F5, F6, F7, F8, F1", keys.Value, "The dialog lost the hidden shortcuts.")
+        keys.Value := "0"
+        AssertTrue(!keys.Overflow && keys.shown = 1 && keys.more.Text = "+", "Zero disappeared.")
+        keys.RemoveItem(1)
+        AssertTrue(keys.Value = "" && !keys.shown && keys.more.Visible, "Empty list cannot add shortcuts.")
+        AssertEqual("Control+comma", RabbitRimeHotkey.Format(KeyDef.mask["Ctrl"], ","), "Unsafe comma name.")
+        AssertEqual("Return", RabbitRimeHotkey.Format(0, "Enter"), "Incorrect Rime return key.")
+        AssertEqual("Control_R", RabbitRimeHotkey.Standalone("RCtrl"), "Right Ctrl lost its side.")
+    } finally {
+        if dialog {
+            dialog.Dispose()
+        }
         window.Dispose()
     }
 }

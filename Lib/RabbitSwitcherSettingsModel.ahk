@@ -279,7 +279,7 @@ class RabbitSwitcherSettingsModel {
             && !this.api.select_schemas(this.settings, values.schema_ids) {
             return false
         }
-        if values.hotkeys != original.hotkeys && !this.CustomizeHotkeys(values.hotkeys, original.hotkeys) {
+        if values.hotkeys !== original.hotkeys && !this.CustomizeHotkeys(values.hotkeys, original.hotkeys) {
             return false
         }
         for name, key in Map(
@@ -332,7 +332,7 @@ class RabbitSwitcherSettingsModel {
 
     HasSwitcherConfigChanges(values) {
         local original := this.original_values
-        return values.hotkeys != original.hotkeys
+        return values.hotkeys !== original.hotkeys
             || values.caption != original.caption
             || !RabbitSwitcherSettingsModel.StringSetsEqual(values.save_options, original.save_options)
             || values.fold_options != original.fold_options
@@ -400,7 +400,7 @@ class RabbitSwitcherSettingsModel {
         local item
         local result := []
         Loop Parse value, "," {
-            if (item := Trim(A_LoopField)) {
+            if (item := Trim(A_LoopField)) != "" {
                 result.Push(item)
             }
         }
