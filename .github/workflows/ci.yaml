@@ -31,7 +31,11 @@ jobs:
           path: ${{ runner.temp }}/rabbit-autohotkey
           key: >-
             ${{ runner.os }}-rabbit-autohotkey-v2-${{
-            hashFiles('.github/scripts/prepare-autohotkey.ps1', 'assets/*.svg') }}
+            hashFiles(
+              '.github/scripts/prepare-autohotkey.ps1',
+              '.github/scripts/generate-icons.ps1',
+              'assets/icons/**/*.svg'
+            ) }}
 
       - name: Prepare AutoHotkey
         if: steps.cache-autohotkey.outputs.cache-hit != 'true'

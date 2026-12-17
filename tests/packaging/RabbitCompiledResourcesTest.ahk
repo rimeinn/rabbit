@@ -65,6 +65,7 @@ TestCompiledResources(compiler, base, rime_dll, architecture) {
         GenerateResources(repository, generated, rime_dll, architecture)
         FileAppend(BuildProbeSource(), harness, "UTF-8-RAW")
         CompileProbe(compiler, base, harness, probe, repository)
+        AssertCompiledIcons(probe, repository)
 
         local marker := probe_directory . "\.rabbit"
         local readme := probe_directory . "\README.md"
@@ -143,6 +144,53 @@ TestCompiledResources(compiler, base, rime_dll, architecture) {
             FileDelete(harness)
         }
     }
+}
+
+AssertCompiledIcons(probe, repository) {
+    local module := DllCall("LoadLibraryExW", "Str", probe, "Ptr", 0, "UInt", 2, "Ptr") ; LOAD_LIBRARY_AS_DATAFILE
+    if !module {
+        throw OSError(A_LastError, "LoadLibraryExW")
+    }
+    local group_id, name, icon, group, count, entry, frame_id, frame, size, offset, label
+    try {
+        for group_id, name in Map(159, "rabbit", 160, "rabbit-ascii", 161, "rabbit-alt") {
+            icon := ReadBytes(repository . "\Lib\" . name . ".ico")
+            group := ReadIconResource(module, 14, group_id) ; RT_GROUP_ICON
+            count := NumGet(icon, 4, "UShort")
+            AssertEqual(count, NumGet(group, 4, "UShort"), name . " lost frames during compilation.")
+            ; A group entry replaces the ICO file offset with a 16-bit RT_ICON ID.
+            ; Check the referenced bytes too, since two groups can share IDs by mistake.
+            Loop count {
+                entry := 6 + (A_Index - 1) * 16
+                size := NumGet(icon, entry + 8, "UInt")
+                offset := NumGet(icon, entry + 12, "UInt")
+                frame_id := NumGet(group, 6 + (A_Index - 1) * 14 + 12, "UShort")
+                frame := ReadIconResource(module, 3, frame_id) ; RT_ICON
+                label := name . " frame " . A_Index
+                AssertEqual(size, frame.Size, label . " has the wrong byte count.")
+                AssertTrue(offset + size <= icon.Size, label . " exceeds the ICO file.")
+                AssertEqual(0, DllCall("msvcrt\memcmp", "Ptr", icon.Ptr + offset, "Ptr", frame,
+                    "UPtr", size, "CDecl Int"), label . " differs from the ICO file.")
+            }
+        }
+    } finally {
+        DllCall("FreeLibrary", "Ptr", module)
+    }
+}
+
+ReadIconResource(module, resource_type, id) {
+    local info := DllCall("FindResourceW", "Ptr", module, "Ptr", id, "Ptr", resource_type, "Ptr")
+    if !info {
+        throw OSError(A_LastError, "FindResourceW", "Icon resource " . id)
+    }
+    local handle := DllCall("LoadResource", "Ptr", module, "Ptr", info, "Ptr")
+    local data := DllCall("LockResource", "Ptr", handle, "Ptr")
+    if !data {
+        throw Error("Could not read icon resource " . id)
+    }
+    local bytes := Buffer(DllCall("SizeofResource", "Ptr", module, "Ptr", info, "UInt"))
+    DllCall("RtlMoveMemory", "Ptr", bytes, "Ptr", data, "UPtr", bytes.Size)
+    return bytes
 }
 
 GenerateResources(repository, generated, rime_dll, architecture) {

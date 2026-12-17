@@ -77,7 +77,14 @@ style:
 
 本仓库提供*源码形式的玉兔毫脚本*以及*仅修改主图标的 AutoHotkey 可执行文件*，用户可根据需要自行编译为可执行文件以及压缩。编译方式可参照 AutoHotkey 的[官方文档](https://www.autohotkey.com/docs/v2/Scripts.htm#ahk2exe)。
 
-编译单文件版本前，需准备好 `Data/`、图标和对应位宽的 `rime.dll`，并生成资源代码：
+从仓库构建时，使用支持 SVG 的 ImageMagick 7 生成中文、英文和禁用状态的图标。
+`assets/icons/` 下每个尺寸都有独立的 SVG，脚本按原尺寸渲染并合成 ICO。`assets/legacy/` 仅存放旧设计。
+
+```powershell
+pwsh -File .github/scripts/generate-icons.ps1 -OutputDirectory Lib
+```
+
+编译单文件版本前，还需准备好 `Data/` 和对应位宽的 `rime.dll`，并生成资源代码：
 
 ```powershell
 pwsh -File .github/scripts/generate-compiled-resources.ps1 `

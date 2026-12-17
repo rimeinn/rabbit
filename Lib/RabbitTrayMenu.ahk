@@ -338,7 +338,7 @@ class RabbitTrayController {
             icon_path := "Lib\rabbit.ico"
         }
         if A_IsCompiled {
-            icon_num := this.input_suspension.user_suspended ? -206
+            icon_num := this.input_suspension.user_suspended ? 3
                 : (this.ascii_mode ? 2 : (this.current_schema_icon ? 0 : 1))
             icon_key := icon_num ? Format("compiled:{}", icon_num) : Format("file:{}", this.current_schema_icon)
             if icon_key == this.last_icon_key {

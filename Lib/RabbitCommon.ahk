@@ -23,9 +23,11 @@ global RABBIT_VERSION := "dev"
 ;@Ahk2Exe-Let U_version = %A_PriorLine~U)^(.+"){1}(.+)".*$~$2%
 ;@Ahk2Exe-SetVersion %U_version%
 ;@Ahk2Exe-SetLanguage 0x0804
+; Keep the three tray icons consecutive. AutoHotkey's group 206 reuses
+; frame IDs 9-11, which rcedit assigns to the largest main icon sizes.
 ;@Ahk2Exe-SetMainIcon Lib\rabbit.ico
 ;@Ahk2Exe-AddResource Lib\rabbit-ascii.ico, 160
-;@Ahk2Exe-AddResource Lib\rabbit-alt.ico,   206
+;@Ahk2Exe-AddResource Lib\rabbit-alt.ico,   161
 
 #Include librime-ahk\rime_api.ahk
 #Include librime-ahk\rime_levers_api.ahk

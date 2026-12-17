@@ -23,15 +23,22 @@ RunTest("status icon selects the closest ICO size without upscaling", TestIconPr
 RunTest("status icon creates a Direct2D bitmap from the selected ICO frame", TestIconBitmapCreation.Bind())
 
 TestIconPreferredSize() {
-    local icon_path := A_ScriptDir . "\..\..\Lib\rabbit.ico"
-    local cases := Map(16, 16, 17, 24, 19, 24, 24, 24, 25, 32, 32, 32, 33, 48, 48, 48, 49, 256)
-    local selected_size
+    local sizes := [16, 20, 24, 28, 32, 40, 48, 64, 96, 128, 256]
+    local name, icon_path, previous_size, expected_size, target_size, selected_size, label
 
-    for target_size, expected_size in cases {
-        selected_size := RabbitIcon.GetPreferredSize(icon_path, target_size)
-        AssertTrue(!!selected_size, "The bundled icon did not provide a usable ICO frame.")
-        AssertEqual(expected_size, selected_size.width, "The icon loader selected the wrong ICO frame.")
-        AssertEqual(expected_size, selected_size.height, "The icon loader selected a non-square ICO frame.")
+    for name in ["rabbit", "rabbit-ascii", "rabbit-alt"] {
+        icon_path := A_ScriptDir . "\..\..\Lib\" . name . ".ico"
+        previous_size := 0
+        for expected_size in sizes {
+            for target_size in [previous_size + 1, expected_size] {
+                label := name . ".ico at " . target_size . " px"
+                selected_size := RabbitIcon.GetPreferredSize(icon_path, target_size)
+                AssertTrue(!!selected_size, label . " has no usable ICO frame.")
+                AssertEqual(expected_size, selected_size.width, label . " selected the wrong ICO frame.")
+                AssertEqual(expected_size, selected_size.height, label . " selected a non-square ICO frame.")
+            }
+            previous_size := expected_size
+        }
     }
 }
 

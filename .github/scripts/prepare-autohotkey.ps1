@@ -43,8 +43,6 @@ function Invoke-Checked {
     }
 }
 
-$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$assetsDirectory = Join-Path $repositoryRoot "assets"
 $resolvedOutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
 $temporaryRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
 $temporaryDirectory = Join-Path $temporaryRoot ("rabbit-autohotkey-" + [System.Guid]::NewGuid())
@@ -91,30 +89,7 @@ try {
     Copy-Item -LiteralPath $ahk2ExePath.FullName `
         -Destination (Join-Path $compilerDirectory "Ahk2Exe.exe") -Force
 
-    $iconDefinitions = @(
-        @{
-            Source = "zhuyin-t.svg"
-            Destination = "rabbit.ico"
-        },
-        @{
-            Source = "zhuyin-t-alt.svg"
-            Destination = "rabbit-alt.ico"
-        },
-        @{
-            Source = "pinyin-t.svg"
-            Destination = "rabbit-ascii.ico"
-        }
-    )
-    foreach ($iconDefinition in $iconDefinitions) {
-        Invoke-Checked -FilePath "magick.exe" -ArgumentList @(
-            "-background",
-            "transparent",
-            "-define",
-            "icon:auto-resize=16,24,32,48,256",
-            (Join-Path $assetsDirectory $iconDefinition.Source),
-            (Join-Path $preparedDirectory $iconDefinition.Destination)
-        )
-    }
+    & (Join-Path $PSScriptRoot "generate-icons.ps1") -OutputDirectory $preparedDirectory
 
     $rabbitIcon = Join-Path $preparedDirectory "rabbit.ico"
     Invoke-Checked -FilePath $rcEditPath -ArgumentList @(
