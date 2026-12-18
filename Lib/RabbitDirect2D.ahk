@@ -22,6 +22,8 @@
 class RabbitDirect2D extends Direct2D {
     shadow_renderer := 0
     static FONT_SPEC_CACHE_LIMIT := 32
+    static factory_pool := { factory: 0, users: 0 }
+    factory_owner := 0
 
     DrawShadow(rect, corner, style, color) {
         if !RabbitShadowRenderer.Enabled(style, color) {
@@ -47,6 +49,41 @@ class RabbitDirect2D extends Direct2D {
         } else {
             super.__New()
         }
+    }
+
+    CreateD2DFactory() {
+        ; Targets and their cached resources remain private to each renderer.
+        if this.factory_owner {
+            return this.factory_owner.factory
+        }
+        local pool := RabbitDirect2D.factory_pool
+        local previous_critical := Critical()
+        try {
+            if !pool.factory {
+                pool.factory := super.CreateD2DFactory()
+            }
+            pool.users += 1
+            this.factory_owner := pool
+            return pool.factory
+        } finally {
+            Critical(previous_critical)
+        }
+    }
+
+    __Delete() {
+        ; Only count successful acquisitions. The base still owns a reference during teardown.
+        if this.factory_owner {
+            local previous_critical := Critical()
+            try {
+                this.factory_owner.users -= 1
+                if !this.factory_owner.users {
+                    this.factory_owner.factory := 0
+                }
+            } finally {
+                Critical(previous_critical)
+            }
+        }
+        super.__Delete()
     }
 
     GetSavedOrCreateTextFormat(

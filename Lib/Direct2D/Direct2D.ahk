@@ -42,11 +42,15 @@ class Direct2D {
         this.d2dBmpPrps := Buffer(64, 0)
         this.winInfoPrps := Buffer(64, 0)
 
-        this.ID2D1Factory := Direct2D.ID2D1Factory()
+        this.ID2D1Factory := this.CreateD2DFactory()
         this.IDWriteFactory := Direct2D.IDWriteFactory()
 
         if isSet(target)
             this.SetRenderTarget(target)
+    }
+
+    CreateD2DFactory() {
+        return Direct2D.ID2D1Factory()
     }
 
     __Delete() {
@@ -185,6 +189,8 @@ class Direct2D {
     }
 
     class ID2D1Factory {
+        pF := 0
+
         __New() {
             D2D1CreateFactory := DllCall("GetProcAddress", "ptr", DllCall("LoadLibrary", "str", "d2d1.dll", "ptr"), "astr", "D2D1CreateFactory", "ptr")
             if !D2D1CreateFactory
@@ -239,6 +245,8 @@ class Direct2D {
     }
 
     class IDWriteFactory {
+        pWF := 0
+
         __New() {
             this.pWF2 := 0
             DWriteCreateFactory := DllCall("GetProcAddress", "ptr", DllCall("LoadLibrary", "str", "dwrite.dll", "ptr"), "astr", "DWriteCreateFactory", "ptr")

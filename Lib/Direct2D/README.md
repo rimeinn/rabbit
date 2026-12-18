@@ -6,3 +6,6 @@
 
 This is a Rabbit-maintained copy of the upstream module. Rabbit may carry local
 fixes and does not require the copy to remain synchronized with upstream.
+
+The local `CreateD2DFactory()` hook lets Rabbit share a factory across live
+renderers. Standalone `Direct2D` instances still create their own factory.
