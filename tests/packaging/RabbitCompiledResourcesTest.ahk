@@ -52,6 +52,7 @@ TestCompiledResources(compiler, base, rime_dll, architecture) {
 
     local run_id := A_TickCount . "-" . Random(100000, 999999)
     local test_root := repository . "\dist\compiled-test-" . run_id
+    local application := test_root . "\Rabbit.exe"
     local probe_directory := test_root . "\probe 空格 space"
     local probe := probe_directory . "\probe.exe"
     local harness := repository . "\RabbitCompiledSmoke-" . run_id . ".ahk"
@@ -63,9 +64,11 @@ TestCompiledResources(compiler, base, rime_dll, architecture) {
     try {
         DirCreate(probe_directory)
         GenerateResources(repository, generated, rime_dll, architecture)
+        ; Inspect the real entry points as data. Only the guarded probe runs.
+        CompileScript(compiler, base, repository . "\Rabbit.ahk", application, repository)
+        AssertCompiledApplication(application, repository)
         FileAppend(BuildProbeSource(), harness, "UTF-8-RAW")
-        CompileProbe(compiler, base, harness, probe, repository)
-        AssertCompiledIcons(probe, repository)
+        CompileScript(compiler, base, harness, probe, repository)
 
         local marker := probe_directory . "\.rabbit"
         local readme := probe_directory . "\README.md"
@@ -146,16 +149,23 @@ TestCompiledResources(compiler, base, rime_dll, architecture) {
     }
 }
 
-AssertCompiledIcons(probe, repository) {
-    local module := DllCall("LoadLibraryExW", "Str", probe, "Ptr", 0, "UInt", 2, "Ptr") ; LOAD_LIBRARY_AS_DATAFILE
+AssertCompiledApplication(application, repository) {
+    local module := DllCall("LoadLibraryExW", "Str", application, "Ptr", 0, "UInt", 2, "Ptr") ; LOAD_LIBRARY_AS_DATAFILE
     if !module {
         throw OSError(A_LastError, "LoadLibraryExW")
     }
     local group_id, name, icon, group, count, entry, frame_id, frame, size, offset, label
     try {
+        local frontend := ReadScriptResource(module, 1)
+        local settings := ReadScriptResource(module, "SETTINGS")
+        AssertTrue(InStr(frontend, "class RabbitApplication "), "Missing compiled frontend.")
+        AssertTrue(!InStr(frontend, "class RabbitSettingsWindow "), "The frontend still loads settings UI code.")
+        AssertTrue(InStr(settings, "class RabbitSettingsWindow "), "Missing settings UI in the embedded script.")
+        AssertTrue(!InStr(settings, "class RabbitApplication "), "The settings script loads the frontend.")
+
         for group_id, name in Map(159, "rabbit", 160, "rabbit-ascii", 161, "rabbit-alt") {
             icon := ReadBytes(repository . "\Lib\" . name . ".ico")
-            group := ReadIconResource(module, 14, group_id) ; RT_GROUP_ICON
+            group := ReadCompiledResource(module, 14, group_id) ; RT_GROUP_ICON
             count := NumGet(icon, 4, "UShort")
             AssertEqual(count, NumGet(group, 4, "UShort"), name . " lost frames during compilation.")
             ; A group entry replaces the ICO file offset with a 16-bit RT_ICON ID.
@@ -165,7 +175,7 @@ AssertCompiledIcons(probe, repository) {
                 size := NumGet(icon, entry + 8, "UInt")
                 offset := NumGet(icon, entry + 12, "UInt")
                 frame_id := NumGet(group, 6 + (A_Index - 1) * 14 + 12, "UShort")
-                frame := ReadIconResource(module, 3, frame_id) ; RT_ICON
+                frame := ReadCompiledResource(module, 3, frame_id) ; RT_ICON
                 label := name . " frame " . A_Index
                 AssertEqual(size, frame.Size, label . " has the wrong byte count.")
                 AssertTrue(offset + size <= icon.Size, label . " exceeds the ICO file.")
@@ -178,15 +188,23 @@ AssertCompiledIcons(probe, repository) {
     }
 }
 
-ReadIconResource(module, resource_type, id) {
-    local info := DllCall("FindResourceW", "Ptr", module, "Ptr", id, "Ptr", resource_type, "Ptr")
+ReadScriptResource(module, id) {
+    local data := ReadCompiledResource(module, 10, id) ; RT_RCDATA
+    local source := StrGet(data, data.Size, "UTF-8")
+    AssertTrue(!RegExMatch(source, "im)^\h*#Include\b"), "Unexpanded include in script resource " . id)
+    return source
+}
+
+ReadCompiledResource(module, resource_type, id) {
+    local name_type := IsInteger(id) ? "Ptr" : "Str"
+    local info := DllCall("FindResourceW", "Ptr", module, name_type, id, "Ptr", resource_type, "Ptr")
     if !info {
-        throw OSError(A_LastError, "FindResourceW", "Icon resource " . id)
+        throw OSError(A_LastError, "FindResourceW", "Compiled resource " . id)
     }
     local handle := DllCall("LoadResource", "Ptr", module, "Ptr", info, "Ptr")
     local data := DllCall("LockResource", "Ptr", handle, "Ptr")
     if !data {
-        throw Error("Could not read icon resource " . id)
+        throw Error("Could not read compiled resource " . id)
     }
     local bytes := Buffer(DllCall("SizeofResource", "Ptr", module, "Ptr", info, "UInt"))
     DllCall("RtlMoveMemory", "Ptr", bytes, "Ptr", data, "UPtr", bytes.Size)
@@ -207,13 +225,13 @@ GenerateResources(repository, generated, rime_dll, architecture) {
     RequireFile(generated, "generated compiled resource include")
 }
 
-CompileProbe(compiler, base, harness, probe, repository) {
-    local command := QuoteArgument(compiler) . " /in " . QuoteArgument(harness)
-        . " /out " . QuoteArgument(probe) . " /base " . QuoteArgument(base)
+CompileScript(compiler, base, source, output, repository) {
+    local command := QuoteArgument(compiler) . " /in " . QuoteArgument(source)
+        . " /out " . QuoteArgument(output) . " /base " . QuoteArgument(base)
         . " /silent verbose"
     local exit_code := RunWait(command, repository, "Hide")
-    if exit_code != 0 || !FileExist(probe) {
-        throw Error("The compiled resource probe failed with code " . exit_code . ".")
+    if exit_code != 0 || !FileExist(output) {
+        throw Error("Compiling " . source . " failed with code " . exit_code . ".")
     }
 }
 

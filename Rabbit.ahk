@@ -19,10 +19,6 @@
 #SingleInstance Ignore
 #NoTrayIcon
 
-;@Ahk2Exe-SetInternalName rabbit
-;@Ahk2Exe-SetProductName 玉兔毫
-;@Ahk2Exe-SetOrigFilename Rabbit.ahk
-
 #Include <RabbitApplication>
 #Include <RabbitCommon>
 #Include <RabbitCommandLine>
@@ -33,6 +29,23 @@
 /*@Ahk2Exe-Keep
 #Include Lib\RabbitCompiledResources.ahk
 */
+
+; Ahk2Exe processes shared includes again when it embeds the settings script.
+; Keep executable metadata and icons in the main entry point to avoid duplicates.
+;@Ahk2Exe-SetInternalName rabbit
+;@Ahk2Exe-SetProductName 玉兔毫
+;@Ahk2Exe-SetOrigFilename Rabbit.ahk
+;@Ahk2Exe-SetCompanyName rimeinn
+;@Ahk2Exe-SetCopyright Copyright (c) 2023 - 2026 Xuesong Peng
+;@Ahk2Exe-SetDescription 由 AutoHotkey 实现的 Rime 输入法
+;@Ahk2Exe-SetVersion %U_version%
+;@Ahk2Exe-SetLanguage 0x0804
+; Keep the three tray icons consecutive. AutoHotkey's group 206 reuses
+; frame IDs 9-11, which rcedit assigns to the largest main icon sizes.
+;@Ahk2Exe-SetMainIcon Lib\rabbit.ico
+;@Ahk2Exe-AddResource Lib\rabbit-ascii.ico, 160
+;@Ahk2Exe-AddResource Lib\rabbit-alt.ico,   161
+;@Ahk2Exe-AddResource RabbitSettings.ahk, SETTINGS
 
 global rabbit_entry_options := RabbitEntryOptions.Parse(A_Args)
 if !rabbit_entry_options.is_worker {

@@ -79,7 +79,8 @@ python scripts/check_architecture.py --dot | Set-Content -Encoding utf8 dist/rab
 | Windows 热键、焦点与 UI Automation | 键事件、目标分类、密码绕过 | `RabbitInputController` 调用 Rime 并记录已回放的按下事件。`RabbitInputSuspension` 负责手动暂停、密码绕过和暂停过渡时尚欠的释放事件 |
 | Rime 会话 | 上下文、候选、翻页与提交 | `RabbitCandidateViewport` / `RabbitCandidatePresentation` 形成展示数据；`CandidateBox` 布局绘制 |
 | 设置窗口及子编辑器 | 草稿、局部配置、重置标记 | 模型通过 Levers 保存；行为和切换器模型计算自身差异，外观页面指定配置范围，窗口汇总 `RabbitDeploymentPlan` |
-| 常驻设置、托盘或外部 deploy/sync | 维护请求、部署范围 | `RabbitDeploymentCoordinator` 暂停输入、启动 worker、根据进程状态恢复运行时并通知窗口 |
+| 常驻前端与设置进程 | 打开页面、提交维护请求、通知维护结果 | `RabbitSettingsHost` 与 `RabbitSettingsApplication` 通过 `RabbitSettingsChannel` 交换消息，使用各自的通信窗口和本次启动的令牌 |
+| 设置进程、托盘或外部 deploy/sync | 维护请求、部署范围 | 常驻前端的 `RabbitDeploymentCoordinator` 暂停输入、启动 worker、根据进程状态恢复运行时并通知窗口 |
 | 外部命令行 | 版本化 IPC 载荷、请求 ID、令牌、发送窗口 | `RabbitMaintenanceIpcServer` 核实消息并答复；独立运行的部署器可以在没有常驻端点时执行维护 |
 | RimeDepot 设置与任务回调 | 索引、安装来源、目录、代理、任务结果 | `RabbitRimeDepotSettings` 负责 Rabbit 持久化，固定版本的 `RimeDepotService` 执行异步操作 |
 | 配置或系统外观变化 | 样式快照、有效配色、语言目录修订号 | 外观控制器更新运行时窗口；设置控制器处理需要重建窗口的语言变化 |
@@ -89,14 +90,14 @@ python scripts/check_architecture.py --dot | Set-Content -Encoding utf8 dist/rab
 | 概念 | 权威位置与生命周期 | 修改时的契约 |
 | --- | --- | --- |
 | 程序模式、参数及版本 | `Rabbit.ahk` 负责分流；`RabbitCommandLine` 解析参数；构建阶段写入 `RABBIT_VERSION` | 源码版和编译版共享模式；对外入口为常驻、部署和同步，worker 参数为内部契约 |
-| 常驻资源 | `RabbitApplication` 持有应用 mutex、托盘、设置控制器、协调器、IPC server | 输入运行时可重启，常驻设置保留原 HWND、草稿和页面 |
+| 常驻资源 | `RabbitApplication` 持有应用 mutex、托盘、`RabbitSettingsHost`、部署协调器和维护 IPC 服务 | 输入运行时可重启。设置进程按需启动，维护期间保留原 HWND、草稿和页面 |
 | 单次输入会话 | `RabbitFrontendRuntime` 组装、`RabbitAppContext` 释放热键、定时器、外观、候选和状态提示、会话及 Rime | 部分初始化、重复释放和下游失败均有清理契约 |
 | 输入、焦点与按键表 | `RabbitInputHotkeys` 汇总声明，`KeyDef` 持有键码索引，`RabbitInputTarget` 负责窗口/UIA 识别，`RabbitPasswordField` 识别密码输入 | 各 owner 持有自己注册的 hotkey、回调和窗口探测缓存；按键处理依赖传入的会话和目标 |
 | 进程输入模式与托盘 | `RabbitApplicationAsciiRules` 读取应用规则，`RabbitConfigSnapshot` 持有预设，`RabbitRuntimeState` 记忆本次运行访问过的进程及手动选择 | 定时更新只在显示的进程或模式变化时刷新托盘；方案、语言和维护完成也可独立触发刷新 |
 | 候选呈现、几何、原生资源 | `CandidateBox` 持有当前帧，`RabbitFloatingPreedit` 持有独立窗口，`RabbitDirect2D`、`RabbitLayeredWindow`、`RabbitShadowSurface` 与 `RabbitShadowRenderer` 拥有各自资源 | `RabbitPopupPlacement` 提供开始菜单锚点。画刷、位图随渲染目标释放，字体格式及工厂可跨目标复用 |
 | 前端默认值与用户配置 | 打包的 `schemas/rabbit.yaml`、方案声明 `schemas/schema.rabbit-fallback.ini`；`RabbitConfigLoader` 读合并配置，设置模型经 Levers 写用户补丁 | `Data` 是构建输入的副本。默认、用户、已部署配置有不同生效时间；不得覆盖未知用户字段 |
 | 结构化值与补丁 | `RabbitConfigValue` 负责配置树复制、严格比较、字符串列表、序列化和临时 config 句柄；`RabbitConfigPatch` 扫描已有用户补丁并清理子树或方案列表增量 | 关闭迭代器和配置句柄后才暂存删除。按键绑定及切换器仍按新旧列表长度清理已知索引 |
-| 设置窗口与设计规范 | `RabbitSettingsController` 持有顶层窗口；`RabbitSettingsWindow` 及页面持有控件和草稿；`RabbitWindowThemeController` 持有 HWND 角色、画刷和窗口消息订阅 | 字体、配色、预览、方案和词典有独立模型。深色 ListView 的替代标题与原列表对齐 |
+| 设置窗口与设计规范 | 设置进程的 `RabbitSettingsController` 持有顶层窗口，`RabbitSettingsWindow` 及页面持有控件和草稿，`RabbitWindowThemeController` 持有 HWND 角色、画刷和窗口消息订阅 | 字体、配色、预览、方案和词典有独立模型。深色 ListView 的替代标题与原列表对齐 |
 | 翻译 | `Locales/zh-CN.ini` 产生内置目录；`RabbitLocaleCatalog` 解析语法；`RabbitI18n` 持有当前语言、回退、诊断和修订号 | 生成器可从空产物开始；已部署翻译可以缺项，语言选择器只读取目录元数据 |
 | 互斥与错误恢复 | `RabbitNamedMutex` 管理 Win32 句柄和占用状态；应用、部署上下文分别拥有其锁；协调器管理 worker 句柄、定时器及恢复状态 | 外部 deploy 与 sync 保持原互斥名称和 IPC 语义；正常完成和 worker 失败都尝试恢复 |
 | 目录、文件与 DLL | `RabbitCommon` 解析便携标记或 HKCU 用户目录；`RabbitRimeBootstrap` 检查 DLL 候选；`RabbitCompiledResourcePolicy` 在提取成功后发布版本标记 | `LIBRIME_LIB_DIR`、位数、DLL/API 版本和回退顺序有既有测试；嵌入内容来自编译清单 |

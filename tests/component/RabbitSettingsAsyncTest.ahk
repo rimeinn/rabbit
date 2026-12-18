@@ -16,13 +16,41 @@
  */
 
 #Include ..\support\RabbitTestCommon.ahk
+#Include ..\..\Lib\RabbitSettingsApplication.ahk
 #Include ..\..\Lib\RabbitSettingsWindow.ahk
 
+RunTest("tray navigation finishes before a settings window reload", TestTrayNavigationBeforeReload.Bind())
 RunTest("settings retain activation pending after worker failure", TestActivationPendingRetry.Bind())
 RunTest("settings preserve drafts while backend models detach", TestMaintenanceDraftPreservation.Bind())
 RunTest("first install stays locked until worker completion", TestInstallationWaitsForWorker.Bind())
 RunTest("failed first-install worker keeps settings locked", TestInstallationFailureStaysLocked.Bind())
 RunTest("schema settings reload after worker completion", TestSchemaSettingsWaitForWorker.Bind())
+
+TestTrayNavigationBeforeReload() {
+    local app := RabbitSettingsApplication(), controller := RabbitNavigationReloadProbe()
+    local deadline := A_TickCount + 3000
+    app.controller := controller
+    AssertTrue(app.Receive("show", "dictionary"), "The tray request was not queued.")
+    while controller.events.Length < 3 && A_TickCount < deadline {
+        Sleep(20)
+    }
+    AssertEqual(3, controller.events.Length, "The queued navigation or reload did not finish.")
+    AssertEqual("dictionary", controller.events[1], "The wrong settings page was requested.")
+    AssertEqual("shown", controller.events[2], "A reload destroyed controls during navigation.")
+    AssertEqual("reload", controller.events[3], "The pending language change was dropped.")
+}
+
+class RabbitNavigationReloadProbe {
+    window := {disposed: false}
+    events := []
+
+    Show(page) {
+        this.events.Push(page)
+        SetTimer(() => this.events.Push("reload"), -1)
+        Sleep(60)
+        this.events.Push("shown")
+    }
+}
 
 TestActivationPendingRetry() {
     local workflow := RabbitAsyncSettingsWorkflowProbe()

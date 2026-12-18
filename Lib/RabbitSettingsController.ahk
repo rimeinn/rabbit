@@ -24,6 +24,7 @@
 
 class RabbitSettingsController {
     input_suspension := 0
+    window_callback := 0
 
     __New(rime_api, maintenance_callback, language_callback := 0) {
         this.rime := rime_api
@@ -89,6 +90,9 @@ class RabbitSettingsController {
             window.RestoreLanguageReloadState(state)
         }
         window.Show(state ? Format("x{} y{}", state.x, state.y) : "Center")
+        if this.window_callback {
+            this.window_callback.Call(window.Hwnd)
+        }
         return true
     }
 
@@ -105,7 +109,10 @@ class RabbitSettingsController {
             return false
         }
         local state := window.CaptureLanguageReloadState()
+        ; Replacing the window for a locale change must not end the settings process.
+        window.closed_callback := 0
         window.Dispose()
+        this.window := 0
         this.ActivateLanguage(preference)
         this.CreateAndShow(state.page_id, state.installing, state)
         return true
@@ -121,6 +128,9 @@ class RabbitSettingsController {
     OnWindowClosed(expected_window, closed_window) {
         if expected_window = closed_window && this.window = closed_window {
             this.window := 0
+            if this.window_callback && !this.disposed {
+                this.window_callback.Call(0)
+            }
         }
     }
 

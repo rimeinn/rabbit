@@ -340,10 +340,17 @@ class RabbitSettingsWindow extends Gui {
         if this.disposed || !this.initial_page_load_pending {
             return
         }
-        this.initial_page_load_pending := false
-        this.LoadPageSettings(this.selected_page)
-        this.FinishInitialPageLoad()
-        this.UpdateApplyButton()
+        ; A tray navigation or locale reload must not replace controls while
+        ; their first preview is still being constructed.
+        local previous := Critical()
+        try {
+            this.initial_page_load_pending := false
+            this.LoadPageSettings(this.selected_page)
+            this.FinishInitialPageLoad()
+            this.UpdateApplyButton()
+        } finally {
+            Critical(previous)
+        }
     }
 
     FinishInitialPageLoad() {

@@ -19,6 +19,8 @@
 #SingleInstance Off
 
 #Include ..\..\Lib\RabbitApplication.ahk
+#Include ..\..\Lib\RabbitCommandLine.ahk
+#Include ..\..\Lib\RabbitDeployerWorkerApplication.ahk
 #Include ..\support\RabbitTestCommon.ahk
 
 global runtime_maintenance_application := 0
@@ -38,9 +40,20 @@ try {
 RunRuntimeMaintenanceIntegration() {
     global runtime_maintenance_application
     global runtime_maintenance_deadline
-    local rime_path := A_ScriptDir . "\..\..\Lib\librime-ahk\rime.dll"
-    runtime_maintenance_application := RabbitRuntimeMaintenanceApplication(RimeApi(rime_path))
+    ; The coordinator relaunches this harness for the worker. All three modes
+    ; must resolve the same test data directory, including in portable mode.
+    EnvSet("LIBRIME_LIB_DIR", A_ScriptDir . "\..\..\Lib\librime-ahk")
+    local rime := RimeApi(EnvGet("LIBRIME_LIB_DIR") . "\rime.dll")
+    local options := RabbitEntryOptions.Parse(A_Args)
+    if options.is_worker {
+        RabbitDeployerWorkerApplication(rime).Run(options.application_args)
+        return
+    }
+    runtime_maintenance_application := RabbitApplication(rime)
     runtime_maintenance_application.Run(["--maintenance", "none"])
+    if runtime_maintenance_application.settings.process {
+        throw Error("The settings process started before a tray request.")
+    }
     runtime_maintenance_deadline := A_TickCount + 30000
     SetTimer(StartRuntimeMaintenanceRequest, -100)
     SetTimer(CheckRuntimeMaintenanceTimeout, 250)
@@ -55,11 +68,24 @@ StartRuntimeMaintenanceRequest() {
         if !runtime_maintenance_application.runtime || !runtime_maintenance_application.runtime.started {
             throw Error("The initial frontend runtime did not start.")
         }
-        runtime_maintenance_application.settings.Show("maintenance")
-        runtime_maintenance_hwnd := runtime_maintenance_application.settings.window.Hwnd
+        local host := runtime_maintenance_application.settings
+        runtime_maintenance_application.tray.StartSettings("maintenance")
+        local pid := host.process.pid
+        runtime_maintenance_application.tray.StartSettings("maintenance")
+        while !host.window_hwnd {
+            if !host.process || !host.process.IsRunning() {
+                throw Error("Settings exited before creating a window.")
+            }
+            Sleep(50)
+        }
+        runtime_maintenance_hwnd := host.window_hwnd
+        if pid = ProcessExist() || host.process.pid != pid || WinGetPID("ahk_id " . runtime_maintenance_hwnd) != pid {
+            throw Error("Tray requests did not reuse one separate settings process.")
+        }
         local command_line := RabbitBuildCommandLine([
             A_AhkPath,
             "/force",
+            "/ErrorStdOut",
             A_ScriptDir . "\RabbitExternalMaintenanceClient.ahk"
         ])
         local client_pid := 0
@@ -81,8 +107,9 @@ CheckRuntimeMaintenanceComplete() {
     global runtime_maintenance_started
     global runtime_maintenance_observed
     global runtime_maintenance_client
-    if !runtime_maintenance_started
+    if !runtime_maintenance_started {
         return
+    }
     try {
         if runtime_maintenance_application.coordinator.state != RabbitDeploymentCoordinator.IDLE {
             runtime_maintenance_observed := true
@@ -102,17 +129,24 @@ CheckRuntimeMaintenanceComplete() {
             return
         }
         SetTimer(CheckRuntimeMaintenanceComplete, 0)
-        SetTimer(CheckRuntimeMaintenanceTimeout, 0)
         if !runtime_maintenance_application.runtime || !runtime_maintenance_application.runtime.started {
             throw Error("The frontend runtime did not recover after deployment.")
         }
         if !runtime_maintenance_observed {
             throw Error("The external deployer command did not start resident maintenance.")
         }
-        if !runtime_maintenance_application.settings.window
-            || runtime_maintenance_application.settings.window.Hwnd != runtime_maintenance_hwnd {
+        local host := runtime_maintenance_application.settings
+        if host.window_hwnd != runtime_maintenance_hwnd || !WinExist("ahk_id " . runtime_maintenance_hwnd) {
             throw Error("Deployment replaced the top-level settings window.")
         }
+        while !DllCall("IsWindowEnabled", "Ptr", runtime_maintenance_hwnd) {
+            Sleep(50)
+        }
+        WinClose("ahk_id " . runtime_maintenance_hwnd)
+        while host.process {
+            Sleep(50)
+        }
+        SetTimer(CheckRuntimeMaintenanceTimeout, 0)
         FileAppend("PASS: resident runtime maintenance lifecycle`n", "*")
         runtime_maintenance_application.Shutdown()
         ExitApp(0)
@@ -147,36 +181,4 @@ ReportRuntimeMaintenanceFailure(err) {
         try runtime_maintenance_client.Close()
     }
     ExitApp(1)
-}
-
-class RabbitRuntimeMaintenanceApplication extends RabbitApplication {
-    CreateDeploymentCoordinator() {
-        return RabbitRuntimeMaintenanceCoordinator(
-            this.settings,
-            this.StopFrontendRuntime.Bind(this),
-            this.StartFrontendRuntime.Bind(this),
-            this.OnMaintenanceComplete.Bind(this)
-        )
-    }
-}
-
-class RabbitRuntimeMaintenanceCoordinator extends RabbitDeploymentCoordinator {
-    CreateWorkerProcess(operation, plan, payload := 0) {
-        if operation != "deploy" {
-            throw ValueError("The runtime maintenance integration only supports deployment.")
-        }
-        local command_line := RabbitBuildCommandLine([
-            A_AhkPath,
-            "/force",
-            "/ErrorStdOut",
-            A_ScriptDir . "\..\..\Rabbit.ahk",
-            "--deployer-worker",
-            "deploy",
-            "--plan",
-            plan.Serialize()
-        ])
-        local worker_pid := 0
-        Run(command_line, A_ScriptDir . "\..\..", "Hide", &worker_pid)
-        return RabbitWorkerProcess(worker_pid)
-    }
 }

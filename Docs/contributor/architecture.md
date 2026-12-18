@@ -1,16 +1,11 @@
 # 架构概览
 
-当前各模块的状态所有权、完整依赖图的生成命令及待确认事项见[架构治理记录](../design/architecture-governance.md)。
-
-本文按当前源码说明入口、生命周期和模块边界。类名和文件名以 `Lib/` 中的实现为准；
-`Docs/design/runtime-architecture-refactoring.md` 是较完整的实现记录，但其中的阶段描述不应替代当前代码。
-控制面板迁入常驻进程及异步部署 worker 的设计与实施记录见
-`Docs/design/control-panel-runtime-refactoring.md`。
+常驻前端负责输入、托盘和维护协调。设置界面和维护任务分别按需启动独立进程。
+各模块的状态所有权和依赖图的生成命令见[架构治理记录](../design/architecture-governance.md)。
 
 ## 入口与模式分流
 
-`Rabbit.ahk` 是唯一的顶层启动脚本。它不直接实现输入或界面，而是依次完成参数解析、编译资源释放、Rime 动态库
-准备，再选择常驻前端、部署器或隔离维护 worker：
+`Rabbit.ahk` 是公开启动脚本。它解析参数、释放编译资源并准备 Rime 动态库，然后选择对应的应用对象。
 
 ```text
 Rabbit.ahk
@@ -24,9 +19,11 @@ Rabbit.ahk
 ```
 
 `RabbitEntryOptions` 只识别首个参数中的 `--deployer` 和 `--deployer-worker`，并把其余参数交给对应应用解析。
-普通模式持有现代设置和输入运行时；`--deployer` 提供外部 `deploy`／`sync` 入口；
-`--deployer-worker` 只由 `RabbitDeploymentCoordinator` 启动，不是公开命令行界面。三个模式共享启动入口，
-但使用各自的应用对象和参数模型。
+`--deployer` 提供外部 `deploy`／`sync` 入口。`--deployer-worker` 只由 `RabbitDeploymentCoordinator` 启动。
+
+设置进程有独立的脚本入口 `RabbitSettings.ahk`，由常驻前端中的 `RabbitSettingsHost` 启动。
+编译版通过 `Rabbit.exe /script /ErrorStdOut *SETTINGS` 运行同一 EXE 内嵌的设置脚本。
+两个入口分别声明依赖，常驻前端无需解析设置页面、编辑对话框和 RimeDepot 下载器的脚本。
 
 `RabbitRimeBootstrap` 的源码模式直接使用 `Lib/librime-ahk/rime.dll`。编译模式会检查 DLL 的文件版本、PE 位数和 API 版本，按顺序尝试程序目录、`LIBRIME_LIB_DIR`、小狼毫安装目录，最后释放内嵌 DLL。修改绑定或编译资源时，应同时查看 `RabbitRimeBootstrapTest.ahk` 和编译资源测试。
 
@@ -35,7 +32,7 @@ Rabbit.ahk
 ```text
 Rabbit.ahk
   -> RabbitApplication
-       -> RabbitSettingsController
+       -> RabbitSettingsHost
        -> RabbitTrayController
        -> RabbitDeploymentCoordinator
        -> RabbitMaintenanceIpcServer
@@ -43,23 +40,22 @@ Rabbit.ahk
             -> RabbitCreateTraits / Rime.setup / initialize
             -> RabbitConfigLoader.Load
             -> CandidateBox
+            -> RabbitStatusTip
             -> RabbitInputController
             -> RabbitRuntimeState
             -> RabbitAppearanceController
 ```
 
-`RabbitApplication.Run()` 解析维护级别并取得应用互斥体，然后创建设置控制器、托盘、部署协调器，
+`RabbitApplication.Run()` 解析维护级别并取得应用互斥体，然后创建 `RabbitSettingsHost`、托盘和部署协调器，
 再启动一个 `RabbitFrontendRuntime`。运行时负责初始化 Rime、加载 `rabbit`、`default` 及各输入方案配置，
-并组装候选窗、输入控制器、运行时状态和外观控制器。设置窗口、托盘和部署协调器属于常驻应用，输入运行时则可在
-维护前停止、完成后以新配置重建。
+并组装候选窗、输入控制器、运行时状态和外观控制器。维护前可以单独停止输入运行时，完成后再用新配置重建。
 
-首次运行时，由 `RabbitSettingsController.ShowInstallation()` 在常驻进程中打开安装页面。
-托盘中的设置、词典和同步入口也打开常驻设置窗口。
-设置保存、重新部署、同步和现代词典操作交给 `RabbitDeploymentCoordinator`，不退出顶层窗口。
+首次安装时，前端请求设置进程打开“输入方案与选单”页。完成首次部署后，前端启动输入会话。
+日常使用中，托盘里的设置、词典和同步入口都会请求设置进程打开相应页面。
 
 `RabbitAppContext` 保存一次输入运行时的资源。停止运行时时，它依次释放输入热键、定时器、外观消息、候选窗、
 状态提示、Rime 会话和 Rime 生命周期，并从常驻托盘解绑。进程退出时，`RabbitApplication` 还会释放 IPC、部署协调器、
-设置窗口、托盘和应用互斥体。新增资源必须有明确的所有者和幂等的 `Dispose()` 路径，不能依赖全局析构顺序。
+设置进程的通信资源、托盘和应用互斥体。新增资源必须有明确的所有者和幂等的 `Dispose()` 路径，不能依赖全局析构顺序。
 
 ## 候选窗
 
@@ -83,15 +79,20 @@ Rabbit.ahk
 
 `RabbitConfigLoader` 从 Rime 读取前端配置、默认按键和各方案按键，生成 `RabbitConfigSnapshot` 与 `RabbitUIStyleSnapshot`。普通运行时控制器读取快照，不应在输入回调中随意修改共享配置对象。Windows 主题变化由 `RabbitAppearanceController` 重新读取样式并更新候选窗和状态提示。
 
-设置窗口通过 Rime Levers 的自定义设置接口读写用户配置，而不是修改程序目录中的共享 `Data/`。
-`RabbitDeploymentPlan` 将变更分为 `rabbit.yaml`、`default.yaml`、单个方案和完整工作区等部署范围；设置页面只提交
-自己负责的变更。`RabbitSettingsController` 在维护前释放后端配置句柄，`RabbitDeploymentCoordinator` 停止输入运行时、
-启动隔离 worker，完成后重建运行时并刷新仍然打开的设置窗口。
+设置进程通过 Rime Levers 的自定义设置接口读写用户配置。每页只提交自己负责的变更，
+`RabbitDeploymentPlan` 汇总 `rabbit.yaml`、`default.yaml`、单个方案和完整工作区等部署范围。
+维护前，设置进程释放后端配置句柄，常驻进程的 `RabbitDeploymentCoordinator` 停止输入运行时并启动隔离 worker。
+维护完成后，常驻进程重建输入运行时并通知仍然打开的设置窗口刷新。
 
 ## 设置与维护进程
 
-现代设置窗口由 `RabbitApplication` 中的 `RabbitSettingsController` 持有。重复打开时会激活同一个窗口并切换页面；
-维护期间窗口保留 HWND 和草稿，但暂时释放 Rime／Levers 后端模型，运行时恢复后重新绑定。
+`RabbitSettingsApplication` 在设置进程中单独初始化 librime，供配置模型使用，不创建输入会话。
+`RabbitSettingsController` 持有设置窗口。`RabbitSettingsHost` 复用已运行的设置进程，再次打开时激活已有窗口并切换页面。
+维护期间窗口保留 HWND 和草稿，运行时恢复后重新绑定后端模型。关闭窗口后，设置进程退出。
+
+`RabbitSettingsChannel` 通过 `WM_COPYDATA` 在前端和设置进程各自的通信窗口之间传递消息。
+双方核对进程 ID、窗口句柄和本次启动的令牌。设置进程还会通知前端快捷键录制状态和界面语言变化。
+外部部署和同步命令继续使用 `RabbitMaintenanceIpcServer`。
 
 ### 设置页的并行开发边界
 
@@ -116,7 +117,7 @@ Rabbit.ahk
 
 | 入口 | 工作流 |
 | --- | --- |
-| 常驻设置窗口 | 编辑配置并向 `RabbitDeploymentCoordinator` 提交部署、同步或词典操作 |
+| 设置窗口 | 通过 `RabbitSettingsChannel` 向常驻前端提交部署、同步或词典操作 |
 | `--deployer-worker deploy` | 按序列化的 `RabbitDeploymentPlan` 在隔离 Rime 生命周期中部署 |
 | `--deployer-worker sync` | 在隔离 Rime 生命周期中同步用户资料 |
 | `--deployer-worker dictionary` | 执行备份、恢复、导入或导出词典 |
@@ -136,7 +137,8 @@ worker 由 `RabbitDeployerWorkerApplication` 和 `RabbitMaintenanceWorkflow` 执
 | 启动与退出 | `Rabbit.ahk`、`RabbitApplication.ahk`、`RabbitFrontendRuntime.ahk` | 参数、互斥体、可重启输入运行时和退出清理 |
 | 输入处理 | `RabbitInput.ahk` | 热键、焦点监视、密码框绕过、提交和候选更新 |
 | 托盘与状态 | `RabbitTrayMenu.ahk`、`RabbitRuntimeState.ahk`、`RabbitStatusTip.ahk` | 菜单、状态标签、维护提示和状态窗口 |
-| 设置与部署 | `RabbitSettingsController.ahk`、`RabbitDeploymentCoordinator.ahk`、`RabbitMaintenanceWorkflow.ahk` | 常驻设置、Levers、自定义配置、部署计划和 worker 协调 |
+| 设置进程与通信 | `RabbitSettingsHost.ahk`、`RabbitSettingsChannel.ahk`、`RabbitSettingsApplication.ahk` | 启动、复用、消息传递和退出 |
+| 设置与部署 | `RabbitSettingsController.ahk`、`RabbitDeploymentCoordinator.ahk`、`RabbitMaintenanceWorkflow.ahk` | 设置窗口、Levers、自定义配置、部署计划和 worker 协调 |
 | 跨进程维护 | `RabbitMaintenanceIpc.ahk`、`RabbitDeployerWorkerApplication.ahk` | 外部请求、worker 参数、隔离维护和结果回传 |
 | Rime 与资源 | `RabbitRimeBootstrap.ahk`、`RabbitCompiledResourcePolicy.ahk` | DLL 选择、编译资源释放和版本标记 |
 | 外观与绘制 | `RabbitUIStyle*.ahk`、`RabbitDirect2D.ahk`、`RabbitFontSpec.ahk` | 样式快照、配色、字体、DPI 和绘制资源 |

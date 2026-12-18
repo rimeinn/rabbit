@@ -66,7 +66,7 @@ def settings_errors(sources, edges, references):
 
 def read_modules(root):
     entry = root / "Rabbit.ahk"
-    files = [entry, *sorted((root / "Lib").glob("*.ahk"))]
+    files = [entry, *root.glob("RabbitSettings.ahk"), *sorted((root / "Lib").glob("*.ahk"))]
     files = [p for p in files if p.name != "RabbitCompiledResources.ahk"]
     edges, references, owners = {}, {}, {}
     settings_sources = {}
@@ -108,6 +108,19 @@ def read_modules(root):
 
 def check(root):
     edges, references, owners, errors = read_modules(root)
+    # AHK parses every transitive include before dispatching the requested mode.
+    resident, pending = set(), ["Rabbit.ahk"]
+    while pending:
+        module = pending.pop()
+        if module not in resident:
+            resident.add(module)
+            pending.extend(edges.get(module, ()))
+    settings_only = {
+        "RabbitSettings.ahk", "Lib/RabbitSettingsApplication.ahk", "Lib/RabbitSettingsController.ahk",
+        "Lib/RabbitSettingsWindow.ahk", "Lib/RabbitSettingsWorkflow.ahk", "Lib/RabbitRimeDepotWindow.ahk",
+    }
+    for module in sorted(resident & settings_only):
+        errors.append(f"Rabbit.ahk: keep {module} in the on-demand settings process")
     for name, used in references.items():
         for key in sorted(used & owners.keys()):
             owner, symbol = owners[key]

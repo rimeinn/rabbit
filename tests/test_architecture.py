@@ -25,6 +25,16 @@ class ModuleDependenciesTest(unittest.TestCase):
         _, errors = check(self.root)
         self.assertEqual(errors, ["Lib/RabbitCaller.ahk: include Lib/RabbitOwner.ahk directly for RabbitWork"])
 
+    def test_settings_entry_is_checked_separately_from_resident_includes(self):
+        self.write("RabbitSettings.ahk", "#Include <RabbitSettingsWindow>\nRabbitWork()\n")
+        self.write("Lib/RabbitSettingsWindow.ahk", "#Include RabbitOwner.ahk\n")
+        _, errors = check(self.root)
+        self.assertEqual(errors, ["RabbitSettings.ahk: include Lib/RabbitOwner.ahk directly for RabbitWork"])
+        self.write("RabbitSettings.ahk", "#Include <RabbitSettingsWindow>\n")
+        self.write("Lib/RabbitCaller.ahk", "#Include RabbitSettingsWindow.ahk\n")
+        _, errors = check(self.root)
+        self.assertEqual(errors, ["Rabbit.ahk: keep Lib/RabbitSettingsWindow.ahk in the on-demand settings process"])
+
     def test_comments_strings_and_member_names_are_not_dependencies(self):
         self.write("Lib/RabbitCaller.ahk", '/*\n#Include Missing.ahk\n*/\nobj.RabbitWork("RabbitWork") ; RabbitWork\n')
         _, errors = check(self.root)

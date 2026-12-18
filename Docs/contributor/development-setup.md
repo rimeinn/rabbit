@@ -34,9 +34,10 @@ AutoHotkey.exe Rabbit.ahk --deployer deploy
 AutoHotkey.exe Rabbit.ahk --deployer sync
 ```
 
-`Rabbit.ahk` 是唯一的顶层入口。不带参数时启动常驻前端，现代设置窗口也由这个进程持有；从托盘菜单打开设置。
-第一个参数是 `--deployer` 时进入维护命令入口。`--deployer-worker` 是常驻前端启动的内部维护协议，
-不作为人工运行入口。常用形式如下：
+`Rabbit.ahk` 是公开入口。不带参数时启动常驻前端。首次安装或从托盘打开设置时，前端会按需启动同目录下的
+`RabbitSettings.ahk`，请保留这两个脚本。调试设置时从托盘进入，以便前端建立进程间通信通道。
+
+第一个参数是 `--deployer` 时进入维护命令入口。`--deployer-worker` 是常驻前端启动的内部维护协议。
 
 | 命令 | 作用 |
 | --- | --- |
@@ -46,8 +47,8 @@ AutoHotkey.exe Rabbit.ahk --deployer sync
 | `Rabbit.ahk --deployer deploy` | 请求完整 Rime 部署；优先交给常驻前端，无常驻端点时独立执行 |
 | `Rabbit.ahk --deployer sync` | 请求同步 Rime 用户数据；优先交给常驻前端，无常驻端点时独立执行 |
 
-现代页面标识 `appearance`、`input-schemes`、`behavior`、`applications`、`dictionary`、`maintenance` 和 `about`
-由 `RabbitSettingsController` 在常驻前端内部使用，不再是 `--deployer settings [page]` 命令行参数。
+设置进程中的 `RabbitSettingsController` 使用 `appearance`、`input-schemes`、`behavior`、`applications`、
+`dictionary`、`maintenance` 和 `about` 定位页面。页面标识仅用于内部导航。
 
 命令行解析集中在 `Lib/RabbitCommandLine.ahk`。新增参数时要同步更新普通前端、部署器和 worker 的测试，
 并明确参数属于哪一种模式；`deploy`、`sync` 不能附加页面标识。worker 当前只接受 `deploy`、`sync` 和
@@ -84,7 +85,7 @@ pwsh -File .github/scripts/generate-compiled-resources.ps1 `
 
 ## 代码边界
 
-- `Rabbit.ahk` 只负责启动和模式分流；普通模式与 `--deployer` 模式分别进入对应应用类；
+- `Rabbit.ahk` 负责启动和模式分流。设置界面的依赖从 `RabbitSettings.ahk` 引入，避免常驻前端加载整套设置页面。
 - 运行时状态、输入、候选窗、设置和部署逻辑放在 `Lib/` 的专门模块中；
 - 不要把应用改动混入 `Lib/librime-ahk` 和 `Lib/RimeDepot` 子模块；
 - 每个模块声明自己的直接 `#Include` 依赖，不依赖入口脚本碰巧提供的包含顺序；

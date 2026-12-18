@@ -39,7 +39,10 @@ class RabbitMaintenanceIpcServer {
     }
 
     OnCopyData(sender_hwnd, copy_data_ptr, message, target_hwnd) {
-        if this.disposed || target_hwnd != this.window.Hwnd || !sender_hwnd || !copy_data_ptr {
+        if this.disposed || target_hwnd != this.window.Hwnd {
+            return
+        }
+        if !sender_hwnd || !copy_data_ptr {
             return RabbitMaintenanceIpcServer.INVALID
         }
         local sender_pid := 0

@@ -22,6 +22,9 @@ prepare-dependency ───────────┴─> build-rabbit-compile
 - `test-rabbit` 使用 x64 AutoHotkey 运行 Rabbit 单元测试和 RimeDepot 测试；
 - `build-rabbit-compiled` 按 x86/x64 矩阵生成编译资源、编译 `Rabbit.ahk` 并验证编译版的资源和 DLL 启动路径。
 
+脚本版 ZIP 的根目录需同时包含 `Rabbit.ahk` 和 `RabbitSettings.ahk`。编译版将设置脚本作为 `*SETTINGS`
+资源嵌入同一份 EXE。验证两种发行包时，从托盘打开设置，关闭后再次打开，确认设置进程可以退出和重新启动。
+
 当前 nightly 作业的 `needs` 直接依赖 `build-rabbit` 和 `build-rabbit-compiled`；`test-rabbit` 是独立的测试作业，不应把 nightly 产物理解为它的直接下游。修改工作流依赖时，要明确是要改变测试阻断规则，还是只调整产物生成顺序。
 
 ## 应用构建触发条件

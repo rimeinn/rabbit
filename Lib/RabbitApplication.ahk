@@ -23,7 +23,7 @@
 #Include RabbitDeploymentPlan.ahk
 #Include RabbitFrontendRuntime.ahk
 #Include RabbitMaintenanceIpc.ahk
-#Include RabbitSettingsController.ahk
+#Include RabbitSettingsHost.ahk
 #Include RabbitTrayMenu.ahk
 
 class RabbitApplication {
@@ -67,7 +67,7 @@ class RabbitApplication {
             || !FileExist(RabbitUserDataPath() . "\installation.yaml")
             || !FileExist(RabbitUserDataPath() . "\build\rabbit.yaml")
 
-        this.settings := this.CreateSettingsController()
+        this.settings := this.CreateSettingsHost()
         this.tray := this.CreateTrayController()
         this.settings.input_suspension := this.tray.input_suspension
         this.coordinator := this.CreateDeploymentCoordinator()
@@ -188,9 +188,8 @@ class RabbitApplication {
         }
     }
 
-    CreateSettingsController() {
-        return RabbitSettingsController(
-            this.rime,
+    CreateSettingsHost() {
+        return RabbitSettingsHost(
             this.SubmitMaintenance.Bind(this),
             this.OnSettingsLanguageChanged.Bind(this)
         )

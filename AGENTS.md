@@ -40,9 +40,11 @@ Release tags are part of the repository's release identity and must not be silen
 
 ## Project Structure & Module Organization
 
-Rabbit is an AutoHotkey v2 Rime frontend for Windows 10 and later. `Rabbit.ahk` is the single application entry point. Its
-normal mode owns the frontend and modern settings window, `--deployer` provides standalone
-maintenance entry points, and the internal `--deployer-worker` mode performs isolated maintenance requested by the
+Rabbit is an AutoHotkey v2 Rime frontend for Windows 10 and later. `Rabbit.ahk` is the public entry point. Its normal
+mode owns input, the tray, and maintenance coordination. The frontend launches `RabbitSettings.ahk` on demand in a
+separate process that owns the settings window and exits when it closes. The compiled executable embeds both scripts.
+The `--deployer` mode provides standalone maintenance entry points.
+The internal `--deployer-worker` mode performs isolated maintenance requested by the
 resident frontend. First-party modules live in `Lib/` and use the `Rabbit*.ahk` naming pattern. `schemas/rabbit.yaml`
 defines the bundled Rime schema, while `assets/` contains source SVG icons. `Docs/` contains the MkDocs site, with
 implementation plans and historical design records under `Docs/design/`. `Data/` and `Rime/` are generated or runtime
