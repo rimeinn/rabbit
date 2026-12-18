@@ -18,6 +18,7 @@
 
 #Include ..\support\RabbitTestCommon.ahk
 #Include ..\support\RabbitPerformance.ahk
+#Include ..\..\Lib\RabbitAppearancePreview.ahk
 #Include ..\..\Lib\RabbitCandidateBox.ahk
 
 try {
@@ -54,6 +55,7 @@ RunCandidateBoxTests() {
     }
 
     RunTest("modern candidate lifecycle", TestCandidateLifecycle.Bind(candidate_context, candidate_style))
+    RunTest("closing an appearance preview releases windows and timers", TestPreviewCandidateCleanup)
     RunTest("Direct2D trailing whitespace measurement", TestDirect2DTrailingWhitespaceMeasurement)
     RunTest(
         "modern labels include trailing whitespace",
@@ -774,6 +776,54 @@ TestCandidateLifecycle(context, style) {
     AssertThrows(
         candidate_box.UpdateStyle.Bind(candidate_box, style),
         "Candidate UpdateStyle() must fail after disposal.")
+}
+
+TestPreviewCandidateCleanup() {
+    local owner := Gui("+ToolWindow"), preview, style, box, hwnd, caret_hwnd, floating_hwnd, floating
+    try {
+        owner.Show("NA x50 y50 w500 h360")
+        for floating in [false, true] {
+            style := RabbitUIStyleSnapshot(0, Map("floating_preedit", floating))
+            preview := RabbitAppearancePreview(owner, RabbitPreviewCandidateProbe)
+            try {
+                AssertTrue(preview.Render(style), "Preview did not render.")
+                box := preview.candidate_box
+                hwnd := box.gui.Hwnd
+                if floating {
+                    caret_hwnd := preview.caret_gui.Hwnd
+                    floating_hwnd := box.floating_preedit.gui.Hwnd
+                }
+                preview.Hide()
+                AssertTrue(DllCall("IsWindow", "Ptr", hwnd), "Hiding the preview destroyed the reusable window.")
+                AssertTrue(preview.Render(style) && preview.candidate_box == box, "The hidden preview was not reused.")
+                ; Keep a one-shot redraw pending until disposal, independently of the animation state.
+                SetTimer(box.render_pending_callback, -10000)
+                RabbitPreviewCandidateProbe.released := false
+            } finally {
+                preview.Dispose()
+            }
+            preview.Dispose()
+            AssertTrue(!DllCall("IsWindow", "Ptr", hwnd), "Preview disposal left a hidden candidate window.")
+            if floating {
+                AssertTrue(!DllCall("IsWindow", "Ptr", caret_hwnd), "Preview disposal left a caret window.")
+                AssertTrue(!DllCall("IsWindow", "Ptr", floating_hwnd), "Preview disposal left a floating preedit.")
+            }
+            AssertTrue(!preview.refresh_callback && !preview.candidate_box, "Preview retained its timer or candidate.")
+            box := 0
+            AssertTrue(RabbitPreviewCandidateProbe.released, "A callback or timer retained the disposed candidate.")
+        }
+    } finally {
+        owner.Destroy()
+    }
+}
+
+class RabbitPreviewCandidateProbe extends CandidateBox {
+    static released := false
+
+    __Delete() {
+        super.__Delete()
+        RabbitPreviewCandidateProbe.released := true
+    }
 }
 
 BuildCandidate(candidate_box, context) {

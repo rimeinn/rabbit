@@ -100,7 +100,16 @@ class CandidateBox {
             return
         }
         this.Hide()
-        this.floating_preedit := 0
+        this.disposed := true
+        ; EndRender can have queued a one-shot redraw even after render_pending was cleared.
+        SetTimer(this.render_pending_callback, 0)
+        this.render_pending_callback := 0
+        this.flow_animation_callback := 0
+        this.flow_animation_finish_callback := 0
+        if this.floating_preedit {
+            this.floating_preedit.Dispose()
+            this.floating_preedit := 0
+        }
         if this.shadow_surface {
             this.shadow_surface.Dispose()
             this.shadow_surface := 0
@@ -112,7 +121,6 @@ class CandidateBox {
             this.gui := 0
         }
         this.built := false
-        this.disposed := true
     }
 
     UpdateStyle(style) {
@@ -949,6 +957,9 @@ class CandidateBox {
     }
 
     RenderFlowAnimationFrame() {
+        if this.disposed {
+            return
+        }
         local elapsed := A_TickCount - this.flow_animation_started_at
         local progress := Min(1, Max(0, elapsed / CandidateBox.FLOW_ANIMATION_DURATION))
         local eased_progress := 1 - (1 - progress) ** 3
@@ -961,7 +972,7 @@ class CandidateBox {
         } else {
             this.RenderFrame(height)
         }
-        if progress >= 1 {
+        if progress >= 1 && !this.disposed {
             local used_previous_frame := this.flow_animation_uses_previous_frame
             local collapse_to_zero := this.flow_animation_collapse_to_zero
             this.StopFlowAnimation()

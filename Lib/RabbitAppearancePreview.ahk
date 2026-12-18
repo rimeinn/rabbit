@@ -47,15 +47,29 @@ class RabbitAppearancePreview {
             return
         }
         this.disposed := true
+        this.enabled := false
+        this.visible := false
         SetTimer(this.refresh_callback, 0)
-        this.HideWindows()
+        this.refresh_callback := 0
+        local candidate_box := this.candidate_box
         this.candidate_box := 0
-        if this.caret_gui {
-            this.caret_gui.Destroy()
-            this.caret_gui := 0
-        }
         this.owner := 0
         this.error_status := 0
+        try {
+            if candidate_box {
+                ; The preview owns this window, including its bound animation callbacks.
+                if HasMethod(candidate_box, "Dispose") {
+                    candidate_box.Dispose()
+                } else {
+                    candidate_box.Hide()
+                }
+            }
+        } finally {
+            if this.caret_gui {
+                this.caret_gui.Destroy()
+                this.caret_gui := 0
+            }
+        }
     }
 
     Render(style, select_labels := 0) {
@@ -67,6 +81,9 @@ class RabbitAppearancePreview {
             return false
         }
         this.ShowPreview()
+        if this.disposed || !this.enabled {
+            return false
+        }
         SetTimer(this.refresh_callback, RabbitAppearancePreview.REFRESH_INTERVAL)
         return true
     }

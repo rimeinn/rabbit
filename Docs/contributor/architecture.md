@@ -73,6 +73,9 @@ Rabbit.ahk
 
 输入模块只产生候选展示所需的数据，候选后端负责布局、绘制、定位和命中测试。
 
+切换设置页面时，`RabbitAppearancePreview.Hide()` 隐藏预览以便复用。
+关闭设置窗口时，`Dispose()` 显式释放预览候选窗及浮动预编辑窗，取消定时器并解除绑定回调对窗口的引用。
+
 ## 配置与状态
 
 `RabbitConfigLoader` 从 Rime 读取前端配置、默认按键和各方案按键，生成 `RabbitConfigSnapshot` 与 `RabbitUIStyleSnapshot`。普通运行时控制器读取快照，不应在输入回调中随意修改共享配置对象。Windows 主题变化由 `RabbitAppearanceController` 重新读取样式并更新候选窗和状态提示。
