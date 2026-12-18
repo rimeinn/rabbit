@@ -84,12 +84,15 @@ class RabbitDeploymentMutex extends RabbitNamedMutex {
 }
 
 RabbitCreateTraits() {
+    ; glog can use the original UTF-8 name when opening a new severity log
+    ; after RimeFinalize. Keep only that buffer alive across runtime replacements.
+    static log_name := RimeString("rime.rabbit")
     local traits
     traits := RimeTraits()
     traits.distribution_name := RABBIT_IME_NAME
     traits.distribution_code_name := RABBIT_CODE_NAME
     traits.distribution_version := RABBIT_VERSION
-    traits.app_name := "rime.rabbit"
+    traits.num_put("Ptr", log_name.Ptr, RimeTraits.app_name_offset)
     traits.shared_data_dir := RabbitSharedDataPath()
     traits.user_data_dir := RabbitUserDataPath()
     traits.prebuilt_data_dir := traits.shared_data_dir

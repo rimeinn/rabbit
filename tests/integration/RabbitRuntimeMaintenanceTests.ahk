@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -49,7 +49,7 @@ RunRuntimeMaintenanceIntegration() {
         RabbitDeployerWorkerApplication(rime).Run(options.application_args)
         return
     }
-    runtime_maintenance_application := RabbitApplication(rime)
+    runtime_maintenance_application := RabbitRuntimeMaintenanceApplication(rime)
     runtime_maintenance_application.Run(["--maintenance", "none"])
     if runtime_maintenance_application.settings.process {
         throw Error("The settings process started before a tray request.")
@@ -68,6 +68,7 @@ StartRuntimeMaintenanceRequest() {
         if !runtime_maintenance_application.runtime || !runtime_maintenance_application.runtime.started {
             throw Error("The initial frontend runtime did not start.")
         }
+        RabbitRuntimeLifetime.Watch(runtime_maintenance_application.runtime.context)
         local host := runtime_maintenance_application.settings
         runtime_maintenance_application.tray.StartSettings("maintenance")
         local pid := host.process.pid
@@ -132,9 +133,10 @@ CheckRuntimeMaintenanceComplete() {
         if !runtime_maintenance_application.runtime || !runtime_maintenance_application.runtime.started {
             throw Error("The frontend runtime did not recover after deployment.")
         }
-        if !runtime_maintenance_observed {
-            throw Error("The external deployer command did not start resident maintenance.")
+        if !runtime_maintenance_observed || !runtime_maintenance_application.deployed {
+            throw Error("The external deployer command did not complete a successful deployment.")
         }
+        RabbitRuntimeLifetime.AssertReleased()
         local host := runtime_maintenance_application.settings
         if host.window_hwnd != runtime_maintenance_hwnd || !WinExist("ahk_id " . runtime_maintenance_hwnd) {
             throw Error("Deployment replaced the top-level settings window.")
@@ -147,11 +149,53 @@ CheckRuntimeMaintenanceComplete() {
             Sleep(50)
         }
         SetTimer(CheckRuntimeMaintenanceTimeout, 0)
-        FileAppend("PASS: resident runtime maintenance lifecycle`n", "*")
+        ; With no subsequent registrations, even the last disabled hotkey
+        ; would retain this generation if it still held its original action.
+        RabbitRuntimeLifetime.Watch(runtime_maintenance_application.runtime.context)
         runtime_maintenance_application.Shutdown()
+        RabbitRuntimeLifetime.AssertReleased()
+        FileAppend("PASS: resident runtime maintenance lifecycle`n", "*")
         ExitApp(0)
     } catch as err {
         ReportRuntimeMaintenanceFailure(err)
+    }
+}
+
+class RabbitRuntimeMaintenanceApplication extends RabbitApplication {
+    deployed := false
+
+    OnMaintenanceComplete(result, resumed) {
+        this.deployed := result = 0 && resumed
+        super.OnMaintenanceComplete(result, resumed)
+    }
+}
+
+class RabbitRuntimeLifetime {
+    static pending := Map()
+
+    static Watch(context) {
+        local name
+        for name in ["input", "runtime_state", "appearance", "candidate_box", "status_tip", "config"] {
+            context.%name%.test_lifetime := RabbitRuntimeLifetime(name)
+        }
+        context.appearance.style.test_lifetime := RabbitRuntimeLifetime("style")
+    }
+
+    static AssertReleased() {
+        local name
+        for name in this.pending {
+            throw Error("Stopped runtime still owns " . name)
+        }
+    }
+
+    __New(name) {
+        this.name := name
+        this.tracked := RabbitRuntimeLifetime.pending
+        this.tracked[name] := true
+    }
+
+    __Delete() {
+        this.tracked.Delete(this.name)
     }
 }
 

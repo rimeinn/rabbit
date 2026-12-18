@@ -23,6 +23,35 @@
 RunTest("themed status tip renders icons and text", TestStatusTipRendersContent.Bind())
 RunTest("vertical status tip keeps its icon upright", TestVerticalStatusTipRendersContent.Bind())
 RunTest("Start menu status tip stays outside the menu", TestStartMenuStatusTipPlacement.Bind())
+RunTest("status tip releases its pending hide timer", TestStatusTipTimerLifetime)
+RunTest("status tip failure before arming a timer destroys the window", TestStatusTipPartialCleanup)
+
+TestStatusTipPartialCleanup() {
+    local window := RabbitStatusTipGuiProbe()
+    AssertThrows(() => RabbitStatusTip(RabbitUIStyleSnapshot(), RabbitConfigSnapshot(),
+        (*) => 0, RabbitStatusTipLayeredWindowProbe, (*) => window), "An invalid renderer succeeded.")
+    AssertTrue(window.destroyed, "Renderer failure leaked the partial status window.")
+}
+
+TestStatusTipTimerLifetime() {
+    local style := RabbitUIStyleSnapshot(), config := RabbitConfigSnapshot(Map("show_tips_time", 10000))
+    local tip := RabbitStatusTipLifetimeProbe(style, config), hwnd := tip.gui.Hwnd
+    RabbitStatusTipLifetimeProbe.released := false
+    try {
+        tip.Show("中")
+        tip.Show("西")
+        AssertTrue(tip.visible && tip.hide_callback, "A visible status tip had no hide callback.")
+        tip.Hide()
+        AssertTrue(!tip.visible && !tip.hide_callback, "A hidden status tip retained its timer.")
+        tip.Show("中")
+    } finally {
+        tip.Dispose()
+    }
+    tip.Dispose()
+    AssertTrue(!DllCall("IsWindow", "Ptr", hwnd), "The disposed status tip window survived.")
+    tip := 0
+    AssertTrue(RabbitStatusTipLifetimeProbe.released, "The hide timer retained the disposed status tip.")
+}
 
 TestStatusTipRendersContent() {
     RabbitStatusTipLayeredWindowProbe.events := []
@@ -149,6 +178,15 @@ class RabbitStatusTipProbe extends RabbitStatusTip {
     }
 }
 
+class RabbitStatusTipLifetimeProbe extends RabbitStatusTipProbe {
+    static released := false
+
+    __Delete() {
+        super.__Delete()
+        RabbitStatusTipLifetimeProbe.released := true
+    }
+}
+
 class RabbitStartMenuStatusTipProbe extends RabbitStatusTipProbe {
     GetAnchor() {
         return {
@@ -253,6 +291,8 @@ class RabbitStatusTipLayeredWindowProbe {
 }
 
 class RabbitStatusTipGuiProbe {
+    destroyed := false
+
     __New() {
         this.Hwnd := 1
     }
@@ -266,5 +306,6 @@ class RabbitStatusTipGuiProbe {
     }
 
     Destroy() {
+        this.destroyed := true
     }
 }

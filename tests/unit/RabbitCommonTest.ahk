@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -13,6 +13,16 @@
 RunTest("misplaced configs receive timestamped backups", RabbitCommonMisplacedConfigBackupTest.Bind())
 RunTest("misplaced config backups never overwrite", RabbitCommonMisplacedConfigCollisionTest.Bind())
 RunTest("shared user directories retain their configs", RabbitCommonSharedUserDirectoryTest.Bind())
+RunTest("Rime log name outlives individual traits", TestRimeLogNameLifetime)
+
+TestRimeLogNameLifetime() {
+    local first := RabbitCreateTraits(), second := RabbitCreateTraits()
+    AssertTrue(first != second, "Runtime replacements shared mutable Rime traits.")
+    AssertEqual(first.num_get(RimeTraits.app_name_offset, "Ptr"), second.num_get(RimeTraits.app_name_offset, "Ptr"),
+        "Rime logging received a different name buffer after restart.")
+    first := 0
+    AssertEqual("rime.rabbit", second.app_name, "The process log name was lost.")
+}
 
 RabbitCommonMisplacedConfigBackupTest() {
     local root := RabbitCommonTestRoot("backup"), shared := root . "\shared", user := root . "\user"

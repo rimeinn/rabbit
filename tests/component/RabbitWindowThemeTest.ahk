@@ -16,6 +16,8 @@
  */
 
 #Include ..\support\RabbitTestCommon.ahk
+#Include ..\..\Lib\RabbitCommon.ahk
+#Include ..\..\Lib\RabbitUIStyle.ahk
 #Include ..\..\Lib\RabbitWindowTheme.ahk
 #Include ..\..\Lib\RabbitSettingsWindow.ahk
 
@@ -27,6 +29,49 @@ RunTest("combo box exposes its drop-down list", TestComboBoxExposesDropDownList.
 RunTest("dark combo box paints only its popup list", TestDarkComboBoxPaintsOnlyItsPopupList.Bind())
 RunTest("window theme preserves semantic text roles", TestWindowThemePreservesSemanticTextRoles.Bind())
 RunTest("window theme applies link colors", TestWindowThemeAppliesLinkColors.Bind())
+RunTest("runtime appearance subscriptions release their owner and can restart", TestAppearanceSubscriptionLifetime)
+
+TestAppearanceSubscriptionLifetime() {
+    local window := Gui(), controller := RabbitAppearanceSubscriptionProbe(0, 0, 0, false), message
+    RabbitAppearanceSubscriptionProbe.released := false
+    controller.target := window.Hwnd
+    try {
+        controller.Dispose()
+        AssertTrue(!controller.color_change_callback, "An unregistered controller retained its callback.")
+        Loop 2 {
+            controller.Register()
+            controller.Register()
+            controller.messages := 0
+            for message in [WM_SETTINGCHANGE, WM_DWMCOLORIZATIONCOLORCHANGED] {
+                DllCall("SendMessageW", "Ptr", window.Hwnd, "UInt", message, "UPtr", 0, "Ptr", 0, "Ptr")
+            }
+            AssertEqual(2, controller.messages, "Appearance subscription was missing or duplicated.")
+            controller.Dispose()
+            DllCall("SendMessageW", "Ptr", window.Hwnd, "UInt", WM_SETTINGCHANGE, "UPtr", 0, "Ptr", 0, "Ptr")
+            AssertEqual(2, controller.messages, "Disposed controller still received settings changes.")
+        }
+    } finally {
+        controller.Dispose()
+        window.Destroy()
+    }
+    controller := 0
+    AssertTrue(RabbitAppearanceSubscriptionProbe.released, "Appearance messages retained the controller.")
+}
+
+class RabbitAppearanceSubscriptionProbe extends RabbitAppearanceController {
+    static released := false
+    messages := 0
+
+    OnColorChange(w_param, l_param, message, hwnd) {
+        if hwnd = this.target {
+            this.messages++
+        }
+    }
+
+    __Delete() {
+        RabbitAppearanceSubscriptionProbe.released := true
+    }
+}
 
 TestLazySettingsTheme() {
     local window := RabbitSettingsWindow(, , , , , RabbitLazySettingsThemeProbe)

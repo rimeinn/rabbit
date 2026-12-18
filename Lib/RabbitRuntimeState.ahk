@@ -32,11 +32,10 @@ class RabbitRuntimeState {
         this.on_tray_icon_click := false
         this.tray_click_window := 0
         this.tray_click_process := ""
-        this.tray_click_timeout_callback := this.EndTrayIconClick.Bind(this)
+        this.tray_click_timeout_callback := 0
         this.active_win := ""
         this.active_window := 0
-        this.timer_callback := this.UpdateWinAscii.Bind(this)
-        this.timer_running := false
+        this.timer_callback := 0
         ; Last (process, ascii) pair the tray tip and icon were refreshed for.
         ; UpdateWinAscii runs on the runtime state timer (SetTimer without a
         ; period, i.e. the default 250 ms), so refreshing the tray on every
@@ -63,18 +62,17 @@ class RabbitRuntimeState {
     }
 
     StartTimer() {
-        if !this.config.global_ascii && !this.timer_running {
+        if !this.config.global_ascii && !this.timer_callback {
+            this.timer_callback := this.UpdateWinAscii.Bind(this)
             SetTimer(this.timer_callback)
-            this.timer_running := true
         }
     }
 
     Dispose() {
-        SetTimer(this.tray_click_timeout_callback, 0)
         this.EndTrayIconClick()
-        if this.timer_running {
+        if this.timer_callback {
             SetTimer(this.timer_callback, 0)
-            this.timer_running := false
+            this.timer_callback := 0
         }
     }
 
@@ -85,11 +83,17 @@ class RabbitRuntimeState {
         this.tray_click_window := this.active_window
         this.tray_click_process := this.active_win
         ; A mouse-up outside the notification area may not produce a callback.
+        if !this.tray_click_timeout_callback {
+            this.tray_click_timeout_callback := this.EndTrayIconClick.Bind(this)
+        }
         SetTimer(this.tray_click_timeout_callback, -5000)
     }
 
     EndTrayIconClick() {
-        SetTimer(this.tray_click_timeout_callback, 0)
+        if this.tray_click_timeout_callback {
+            SetTimer(this.tray_click_timeout_callback, 0)
+            this.tray_click_timeout_callback := 0
+        }
         this.on_tray_icon_click := false
         this.tray_click_window := 0
         this.tray_click_process := ""

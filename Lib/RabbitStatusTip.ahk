@@ -45,7 +45,7 @@ class RabbitStatusTip {
         this.visible := false
         this.disposed := false
         this.config := config
-        this.hide_callback := this.Hide.Bind(this)
+        this.hide_callback := 0
         try {
             ; WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST
             this.gui := gui_constructor.Call("-Caption -DPIScale +E0x80800A8")
@@ -67,7 +67,7 @@ class RabbitStatusTip {
         if this.disposed {
             return
         }
-        SetTimer(this.hide_callback, 0)
+        this.disposed := true
         this.Hide()
         this.layered_window := 0
         this.d2d := 0
@@ -75,7 +75,6 @@ class RabbitStatusTip {
             this.gui.Destroy()
             this.gui := 0
         }
-        this.disposed := true
     }
 
     UpdateStyle(style) {
@@ -148,12 +147,23 @@ class RabbitStatusTip {
             position.x,
             position.y
         )
-        SetTimer(this.hide_callback, 0)
+        if this.disposed {
+            return
+        }
+        if !this.hide_callback {
+            this.hide_callback := this.Hide.Bind(this)
+        } else {
+            SetTimer(this.hide_callback, 0)
+        }
         SetTimer(this.hide_callback, -this.config.show_tips_time)
     }
 
     Hide() {
-        if this.disposed || !this.visible {
+        if this.hide_callback {
+            SetTimer(this.hide_callback, 0)
+            this.hide_callback := 0
+        }
+        if !this.visible {
             return
         }
         this.gui.Hide()

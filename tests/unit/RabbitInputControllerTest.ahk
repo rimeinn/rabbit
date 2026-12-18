@@ -36,6 +36,7 @@ if A_Args.Length && A_Args[1] = "floating-preedit-placement" {
 }
 
 RunTest("input hotkey ownership", TestInputHotkeyOwnership.Bind())
+RunTest("removed shortcuts release the old input configuration", TestRemovedHotkeyReleasesConfig.Bind())
 RunTest("recordable suspend shortcuts match registration", TestRecordableSuspendHotkeys)
 RunTest("replacement input owner re-enables hotkeys", TestReplacementInputOwnerEnablesHotkeys.Bind())
 RunTest("configured input hotkey selection", TestConfiguredInputHotkeySelection.Bind())
@@ -138,6 +139,39 @@ TestInputHotkeyOwnership() {
     AssertEqual(0, input.registered_hotkeys.Length, "The input owner did not release its hotkeys.")
 }
 
+TestRemovedHotkeyReleasesConfig() {
+    local released := []
+    local first := RabbitHotKeyRegistrationProbe(RabbitConfigSnapshot(Map("suspend_hotkey", "Control+Alt+Space")))
+    first.config.test_lifetime := RabbitInputConfigLifetime(released)
+    first.RegisterHotKeys()
+    ; AutoHotkey retains the last action per variant, including disabled ones.
+    local actions := first.actions
+    AssertTrue(actions.Has("$^!Space"), "The old suspend shortcut was not registered.")
+    first.Dispose()
+    first := 0
+    AssertEqual(1, released.Length, "Disabled actions retained the old configuration.")
+
+    local replacement := RabbitHotKeyRegistrationProbe()
+    replacement.actions := actions
+    replacement.RegisterHotKeys()
+    try {
+        AssertTrue(!replacement.registered_hotkey_names.Has("$^!Space"), "The removed shortcut was re-enabled.")
+        AssertTrue(actions["$a"] != actions["$^!Space"], "Ordinary keys did not get a new action.")
+    } finally {
+        replacement.Dispose()
+    }
+}
+
+class RabbitInputConfigLifetime {
+    __New(released) {
+        this.released := released
+    }
+
+    __Delete() {
+        this.released.Push(true)
+    }
+}
+
 TestReplacementInputOwnerEnablesHotkeys() {
     local first := RabbitHotKeyRegistrationProbe()
     local replacement := RabbitHotKeyRegistrationProbe()
@@ -165,11 +199,15 @@ class RabbitHotKeyRegistrationProbe extends RabbitInputController {
         super.__New({}, 1, {}, config ? config : RabbitConfigSnapshot(), {}, {}, 0, RabbitPasswordFieldDetectorProbe(false))
         this.hotkey_options := []
         this.options_by_name := Map()
+        this.actions := Map()
     }
 
     ApplyHotKey(name, callback?, options := "") {
         this.hotkey_options.Push(options)
         this.options_by_name[name] := options
+        if IsSet(callback) {
+            this.actions[name] := callback
+        }
     }
 }
 

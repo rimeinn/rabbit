@@ -20,6 +20,37 @@
 #Include ..\..\Lib\RabbitRuntimeState.ahk
 
 RunTest("per-process ASCII mode restores presets and user choices", TestRuntimeProcessAscii.Bind())
+RunTest("runtime timers release their owner and can restart", TestRuntimeTimerLifetime)
+
+TestRuntimeTimerLifetime() {
+    local runtime := RabbitRuntimeTimerProbe(0, 0, RabbitConfigSnapshot())
+    RabbitRuntimeTimerProbe.released := false
+    runtime.Dispose()
+    Loop 2 {
+        try {
+            runtime.StartTimer()
+            runtime.StartTimer()
+            runtime.BeginTrayIconClick()
+            runtime.BeginTrayIconClick()
+            AssertTrue(runtime.timer_callback && runtime.tray_click_timeout_callback, "Runtime timers failed to start.")
+        } finally {
+            runtime.Dispose()
+        }
+        AssertTrue(!runtime.timer_callback && !runtime.tray_click_timeout_callback, "Runtime timers stayed active.")
+    }
+    runtime.EndTrayIconClick()
+    runtime.Dispose()
+    runtime := 0
+    AssertTrue(RabbitRuntimeTimerProbe.released, "A runtime timer retained its owner.")
+}
+
+class RabbitRuntimeTimerProbe extends RabbitRuntimeState {
+    static released := false
+
+    __Delete() {
+        RabbitRuntimeTimerProbe.released := true
+    }
+}
 
 TestRuntimeProcessAscii() {
     local rime := RabbitProcessAsciiRimeProbe()

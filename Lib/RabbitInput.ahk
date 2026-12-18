@@ -54,6 +54,7 @@ class RabbitInputController {
     static RESOURCE_SAMPLE_INTERVAL := 6000
     static EVENT_OBJECT_FOCUS := 0x8005
     static WINEVENT_OUTOFCONTEXT := 0x0000
+    static IGNORE_HOTKEY := (*) => 0
 
     __New(
         rime_api,
@@ -85,10 +86,8 @@ class RabbitInputController {
         this.candidate_viewport := RabbitCandidateViewport()
         this.composition_owner_hwnd := 0
         this.switcher_state := 0
-        this.focus_timer_callback := this.CheckCompositionFocus.Bind(this)
-        this.focus_timer_running := false
+        this.focus_timer_callback := 0
         this.disposed := false
-        this.focus_event_handler := this.OnFocusEvent.Bind(this)
         this.focus_event_callback := 0
         this.focus_event_hook := 0
         this.password_poll_ticks := 0
@@ -134,12 +133,11 @@ class RabbitInputController {
         ; example ascii_composer switches) rely on receiving the release event;
         ; without it a key that librime reports as handled on release would
         ; stay swallowed and never reach the application.
-        local unused_release := (*) => 0
         for key_map in [KeyDef.plain_keycode, KeyDef.other_keycode] {
             for key, _ in key_map {
                 this.RegisterTextHotKey(key, 0)
                 this.RegisterTextHotKey(key, up)
-                this.RegisterHotKey("$*" . key . " Up", unused_release)
+                this.RegisterHotKey("$*" . key . " Up", RabbitInputController.IGNORE_HOTKEY)
             }
         }
 
@@ -263,9 +261,9 @@ class RabbitInputController {
         return true
     }
 
-    ApplyHotKey(name, callback?, options := "") {
+    ApplyHotKey(name, callback, options := "") {
         if SubStr(name, 1, 2) != "$*" {
-            Hotkey(name, callback?, options)
+            Hotkey(name, callback, options)
             return
         }
         ; AutoHotkey pairs the wildcard release at key-down even when its
@@ -275,30 +273,31 @@ class RabbitInputController {
         ; release of a configured shortcut whose down event was suppressed.
         HotIfWinActive("ahk_id 0")
         try {
-            Hotkey(name, callback?, options)
+            Hotkey(name, callback, options)
         } finally {
             HotIfWinActive()
         }
     }
 
     StartFocusMonitor() {
-        if !this.focus_timer_running {
+        if !this.disposed && !this.focus_timer_callback {
             this.RegisterFocusEventHook()
             this.UpdatePasswordBypass()
-            SetTimer(
-                this.focus_timer_callback,
-                RabbitInputController.FOCUS_POLL_INTERVAL
-            )
-            this.focus_timer_running := true
+            ; UI Automation can dispatch a maintenance request during the focus query.
+            if !this.disposed {
+                this.focus_timer_callback := this.CheckCompositionFocus.Bind(this)
+                SetTimer(this.focus_timer_callback, RabbitInputController.FOCUS_POLL_INTERVAL)
+            }
         }
     }
 
     RegisterFocusEventHook() {
-        if !this.password_field_detector || this.focus_event_hook {
+        if this.disposed || !this.password_field_detector || this.focus_event_hook {
             return false
         }
 
-        this.focus_event_callback := CallbackCreate(this.focus_event_handler, , 7)
+        ; CallbackCreate retains the bound handler until CallbackFree.
+        this.focus_event_callback := CallbackCreate(this.OnFocusEvent.Bind(this), , 7)
         this.focus_event_hook := DllCall(
             "User32\SetWinEventHook",
             "UInt",
@@ -375,14 +374,16 @@ class RabbitInputController {
             return
         }
         this.disposed := true
-        if this.focus_timer_running {
+        if this.focus_timer_callback {
             SetTimer(this.focus_timer_callback, 0)
-            this.focus_timer_running := false
+            this.focus_timer_callback := 0
         }
         this.UnregisterFocusEventHook()
+        ; Off alone keeps the bound action alive, even for shortcuts that
+        ; disappear from the next configuration. Replace it on the same variant.
         for name in this.registered_hotkeys {
             try {
-                this.ApplyHotKey(name, , "Off")
+                this.ApplyHotKey(name, RabbitInputController.IGNORE_HOTKEY, "Off")
             }
         }
         this.registered_hotkeys := []

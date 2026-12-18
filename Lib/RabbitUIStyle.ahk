@@ -39,26 +39,31 @@ class RabbitAppearanceController {
         this.style := style
         this.dark_mode := dark_mode
         this.status_tip := status_tip
-        this.color_change_callback := this.OnColorChange.Bind(this)
-        this.registered := false
+        this.color_change_callback := 0
     }
 
     Register() {
-        if this.registered {
+        if this.color_change_callback {
             return
         }
-        OnMessage(WM_SETTINGCHANGE, this.color_change_callback)
-        OnMessage(WM_DWMCOLORIZATIONCOLORCHANGED, this.color_change_callback)
-        this.registered := true
+        local callback := this.OnColorChange.Bind(this)
+        OnMessage(WM_SETTINGCHANGE, callback)
+        try {
+            OnMessage(WM_DWMCOLORIZATIONCOLORCHANGED, callback)
+        } catch {
+            OnMessage(WM_SETTINGCHANGE, callback, 0)
+            throw
+        }
+        this.color_change_callback := callback
     }
 
     Dispose() {
-        if !this.registered {
+        if !this.color_change_callback {
             return
         }
         OnMessage(WM_SETTINGCHANGE, this.color_change_callback, 0)
         OnMessage(WM_DWMCOLORIZATIONCOLORCHANGED, this.color_change_callback, 0)
-        this.registered := false
+        this.color_change_callback := 0
     }
 
     OnColorChange(wParam, lParam, msg, hWnd) {
