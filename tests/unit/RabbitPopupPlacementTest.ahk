@@ -36,6 +36,86 @@ RunTest("Start popup side placement grows upward near the bottom", TestStartSide
 RunTest("Start popup ignores a caret outside the menu", TestStartPlacementIgnoresOutsideCaret.Bind())
 RunTest("Start popup rejects a full-work-area host", TestStartPlacementRejectsFullWorkAreaHost.Bind())
 RunTest("Start anchor queries the caret only for a usable surface", TestActiveStartMenuAnchor.Bind())
+RunTest("Start popups follow the mobile companion as it toggles", TestStartCompanionToggle.Bind())
+RunTest("Start popups skip a crowded companion side", TestStartCompanionSkipsCrowdedSide.Bind())
+RunTest("Start ignores unrelated windows and full-area hosts", TestStartCompanionRejection.Bind())
+
+TestStartCompanionToggle() {
+    local probe := RabbitStartCompanionProbe
+    local menu := Rect(0, 987, 1073, 2100)
+    local monitor_info := { work: Rect(0, 0, 3840, 2100) }
+    local anchor, position, panel
+    try {
+        for panel in [Rect(1059, 1001, 1426, 2086), Rect(1080, 1001, 1501, 2086)] {
+            probe.surface := panel
+            anchor := probe.GetStartMenuBounds(0, menu, monitor_info)
+            position := probe.PlaceOutsideRect(anchor, 382, 77, monitor_info)
+            AssertEqual(panel.right + probe.GAP, position.x, "The popup did not clear the visible companion.")
+            AssertEqual(menu.top, position.y, "The companion moved the popup vertically.")
+        }
+        probe.surface := 0
+        anchor := probe.GetStartMenuBounds(0, menu, monitor_info)
+        AssertEqual(1073, anchor.right, "A closed companion kept its space.")
+    } finally {
+        probe.surface := 0
+    }
+}
+
+TestStartCompanionSkipsCrowdedSide() {
+    local probe := RabbitStartCompanionProbe
+    local menu := Rect(-1030, 30, -380, 760)
+    local monitor_info := { work: Rect(-1280, 0, 0, 800) }
+    local caret := { x: -400, y: 150, w: 2, h: 20 }
+    local anchor, position
+    try {
+        probe.surface := Rect(-370, 30, -90, 760)
+        anchor := probe.GetStartMenuBounds(0, menu, monitor_info)
+        AssertEqual(-90, anchor.right, "The companion boundary on the left monitor was incorrect.")
+        position := probe.PlaceOutsideRect(anchor, 200, 80, monitor_info, caret)
+        AssertEqual("left", position.side, "The popup used the occupied right side of Start.")
+        AssertEqual(caret.y, position.y, "The popup lost caret alignment on the opposite side.")
+        probe.surface.right := monitor_info.work.right
+        anchor := probe.GetStartMenuBounds(0, menu, monitor_info)
+        AssertEqual(0, anchor.right, "A companion reaching the monitor edge was mistaken for a full-screen host.")
+    } finally {
+        probe.surface := 0
+    }
+}
+
+TestStartCompanionRejection() {
+    local probe := RabbitStartCompanionProbe
+    local menu := Rect(0, 100, 800, 900)
+    local monitor_info := { work: Rect(0, 0, 1600, 900) }
+    local surface
+    try {
+        for surface in [monitor_info.work, Rect(810, 300, 1100, 700), Rect(810, 100, 1100, 650)] {
+            probe.surface := surface
+            AssertTrue(probe.GetStartMenuBounds(0, menu, monitor_info) == menu,
+                "A full-screen host or short flyout displaced the popup.")
+        }
+        probe.surface := Rect(810, 100, 1100, 900)
+        probe.is_start := false
+        AssertTrue(probe.GetStartMenuBounds(0, menu, monitor_info) == menu,
+            "An unrelated window beside Start displaced the popup.")
+    } finally {
+        probe.surface := 0
+        probe.is_start := true
+    }
+}
+
+class RabbitStartCompanionProbe extends RabbitPopupPlacement {
+    static surface := 0
+    static is_start := true
+
+    static WindowAtPoint(x, y) {
+        local panel := this.surface
+        return panel && x >= panel.left && x < panel.right && y >= panel.top && y < panel.bottom ? 1 : 0
+    }
+
+    static IsStartCompanionHost(hwnd) {
+        return this.is_start
+    }
+}
 
 TestActiveStartMenuAnchor() {
     local probe := RabbitStartMenuPlacementProbe

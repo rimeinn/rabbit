@@ -22,6 +22,8 @@
 class RabbitPopupPlacement {
     static GAP := 4
     static DWMWA_EXTENDED_FRAME_BOUNDS := 9
+    static GA_ROOT := 2
+    static START_COMPANION_PROBE_DIP := 32
 
     static GetVisibleWindowBounds(hwnd) {
         local bounds := Rect()
@@ -49,7 +51,7 @@ class RabbitPopupPlacement {
 
     static GetActiveStartMenuInfo() {
         local start_menu := DllCall("GetForegroundWindow", "Ptr")
-        local process_name, hmon, monitor_info, anchor_rect
+        local process_name, hmon, monitor_info, anchor_rect, usable
         if !start_menu {
             return 0
         }
@@ -71,11 +73,15 @@ class RabbitPopupPlacement {
             return 0
         }
         anchor_rect := this.GetVisibleWindowBounds(start_menu)
+        usable := this.IsUsableAnchorRect(anchor_rect, monitor_info)
+        if usable {
+            anchor_rect := this.GetStartMenuBounds(start_menu, anchor_rect, monitor_info)
+        }
         return {
             hwnd: start_menu,
             anchor_rect: anchor_rect,
             monitor_info: monitor_info,
-            usable: this.IsUsableAnchorRect(anchor_rect, monitor_info)
+            usable: usable
         }
     }
 
@@ -97,6 +103,60 @@ class RabbitPopupPlacement {
             caret := { x: x, y: y, w: w, h: h }
         }
         return { mode: "start_menu", anchor_rect: info.anchor_rect, caret: caret, monitor_info: info.monitor_info }
+    }
+
+    static GetStartMenuBounds(hwnd, menu, monitor_info) {
+        local work := monitor_info.work
+        local dpi := 0
+        try {
+            dpi := DllCall("GetDpiForWindow", "Ptr", hwnd, "UInt")
+        }
+        ; Step past the frame gap and rounded corners without assuming a panel width.
+        local inset := Ceil(this.START_COMPANION_PROBE_DIP * (dpi ? dpi : A_ScreenDPI) / 96)
+        local x := menu.right + inset
+        local y := (menu.top + menu.bottom) // 2
+        local host, mid, right := work.right
+        if x >= right || y < work.top || y >= work.bottom || menu.bottom - menu.top <= 2 * inset {
+            return menu
+        }
+        host := this.WindowAtPoint(x, y)
+        if !host || !this.IsStartCompanionHost(host)
+            || this.WindowAtPoint(x, menu.top + inset) != host
+            || this.WindowAtPoint(x, menu.bottom - inset) != host {
+            return menu
+        }
+
+        ; During the opening animation the host can intercept the entire work area.
+        if this.WindowAtPoint(right - 1, y) = host && this.WindowAtPoint(work.left, work.top) = host {
+            return menu
+        }
+        ; Search owns the foreground HWND while Start draws the companion in a
+        ; work-area-sized CoreWindow. Find its first non-hit pixel along the middle row.
+        while right - x > 1 {
+            mid := x + (right - x) // 2
+            if this.WindowAtPoint(mid, y) = host {
+                x := mid
+            } else {
+                right := mid
+            }
+        }
+        return Rect(menu.left, menu.top, right, menu.bottom)
+    }
+
+    static WindowAtPoint(x, y) {
+        local point := (x & 0xFFFFFFFF) | (y << 32)
+        local hit := DllCall("WindowFromPoint", "Int64", point, "Ptr")
+        return hit ? DllCall("GetAncestor", "Ptr", hit, "UInt", this.GA_ROOT, "Ptr") : 0
+    }
+
+    static IsStartCompanionHost(hwnd) {
+        try {
+            return WinGetClass(hwnd) == "Windows.UI.Core.CoreWindow"
+                && WinGetProcessName(hwnd) = "StartMenuExperienceHost.exe"
+        } catch TargetError, OSError {
+            ; Start can close or hand off to Search during the query.
+            return false
+        }
     }
 
     static IsUsableAnchorRect(anchor, monitor_info) {
