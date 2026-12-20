@@ -104,16 +104,16 @@ TestSettingsStartupFirstShow() {
 CheckNavigationWork(window) {
     local layouts := 0, visibility_writes := 0
     local layout := window.LayoutSharedControls, set_visible := window.appearance_page.SetVisible
-    window.SelectPage(4)
+    window.SelectPage(5)
     window.DefineProp("LayoutSharedControls", {Call: CountLayout})
     window.appearance_page.DefineProp("SetVisible", {Call: CountVisibility})
     try {
         window.SelectPage(6)
         window.SelectPage(6)
-        window.SelectPage(4)
+        window.SelectPage(5)
         AssertEqual(0, layouts, "Equal-height navigation moved shared controls.")
         AssertEqual(0, visibility_writes, "Navigation updated an unrelated hidden page.")
-        AssertTrue(window.application_page.process.Visible && !window.maintenance_group.Visible,
+        AssertTrue(window.dictionary_page.list.Visible && !window.maintenance_group.Visible,
             "Navigation left the previous page visible.")
     } finally {
         window.DeleteProp("LayoutSharedControls")
@@ -137,9 +137,9 @@ MeasureSettingsNavigation(window) {
     for tab in [2, 3, 4, 1] {
         window.appearance_page.SelectTab(tab)
     }
-    window.SelectPage(4)
+    window.SelectPage(5)
     RabbitPerformance.Measure("settings_equal_height_roundtrip", SwitchCompactPages.Bind(window), 30, 2)
-    AssertTrue(window.selected_page = 4 && window.application_page.process.Visible,
+    AssertTrue(window.selected_page = 5 && window.dictionary_page.list.Visible,
         "Navigation timed a hidden or incorrect destination.")
     window.SelectPage(2)
     RabbitPerformance.Measure("settings_switcher_reselect", window.SelectPage.Bind(window, 2), 30, 2)
@@ -147,7 +147,7 @@ MeasureSettingsNavigation(window) {
 
 SwitchCompactPages(window) {
     window.SelectPage(6)
-    window.SelectPage(4)
+    window.SelectPage(5)
 }
 
 ExerciseLazySettingsPages(window) {

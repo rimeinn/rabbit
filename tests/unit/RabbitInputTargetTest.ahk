@@ -161,9 +161,11 @@ TestExplorerXamlEditor() {
     local target := RabbitExplorerXamlTargetProbe
     local editor := 0
     local force_direct := true
+    local process_name
     target.focused_editor := {}
-    AssertEqual(RabbitInputTarget.YES, target.Classify(100, &editor, &force_direct),
+    AssertEqual(RabbitInputTarget.YES, target.Classify(100, &editor, &force_direct, &process_name),
         "The focused Explorer XAML editor was not classified as text.")
+    AssertEqual("explorer.exe", process_name, "Classification did not return the focused process.")
     AssertTrue(editor == target.focused_editor, "The Explorer editor was not returned for placement.")
     AssertTrue(!force_direct, "An Explorer editor selected the MyGo commit method.")
 
@@ -171,6 +173,8 @@ TestExplorerXamlEditor() {
     AssertEqual(RabbitInputTarget.UNKNOWN, target.Classify(100, &editor, &force_direct),
         "An unconfirmed Explorer XAML editor did not retain its fallback classification.")
     AssertTrue(!editor, "An unconfirmed Explorer target returned an editor for placement.")
+    RabbitInputTarget.Classify(0, &editor, &force_direct, &process_name)
+    AssertEqual("", process_name, "A missing window retained the previous process.")
 }
 
 class RabbitExplorerXamlTargetProbe extends RabbitInputTarget {

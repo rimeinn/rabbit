@@ -49,15 +49,17 @@ class RabbitInputTarget {
     static native_list_view_detector := RabbitNativeListViewDetector()
     static mygo_combo := 0
 
-    static Classify(foreground_hwnd, &editor := 0, &force_direct := false) {
+    static Classify(foreground_hwnd, &editor := 0, &force_direct := false, &process_name := "") {
         local result, is_wpf, mygo_hwnd, is_explorer_xaml
         editor := 0
         force_direct := false
         if !(descriptor := this.Describe(foreground_hwnd)) {
+            process_name := ""
             this.native_list_view_detector.Reset()
             this.mygo_combo := 0
             return this.UNKNOWN
         }
+        process_name := descriptor.process_name
         is_wpf := this.IsWpfWindow(descriptor)
         mygo_hwnd := this.IsMyGoSurface(descriptor) ? descriptor.focus_hwnd : 0
         is_explorer_xaml := this.IsExplorerXamlHost(descriptor)

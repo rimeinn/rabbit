@@ -20,20 +20,22 @@
 #Include ..\..\Lib\RabbitConfigSnapshot.ahk
 
 RunTest("config snapshot collection boundaries", TestConfigSnapshotCollections.Bind())
+RunTest("clipboard thresholds inherit independently of ASCII presets", TestClipboardThresholds)
 RunTest("caret hook defaults to disabled", TestCaretHookDefaults.Bind())
 RunTest("password field bypass defaults to enabled", TestPasswordFieldBypassDefaults.Bind())
 
 TestConfigSnapshotCollections() {
-    local process_modes := Map("code.exe", true)
+    local rules := Map("code.exe", Map("ascii_mode", true, "send_by_clipboard_length", 0))
     local schema_icons := Map("rabbit", "rabbit.ico")
     local values := Map(
         "suspend_hotkey", "Control+Alt+space",
-        "preset_process_ascii", process_modes,
+        "app_options", rules,
         "schema_icon", schema_icons
     )
     local config := RabbitConfigSnapshot(values)
 
-    process_modes["code.exe"] := false
+    rules["code.exe"]["ascii_mode"] := false
+    rules["code.exe"]["send_by_clipboard_length"] := 10
     schema_icons["rabbit"] := "mutated.ico"
     values["suspend_hotkey"] := "Shift"
     AssertEqual(
@@ -45,6 +47,7 @@ TestConfigSnapshotCollections() {
         config.GetPresetProcessAscii("code.exe"),
         "The config snapshot retained its process-mode Map."
     )
+    AssertEqual(0, config.GetClipboardThreshold("code.exe"), "The clipboard override was not copied.")
     AssertTrue(
         config.TryGetSchemaIcon("rabbit", &icon_path) && icon_path = "rabbit.ico",
         "The config snapshot retained its schema-icon Map."
@@ -54,6 +57,22 @@ TestConfigSnapshotCollections() {
         !config.GetPresetProcessAscii(""),
         "An unconfigured process did not default to Chinese input."
     )
+}
+
+TestClipboardThresholds() {
+    local config := RabbitConfigSnapshot(Map(
+        "send_by_clipboard_length", 5,
+        "app_options", Map(
+            "terminal.exe", Map("ascii_mode", true),
+            "editor.exe", Map("send_by_clipboard_length", -2)
+        )
+    ))
+    AssertEqual(8, RabbitConfigSnapshot().GetClipboardThreshold(""), "The default threshold changed.")
+    AssertEqual(5, config.GetClipboardThreshold(""), "A missing process did not inherit the global threshold.")
+    AssertEqual(5, config.GetClipboardThreshold("other.exe"), "An unknown process did not inherit the threshold.")
+    AssertEqual(5, config.GetClipboardThreshold("terminal.exe"), "An ASCII-only rule changed the threshold.")
+    AssertEqual(-2, config.GetClipboardThreshold("editor.exe"), "A negative override was lost.")
+    AssertTrue(!config.GetPresetProcessAscii("editor.exe"), "A clipboard-only rule enabled ASCII mode.")
 }
 
 TestCaretHookDefaults() {

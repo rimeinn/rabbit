@@ -16,6 +16,7 @@
  *
  */
 
+#Include RabbitClipboardSettings.ahk
 #Include RabbitConfigToolTip.ahk
 #Include RabbitConfigValue.ahk
 #Include RabbitHotkeyRecorder.ahk
@@ -109,7 +110,7 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
         this.clipboard_mode_label := this.owner.AddText("x260 y302 w96 h22 Hidden", RabbitI18n.Text("controls.clipboard"))
         this.clipboard_mode := this.owner.AddDropDownList(
             "x358 y298 w164 Choose3 Hidden",
-            [RabbitI18n.Text("controls.clipboard_never"), RabbitI18n.Text("controls.clipboard_always"), RabbitI18n.Text("controls.clipboard_threshold")]
+            RabbitClipboardSettings.Choices()
         )
         this.clipboard_mode.OnEvent("Change", (*) => this.OnClipboardModeChanged())
         this.clipboard_length_label := this.owner.AddText("x536 y302 w110 h22 Hidden",
@@ -508,11 +509,7 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
             this.show_tips.Value := this.model.show_tips
             this.show_tips_time.Value := this.model.show_tips_time
             this.suspend_hotkey.Value := this.model.suspend_hotkey
-            this.clipboard_mode.Choose(
-                this.model.send_by_clipboard_length < 0
-                    ? 1
-                    : this.model.send_by_clipboard_length = 0 ? 2 : 3
-            )
+            this.clipboard_mode.Choose(RabbitClipboardSettings.Mode(this.model.send_by_clipboard_length))
             this.clipboard_length.Value := this.model.send_by_clipboard_length > 0
                 ? this.model.send_by_clipboard_length
                 : 8
@@ -571,6 +568,10 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
     OnClipboardModeChanged() {
         this.UpdateClipboardControls()
         this.OnBehaviorChanged()
+    }
+
+    ClipboardLength() {
+        return RabbitClipboardSettings.Read(this.clipboard_mode.Value, this.clipboard_length.Value)
     }
 
     UpdateClipboardControls() {
@@ -683,7 +684,7 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
         local page_size := Trim(this.menu_page_size.Value)
         local alternative_select_keys := this.menu_alternative_select_keys.Value
         local show_tips_time := Trim(this.show_tips_time.Value)
-        local clipboard_length := Trim(this.clipboard_length.Value)
+        local clipboard_length
         local digit_separators := Trim(this.punctuator_digit_separators.Value)
         if !RegExMatch(show_tips_time, "^\d+$") || Number(show_tips_time) > 2147483647 {
             throw ValueError(RabbitI18n.Text("controls.tip_duration_invalid"))
@@ -694,12 +695,7 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
         if !RegExMatch(page_size, "^\d+$") || Number(page_size) < 1 || Number(page_size) > 10 {
             throw ValueError(RabbitI18n.Text("controls.page_size_invalid"))
         }
-        if this.clipboard_mode.Value = 3
-            && (!RegExMatch(clipboard_length, "^\d+$")
-                || Number(clipboard_length) < 1
-                || Number(clipboard_length) > 2147483647) {
-            throw ValueError(RabbitI18n.Text("controls.clipboard_invalid"))
-        }
+        clipboard_length := this.ClipboardLength()
         RabbitPunctuatorMap.ValidateDigitSeparators(digit_separators)
         RabbitMenuSettings.ValidateAlternativeSelectKeys(alternative_select_keys)
         local switch_key := Map()
@@ -711,9 +707,7 @@ class RabbitBehaviorSettingsPage extends RabbitModelSettingsPage {
             show_tips: !!this.show_tips.Value,
             show_tips_time: Number(show_tips_time),
             suspend_hotkey: Trim(this.suspend_hotkey.Value),
-            send_by_clipboard_length: this.clipboard_mode.Value = 1
-                ? -1
-                : this.clipboard_mode.Value = 2 ? 0 : Number(clipboard_length),
+            send_by_clipboard_length: clipboard_length,
             global_ascii: !!this.global_ascii.Value,
             fix_candidate_box: !!this.fix_candidate_box.Value,
             bypass_password_fields: !!this.bypass_password_fields.Value,

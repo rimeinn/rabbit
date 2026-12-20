@@ -30,6 +30,7 @@
 
 RunTest("switcher settings persist through generic customization", TestSwitcherHotkeyPersistence.Bind())
 RunTest("shared rabbit settings preserve earlier saves", TestSharedRabbitSettingsPersistence.Bind())
+RunTest("application overrides persist independently", TestApplicationRulePersistence.Bind())
 RunTest("schema lists replace incremental custom patches", TestSchemaListPersistence.Bind())
 RunTest("generic schema settings fallback loads a real schema", TestSchemaFallbackLoad.Bind())
 ExitApp()
@@ -186,7 +187,7 @@ TestSharedRabbitSettingsPersistence() {
         AssertTrue(
             application.Save(Map(
                 "rabbit-settings-test.exe",
-                { reset: false, ascii_mode: true }
+                Map("ascii_mode", true)
             )),
             "The integration test could not save application settings."
         )
@@ -233,6 +234,81 @@ TestSharedRabbitSettingsPersistence() {
         if DirExist(test_dir) {
             DirDelete(test_dir, true)
         }
+    }
+}
+
+TestApplicationRulePersistence() {
+    local model := 0, rime := 0, saved
+    local test_dir := RabbitSettingsPersistenceTestDirectory("application")
+    local path := test_dir . "\rabbit.custom.yaml"
+    try {
+        FileAppend(
+            "patch:`n  send_by_clipboard_length: 6`n"
+                . "  app_options/Editor.exe/ascii_mode: false`n"
+                . "  app_options/Reader.exe/send_by_clipboard_length: 4`n"
+                . "  app_options/reader.exe/send_by_clipboard_length: 7`n"
+                . "  app_options/Editor.exe/other_option: keep`n",
+            path, "UTF-8"
+        )
+        rime := RabbitSettingsPersistenceRime(test_dir)
+        AssertTrue(rime.deploy_config_file("rabbit.yaml", "config_version"), "Application test deployment failed.")
+        local modified := FileGetTime(path)
+        model := RabbitApplicationSettingsModel(RimeLeversApi(rime), rime)
+        AssertEqual(6, model.send_by_clipboard_length, "The model lost the global clipboard threshold.")
+        AssertEqual(7, model.rules["reader.exe"]["send_by_clipboard_length"], "The lowercase value should win.")
+        AssertTrue(model.Save(Map(
+            "editor.exe", Map("send_by_clipboard_length", 0),
+            "reader.exe", Map("send_by_clipboard_length", ""),
+            "clipboard-only.exe", Map("send_by_clipboard_length", -1),
+            "threshold.exe", Map("send_by_clipboard_length", 3)
+        )), "The model failed to save application clipboard settings.")
+        ReloadApplicationRules()
+        AssertTrue(!model.rules.Has("reader.exe"), "Resetting a case variant revealed a shadowed threshold.")
+        AssertEqual(0, model.rules["editor.exe"]["send_by_clipboard_length"], "Always paste did not persist.")
+        AssertTrue(!model.rules["editor.exe"]["ascii_mode"], "Changing the threshold lost the Chinese preset.")
+        AssertEqual(-1, model.rules["clipboard-only.exe"]["send_by_clipboard_length"], "Never paste did not persist.")
+        AssertTrue(!model.rules["clipboard-only.exe"].Has("ascii_mode"), "A clipboard-only rule gained a preset.")
+
+        AssertTrue(model.Save(Map(
+            "editor.exe", Map("send_by_clipboard_length", ""),
+            "clipboard-only.exe", Map("ascii_mode", true)
+        )), "The model failed to update individual application fields.")
+        ReloadApplicationRules()
+        AssertTrue(!model.rules["editor.exe"].Has("send_by_clipboard_length"), "The clipboard reset did not persist.")
+        AssertTrue(!model.rules["editor.exe"]["ascii_mode"], "The clipboard reset removed its sibling preset.")
+        AssertTrue(model.rules["clipboard-only.exe"]["ascii_mode"], "The new English preset did not persist.")
+        AssertEqual(-1, model.rules["clipboard-only.exe"]["send_by_clipboard_length"], "The preset lost its sibling.")
+
+        AssertTrue(model.Save(Map("clipboard-only.exe", Map("ascii_mode", ""))), "The mode reset failed.")
+        ReloadApplicationRules()
+        AssertTrue(!model.rules["clipboard-only.exe"].Has("ascii_mode"), "The mode reset did not persist.")
+        AssertEqual(-1, model.rules["clipboard-only.exe"]["send_by_clipboard_length"],
+            "The mode reset removed the clipboard override.")
+        AssertEqual(3, model.rules["threshold.exe"]["send_by_clipboard_length"],
+            "Editing other applications changed the positive threshold.")
+        AssertEqual(6, model.send_by_clipboard_length, "An application rule changed the global clipboard threshold.")
+        saved := FileRead(path, "UTF-8")
+        AssertTrue(InStr(saved, "app_options/Editor.exe/other_option", true), "An unrelated app option was removed.")
+        AssertTrue(!InStr(saved, "app_options/Editor.exe/send_by_clipboard_length"), "The reset left its patch key.")
+    } finally {
+        if model {
+            model.Dispose()
+        }
+        if rime {
+            rime.finalize()
+        }
+        if DirExist(test_dir) {
+            DirDelete(test_dir, true)
+        }
+    }
+
+    ReloadApplicationRules() {
+        ; librime records dependency timestamps in whole seconds. Distinguish these
+        ; rapid saves without sleeping or relying on the wall clock to advance.
+        modified := DateAdd(modified, 2, "Seconds")
+        FileSetTime(modified, path)
+        AssertTrue(rime.deploy_config_file("rabbit.yaml", "config_version"), "Application redeployment failed.")
+        AssertTrue(model.Load(), "The application model failed to reload the deployed settings.")
     }
 }
 

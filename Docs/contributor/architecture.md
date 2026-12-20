@@ -104,7 +104,7 @@ Rabbit.ahk
 | 输入方案、切换菜单与方案编辑 | `RabbitSwitcherSettingsPage` | `RabbitSwitcherSettingsModel`、`RabbitSchemaSettingsModel` |
 | 下载器连接选项 | `RabbitRimeDepotSettingsTab` | `RabbitRimeDepotSettings`。独立下载窗口通过已接受的快照读取配置 |
 | 按键、候选菜单与识别规则 | `RabbitBehaviorSettingsPage` | `RabbitBehaviorSettingsModel` 和对应字段类型 |
-| 按应用切换中英文 | `RabbitApplicationSettingsPage` | `RabbitApplicationSettingsModel`、`RabbitApplicationAsciiRules` |
+| 按应用设置默认输入状态和剪贴板上屏阈值 | `RabbitApplicationSettingsPage` | `RabbitApplicationSettingsModel`、`RabbitApplicationRules` |
 | 用户词典操作 | `RabbitDictionarySettingsPage` | `RabbitDictionarySettingsModel`。通过维护任务执行，独立于设置保存 |
 
 `ApplyAllPendingSettings` 先检查所有待保存模型。页面的 `PrepareSave` 返回本批要写入的值并声明部署范围。窗口按导航顺序调用 `Save`，最后写入下载选项，汇总为一次部署。`AcceptSave` 清除本批草稿，返回值表示同步宿主是否还要调用 `Reload`。异步宿主提交成功后保留待激活计划，维护完成时重新绑定模型。跨文件写入无法原子回滚，写入失败时必须保留草稿以便重试。

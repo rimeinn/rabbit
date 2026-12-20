@@ -27,13 +27,26 @@ class RabbitConfigSnapshot {
         this.bypass_password_fields := this.GetValue(values, "bypass_password_fields", true)
         this.send_by_clipboard_length := this.GetValue(values, "send_by_clipboard_length", 8)
         this.input_hotkeys := this.GetValue(values, "input_hotkeys", 0)
-        this._preset_process_ascii := this.CopyMap(
-            this.GetValue(values, "preset_process_ascii", Map()))
+        this._preset_process_ascii := Map()
+        this._process_clipboard_lengths := Map()
+        local process_name, options
+        for process_name, options in this.GetValue(values, "app_options", Map()) {
+            if options.Has("ascii_mode") {
+                this._preset_process_ascii[process_name] := options["ascii_mode"]
+            }
+            if options.Has("send_by_clipboard_length") {
+                this._process_clipboard_lengths[process_name] := options["send_by_clipboard_length"]
+            }
+        }
         this._schema_icon := this.CopyMap(this.GetValue(values, "schema_icon", Map()))
     }
 
     GetPresetProcessAscii(process_name) {
         return this._preset_process_ascii.Get(process_name, false)
+    }
+
+    GetClipboardThreshold(process_name) {
+        return this._process_clipboard_lengths.Get(process_name, this.send_by_clipboard_length)
     }
 
     TryGetSchemaIcon(schema_id, &icon_path) {

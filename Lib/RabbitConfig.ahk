@@ -16,7 +16,7 @@
  *
  */
 
-#Include RabbitApplicationAsciiRules.ahk
+#Include RabbitApplicationRules.ahk
 #Include RabbitCommon.ahk
 #Include RabbitConfigSnapshot.ahk
 #Include RabbitFileField.ahk
@@ -54,15 +54,12 @@ class RabbitConfigLoader {
                 }
             }
             if rime_api.config_test_get_int(config, "send_by_clipboard_length", &result) {
-                ; 0: always send by clipboard
-                ; >0: send by clipboard if length >= value
-                ; <0: never send by clipboard (65535 is large enough for candidates)
-                values["send_by_clipboard_length"] := result >= 0 ? result : 65535
+                values["send_by_clipboard_length"] := result
             }
             if rime_api.config_test_get_bool(config, "global_ascii", &result) {
                 values["global_ascii"] := !!result
             }
-            values["preset_process_ascii"] := RabbitApplicationAsciiRules.Read(rime_api, config)
+            values["app_options"] := RabbitApplicationRules.Read(rime_api, config)
             if rime_api.config_test_get_bool(config, "fix_candidate_box", &result) {
                 values["fix_candidate_box"] := !!result
             }

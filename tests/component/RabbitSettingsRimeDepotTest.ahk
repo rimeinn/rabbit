@@ -684,6 +684,7 @@ class RabbitSettingsRimeDepotSwitcherProbe {
 
 class RabbitSettingsRimeDepotApplicationProbe {
     rules := Map()
+    send_by_clipboard_length := 8
     load_ok := true
 
     Load() {

@@ -15,7 +15,26 @@
 | `bypass_password_fields` | `true` | 密码输入框绕过 Rime |
 | `send_by_clipboard_length` | `8` | 长度达到阈值时通过剪贴板上屏 |
 
-`send_by_clipboard_length` 的特殊值为：`0` 表示始终使用剪贴板，负数表示不使用剪贴板，正数表示达到指定长度后使用。
+`send_by_clipboard_length` 设为 `0` 时始终使用剪贴板，负数表示从不使用，正整数表示单次提交的文字长度达到该值时使用。
+
+## 应用适配
+
+`app_options` 按进程文件名匹配应用，忽略大小写。手写配置时建议统一使用小写。每个程序可独立设置以下两项。
+
+| 路径 | 说明 |
+| --- | --- |
+| `app_options/<程序名>/ascii_mode` | `true` 预设英文，`false` 预设中文。启用 `global_ascii` 后忽略此项 |
+| `app_options/<程序名>/send_by_clipboard_length` | 取值与根级同名字段相同。未指定时跟随全局阈值，不受 `global_ascii` 影响 |
+
+例如，在 `rabbit.custom.yaml` 的 `patch` 中加入下面一项并重新部署，微信就会始终使用剪贴板上屏。
+这项设置保留微信原有的输入状态规则，也不影响其他程序。
+
+```yaml
+patch:
+  "app_options/weixin.exe/send_by_clipboard_length": 0
+```
+
+MyGo 编辑框和需要逐字输入以定位项目的列表等控件仍优先直接上屏，忽略应用和全局剪贴板阈值。
 
 ## 外观设置
 

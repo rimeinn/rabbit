@@ -406,7 +406,7 @@ class RabbitInputController {
     ProcessKey(key, mask, pass_through := false, this_hotkey := "", requires_text_target := false) {
         local caps, previous, current, processed, commit
         local candidate_revision, foreground_hwnd, hide_candidate := false
-        local input_target, editor := 0, force_direct := false
+        local input_target, editor := 0, force_direct := false, process_name := ""
         local code := KeyDef.GetKeyCode(key)
         local previous_critical, rime_mask, commit_text := ""
         if !code || this.disposed || this.input_suspension.recording {
@@ -421,7 +421,7 @@ class RabbitInputController {
             try {
                 suspension.classifying_down := paired_down ? key : ""
                 foreground_hwnd := this.GetForegroundWindow()
-                input_target := this.input_target.Classify(foreground_hwnd, &editor, &force_direct)
+                input_target := this.input_target.Classify(foreground_hwnd, &editor, &force_direct, &process_name)
             } finally {
                 if !this.disposed {
                     suspension.classifying_down := previous_down
@@ -505,7 +505,7 @@ class RabbitInputController {
         ; Send committed text outside the critical section: SendText and the
         ; clipboard path block (ClipWait) and would hold up all input.
         if commit_text != "" {
-            this.SendCommittedText(commit_text, input_target, force_direct)
+            this.SendCommittedText(commit_text, input_target, force_direct, process_name)
         }
         if this.IsSuspendHotKey(key, mask) {
             this.tray.ToggleSuspend()
@@ -1005,11 +1005,14 @@ class RabbitInputController {
         this.candidate_box.BuildInputPresentation(presentation, &box_width, &box_height, max_width, caret)
     }
 
-    SendCommittedText(text, input_target, force_direct := false) {
+    SendCommittedText(text, input_target, force_direct := false, process_name := "") {
         ; Type-ahead controls need text input. MyGo editors do not handle Shift+Insert.
         if force_direct || input_target = RabbitInputTarget.TYPE_AHEAD {
             this.SendTextDirect(text)
-        } else if StrLen(text) >= this.config.send_by_clipboard_length {
+            return
+        }
+        local threshold := this.config.GetClipboardThreshold(process_name)
+        if threshold >= 0 && StrLen(text) >= threshold {
             this.SendTextByClipboard(text)
         } else {
             this.SendTextDirect(text)

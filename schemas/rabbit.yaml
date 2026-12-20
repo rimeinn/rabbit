@@ -31,8 +31,9 @@ send_by_clipboard_length: 8
 # 在密码输入框中绕过 Rime 处理，将物理按键直接交给目标程序
 bypass_password_fields: true
 
-# 为指定程序预设西文输入模式
-# 仅在未启用全局中西文状态时生效
+# 按进程文件名设置应用规则，以下两项可以分别指定
+# ascii_mode 预设中西文状态，仅在 global_ascii 为 false 时生效
+# send_by_clipboard_length 覆盖同名全局阈值，未指定时跟随全局设置
 app_options:
   cmd.exe:
     ascii_mode: true

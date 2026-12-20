@@ -17,6 +17,7 @@
  */
 
 #Include ..\support\RabbitTestCommon.ahk
+#Include ..\..\Lib\RabbitConfigToolTip.ahk
 #Include ..\..\Lib\RabbitConfigValue.ahk
 #Include ..\..\Lib\RabbitHotkeyListDialog.ahk
 #Include ..\..\Lib\RabbitListReorder.ahk
@@ -59,6 +60,8 @@ RunTest("settings window exposes recognizer pattern controls", TestSettingsWindo
 RunTest("key binding dialog preserves unknown fields", TestKeyBindingDialogPreservesUnknownFields.Bind())
 RunTest("key binding dialog supports librime actions and conditions", TestKeyBindingDialogSupportsLibrimeValues.Bind())
 RunTest("settings window saves application settings", TestSettingsWindowSavesApplicationSettings.Bind())
+RunTest("application overrides can be staged independently", TestApplicationOverrideEditor.Bind())
+RunTest("dark application columns use aligned surface headers", TestDarkApplicationHeaders.Bind())
 RunTest("settings disposal releases all pages on error", TestSettingsDisposalFailure.Bind())
 RunTest("application draft survives a failed model rebind", TestApplicationDraftRebind.Bind())
 RunTest("failed dictionary population is retried", TestDictionaryModelRetry.Bind())
@@ -117,6 +120,8 @@ TestSettingsWindowUsesPageSpecificHeights() {
         AssertEqual(450, tabs_height, "The behavior layout changed the switcher tab height.")
 
         window.SelectPage(4)
+        AssertEqual(640, window.GetPageWindowHeight(), "The application editor used the wrong window height.")
+        window.SelectPage(5)
         AssertEqual(500, window.GetPageWindowHeight(), "A compact page used the wrong window height.")
         window.apply_button.GetPos(, &apply_y)
         window.navigation.GetPos(, &navigation_y, , &navigation_height)
@@ -963,7 +968,7 @@ TestSettingsWindowSavesApplicationSettings() {
             "The application page failed to stage a rule reset."
         )
         window.application_page.process.Value := "NOTEPAD.EXE"
-        window.application_page.mode.Choose(1)
+        window.application_page.mode.Choose(2)
         AssertTrue(window.application_page.StageApplicationRule(), "The application page rejected a valid rule.")
         AssertTrue(window.ApplyAllPendingSettings(), "The application page failed to save valid settings.")
     } finally {
@@ -975,6 +980,101 @@ TestSettingsWindowSavesApplicationSettings() {
         JoinSettingsWorkflowCalls(calls),
         "The application page did not save, deploy, reload, and dispose in order."
     )
+}
+
+TestApplicationOverrideEditor() {
+    local window := RabbitSettingsWindow(RabbitSettingsCombinedWorkflowProbe([]))
+    local page := window.application_page, change
+    try {
+        window.SelectPage(4)
+        AssertEqual("跟随全局", page.list.GetText(1, 3), "Existing mode rules must follow the global threshold.")
+        AssertEqual(3, page.mode.Value, "The existing English rule was not selected.")
+        page.clipboard_mode.Choose(3)
+        page.OnClipboardModeChanged()
+        AssertTrue(page.StageApplicationRule(), "The application editor rejected always-paste.")
+        change := page.changes["cmd.exe"]
+        AssertTrue(!change.Has("ascii_mode"), "Saving the clipboard setting rewrote the inherited preset.")
+        AssertEqual(0, change["send_by_clipboard_length"], "An explicit zero became inheritance.")
+        page.NewApplicationRule()
+        AssertEqual(1, page.mode.Value, "New rules inherited the previous input mode.")
+        AssertEqual(1, page.clipboard_mode.Value, "New rules inherited the previous clipboard mode.")
+        AssertTrue(!page.clipboard_length.Enabled, "The length field for inherited thresholds stayed enabled.")
+        page.process.Value := "CMD.EXE"
+        page.clipboard_mode.Choose(2)
+        AssertTrue(!page.StageApplicationRule(), "A duplicate process replaced a staged rule.")
+        page.process.Value := "  Editor.EXE "
+        page.clipboard_mode.Choose(1)
+        AssertTrue(!page.StageApplicationRule(), "A new empty rule was staged.")
+        page.clipboard_mode.Choose(4)
+        page.OnClipboardModeChanged()
+        AssertTrue(page.clipboard_length.Enabled, "The length field stayed disabled.")
+        page.clipboard_length.Value := "0"
+        AssertTrue(!page.StageApplicationRule(), "A zero threshold was accepted in length mode.")
+        page.clipboard_length.Value := "2147483648"
+        AssertTrue(!page.StageApplicationRule(), "An overflowing threshold was accepted.")
+        page.clipboard_length.Value := "12"
+        AssertTrue(page.StageApplicationRule(), "A clipboard-only rule could not be added.")
+        change := page.changes["editor.exe"]
+        AssertTrue(!change.Has("ascii_mode"), "A clipboard-only rule also set the input mode.")
+        AssertEqual(12, change["send_by_clipboard_length"], "The application threshold changed.")
+        AssertEqual("≥ 12 字", page.list.GetText(2, 3), "The threshold column showed the wrong value.")
+        AssertEqual("不指定", page.list.GetText(2, 2), "The list lost the unspecified input mode.")
+        AssertEqual("rabbit · app_options/editor.exe/send_by_clipboard_length",
+            RabbitConfigToolTip.GetText(page.clipboard_mode), "The tooltip showed the wrong app option.")
+        page.clipboard_mode.Choose(2)
+        page.mode.Choose(2)
+        AssertTrue(page.StageApplicationRule(), "The editor rejected a combined rule.")
+        AssertEqual(-1, page.changes["editor.exe"]["send_by_clipboard_length"], "Never paste was lost.")
+        AssertEqual(false, page.changes["editor.exe"]["ascii_mode"], "Explicit Chinese was lost.")
+        page.clipboard_mode.Choose(1)
+        AssertTrue(page.StageApplicationRule(), "The editor could not undo the clipboard override.")
+        AssertTrue(!page.changes["editor.exe"].Has("send_by_clipboard_length"), "A reverted change survived.")
+        AssertTrue(page.ResetSelectedApplicationRule(), "A newly staged rule could not be removed.")
+        AssertTrue(!page.changes.Has("editor.exe"), "Resetting a new draft left a spurious patch.")
+        page.list.Modify(1, "Select Focus")
+        page.OnApplicationSelection(1, true)
+        page.clipboard_mode.Choose(1)
+        AssertTrue(page.StageApplicationRule() && !page.dirty, "Reverting all edits left a dirty page.")
+
+        window.SelectPage(3)
+        window.behavior_page.clipboard_mode.Choose(3)
+        window.behavior_page.clipboard_length.Value := "16"
+        window.behavior_page.OnClipboardModeChanged()
+        window.SelectPage(4)
+        AssertTrue(InStr(page.clipboard_mode.Text, "16"), "The global preview ignored a pending change.")
+        AssertTrue(window.ApplyAllPendingSettings(), "Saving the global threshold failed.")
+        window.SelectPage(3)
+        window.SelectPage(4)
+        AssertTrue(InStr(page.clipboard_mode.Text, "16"), "The preview reverted to the old global threshold.")
+    } finally {
+        window.Dispose()
+    }
+}
+
+TestDarkApplicationHeaders() {
+    local window := RabbitSettingsWindow(RabbitSettingsApplicationWorkflowProbe([]), RabbitAppearancePreview,
+        0, "applications", false, RabbitSettingsDarkThemeProbe)
+    local page := window.application_page, header, x, y, width, height, left, top, list_height, edit_y
+    try {
+        page.list.GetPos(&left, &top, , &list_height)
+        AssertTrue(ControlGetStyle(page.list) & 0x4000, "The dark application list retained its native header.")
+        for header in [page.process_header, page.mode_header, page.clipboard_header] {
+            AssertTrue(header.Visible && window.window_theme.surfaces.Has(header.Hwnd),
+                "A replacement header was hidden or not themed as a surface.")
+            header.GetPos(&x, &y, &width, &height)
+            AssertEqual(left, x, "An application header was horizontally misaligned.")
+            AssertEqual(top, y + height, "An application header overlapped its list.")
+            if A_Index < 3 {
+                left += Round(SendMessage(0x101D, A_Index - 1, 0, page.list) * 96 / A_ScreenDPI)
+            }
+        }
+        page.process_label.GetPos(, &edit_y)
+        AssertTrue(edit_y > top + list_height, "The application editor is not below its list.")
+        window.SelectPage(6)
+        AssertTrue(!page.clipboard_header.Visible && !page.clipboard_mode.Visible, "The new controls leaked.")
+    } finally {
+        window.Dispose()
+    }
 }
 
 TestSettingsDisposalFailure() {
@@ -1007,7 +1107,9 @@ TestApplicationDraftRebind() {
     local window := RabbitSettingsWindow(workflow)
     try {
         window.SelectPage(4)
+        window.application_page.NewApplicationRule()
         window.application_page.process.Value := "editor.exe"
+        window.application_page.mode.Choose(3)
         AssertTrue(window.application_page.StageApplicationRule(), "Rule staging failed.")
         AssertTrue(window.PrepareForMaintenance(), "The application model did not detach.")
         workflow.fail_create := true
@@ -1076,7 +1178,9 @@ TestSettingsModelPreflight() {
     local window := RabbitSettingsWindow(workflow, RabbitSettingsCapturingAppearancePreview)
     try {
         window.SelectPage(4)
+        window.application_page.NewApplicationRule()
         window.application_page.process.Value := "editor.exe"
+        window.application_page.mode.Choose(3)
         AssertTrue(window.application_page.StageApplicationRule(), "Rule staging failed.")
         window.appearance_page.dirty := true
         window.application_page.DetachModel()
@@ -1182,7 +1286,7 @@ TestSettingsWindowSavesAllSettingsOnClose() {
         window.switcher_page.dirty := true
         window.behavior_page.dirty := true
         window.application_page.dirty := true
-        window.application_page.changes["code.exe"] := { reset: false, ascii_mode: false }
+        window.application_page.changes["code.exe"] := Map("ascii_mode", false)
         AssertTrue(window.OnClose(), "The settings window did not handle a saved close.")
         AssertTrue(window.disposed, "The settings window stayed open after saving all settings.")
     } finally {
@@ -1473,14 +1577,15 @@ class RabbitSettingsDictionaryModelProbe {
 class RabbitSettingsApplicationModelProbe {
     __New(calls) {
         this.calls := calls
-        this.rules := Map("cmd.exe", true)
+        this.rules := Map("cmd.exe", Map("ascii_mode", true))
+        this.send_by_clipboard_length := 8
     }
 
     Save(changes) {
         local change, process_name
         for process_name, change in changes {
             this.calls.Push(
-                "save_application:" . process_name . ":" . (change.reset ? "reset" : change.ascii_mode)
+                "save_application:" . process_name . ":" . (change["ascii_mode"] = "" ? "reset" : change["ascii_mode"])
             )
         }
         return true
@@ -2111,6 +2216,7 @@ class RabbitSettingsSwitcherModelProbe {
 }
 
 class RabbitSettingsDarkThemeProbe {
+    surfaces := Map()
     static Prepare() {
         return true
     }
@@ -2123,6 +2229,10 @@ class RabbitSettingsDarkThemeProbe {
     }
 
     RegisterSurface(controls*) {
+        local control
+        for control in controls {
+            this.surfaces[control.Hwnd] := true
+        }
     }
 
     Register() {

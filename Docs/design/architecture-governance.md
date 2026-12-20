@@ -93,7 +93,7 @@ python scripts/check_architecture.py --dot | Set-Content -Encoding utf8 dist/rab
 | 常驻资源 | `RabbitApplication` 持有应用 mutex、托盘、`RabbitSettingsHost`、部署协调器和维护 IPC 服务 | 输入运行时可重启。设置进程按需启动，维护期间保留原 HWND、草稿和页面 |
 | 单次输入会话 | `RabbitFrontendRuntime` 组装、`RabbitAppContext` 释放热键、定时器、外观、候选和状态提示、会话及 Rime | 部分初始化、重复释放和下游失败均有清理契约 |
 | 输入、焦点与按键表 | `RabbitInputHotkeys` 汇总声明，`KeyDef` 持有键码索引，`RabbitInputTarget` 负责窗口/UIA 识别，`RabbitPasswordField` 识别密码输入 | 各 owner 持有自己注册的 hotkey、回调和窗口探测缓存；按键处理依赖传入的会话和目标 |
-| 进程输入模式与托盘 | `RabbitApplicationAsciiRules` 读取应用规则，`RabbitConfigSnapshot` 持有预设，`RabbitRuntimeState` 记忆本次运行访问过的进程及手动选择 | 定时更新只在显示的进程或模式变化时刷新托盘；方案、语言和维护完成也可独立触发刷新 |
+| 应用规则与托盘 | `RabbitApplicationRules` 读取应用规则，`RabbitConfigSnapshot` 持有预设，`RabbitRuntimeState` 记忆本次运行访问过的进程及手动选择 | `RabbitInputController` 按本次输入目标的进程名查找剪贴板阈值。定时更新只在显示的进程或模式变化时刷新托盘，方案、语言和维护完成也可独立触发刷新 |
 | 候选呈现、几何、原生资源 | `CandidateBox` 持有当前帧，`RabbitFloatingPreedit` 持有独立窗口，`RabbitDirect2D`、`RabbitLayeredWindow`、`RabbitShadowSurface` 与 `RabbitShadowRenderer` 拥有各自资源 | `RabbitPopupPlacement` 提供开始菜单锚点。画刷、位图随渲染目标释放，字体格式及工厂可跨目标复用 |
 | 前端默认值与用户配置 | 打包的 `schemas/rabbit.yaml`、方案声明 `schemas/schema.rabbit-fallback.ini`；`RabbitConfigLoader` 读合并配置，设置模型经 Levers 写用户补丁 | `Data` 是构建输入的副本。默认、用户、已部署配置有不同生效时间；不得覆盖未知用户字段 |
 | 结构化值与补丁 | `RabbitConfigValue` 负责配置树复制、严格比较、字符串列表、序列化和临时 config 句柄；`RabbitConfigPatch` 扫描已有用户补丁并清理子树或方案列表增量 | 关闭迭代器和配置句柄后才暂存删除。按键绑定及切换器仍按新旧列表长度清理已知索引 |

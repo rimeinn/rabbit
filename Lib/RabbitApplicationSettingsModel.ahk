@@ -16,9 +16,8 @@
  *
  */
 
-#Include RabbitApplicationAsciiRules.ahk
+#Include RabbitApplicationRules.ahk
 #Include RabbitCommon.ahk
-
 #Include RabbitI18n.ahk
 
 class RabbitApplicationSettingsModel {
@@ -41,7 +40,7 @@ class RabbitApplicationSettingsModel {
     }
 
     Load() {
-        local config
+        local config, value
         if !this.api.load_settings(this.settings) {
             return false
         }
@@ -49,12 +48,15 @@ class RabbitApplicationSettingsModel {
             return false
         }
 
-        this.rules := RabbitApplicationAsciiRules.Read(this.rime, config)
+        this.send_by_clipboard_length := this.rime.config_test_get_int(config, "send_by_clipboard_length", &value)
+            ? value : 8
+        this.source_names := Map()
+        this.rules := RabbitApplicationRules.Read(this.rime, config, this.source_names)
         return true
     }
 
     Save(changes) {
-        local change, key, process_name
+        local change, field, key, process_name, source_name, sources, value
         if changes.Count = 0 {
             return false
         }
@@ -62,13 +64,34 @@ class RabbitApplicationSettingsModel {
             return false
         }
         for process_name, change in changes {
-            key := RabbitApplicationAsciiRules.Path(process_name)
-            if change.reset {
-                if !this.api.customize_item(this.settings, key, 0) {
+            process_name := RabbitApplicationRules.NormalizeProcessName(process_name)
+            if !RabbitApplicationRules.IsValidProcessName(process_name) || !change.Count {
+                return false
+            }
+            for field, value in change {
+                if field !== "ascii_mode" && field !== "send_by_clipboard_length" {
                     return false
                 }
-            } else if !this.api.customize_bool(this.settings, key, change.ascii_mode) {
-                return false
+                sources := this.source_names.Has(process_name)
+                    ? this.source_names[process_name][field] : [process_name]
+                ; Remove only this override. Both false and zero are explicit settings.
+                if value = "" {
+                    for source_name in sources {
+                        key := RabbitApplicationRules.Path(source_name, field)
+                        if !this.api.customize_item(this.settings, key, 0) {
+                            return false
+                        }
+                    }
+                    continue
+                }
+                key := RabbitApplicationRules.Path(sources[1], field)
+                if field = "ascii_mode" {
+                    if !this.api.customize_bool(this.settings, key, value) {
+                        return false
+                    }
+                } else if !this.api.customize_int(this.settings, key, value) {
+                    return false
+                }
             }
         }
         return !!this.api.save_settings(this.settings)
@@ -84,6 +107,7 @@ class RabbitApplicationSettingsModel {
             this.settings := 0
         }
         this.rules := Map()
+        this.source_names := Map()
     }
 
     __Delete() {

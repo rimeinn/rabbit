@@ -6,7 +6,7 @@
 
 | 脚本 | 计时边界 | 排除项 |
 | --- | --- | --- |
-| `component/RabbitSettingsStartupTests` | 首次显示、首次进入字体标签、应用规则和维护页往返、重新选择方案页 | 配置和预览为替身，延迟加载耗时不代表真实首次可交互时间 |
+| `component/RabbitSettingsStartupTests` | 首次显示、首次进入字体标签、用户词典和维护页往返、重新选择方案页 | 配置和预览为替身，延迟加载耗时不代表真实首次可交互时间 |
 | `integration/RabbitSettingsPersistenceTests` | 用真实 Levers 读取当前样式、预设列表并取得活动配色预览样式 | 排除部署、窗口创建和绘制 |
 | `unit/RabbitInputControllerTest` | 无候选按键、一次上屏期间插入另一按键 | Rime、目标、发送和候选窗口为替身 |
 | `unit/RabbitInputTargetTest` | 同一窗口内网页控件及原生菜单分类 | 排除跨进程 UIA 调用耗时，单独检查探测次数 |

@@ -67,6 +67,8 @@ RunTest("type-ahead target uses Rime input", TestTypeAheadTargetUsesRimeInput.Bi
 RunTest("type-ahead commit always uses SendText", TestTypeAheadCommitAlwaysUsesSendText.Bind())
 RunTest("long MyGo editor commit uses SendText", TestLongMyGoCommitUsesSendText.Bind())
 RunTest("long editable commit uses clipboard", TestLongEditableCommitUsesClipboard.Bind())
+RunTest("commit uses the process classified for this key", TestCommitUsesCurrentProcess)
+RunTest("per-process clipboard thresholds respect direct-only targets", TestProcessClipboardThresholds)
 RunTest("switcher temporary schema preserves mode baseline", TestSwitcherTemporarySchemaPreservesModeBaseline.Bind())
 RunTest("switcher ASCII selection shows mode status", TestSwitcherAsciiSelectionShowsModeStatus.Bind())
 RunTest("missing input status preserves key handling and commits", TestMissingInputStatus.Bind())
@@ -1016,7 +1018,7 @@ TestTypeAheadTargetUsesRimeInput() {
 }
 
 TestTypeAheadCommitAlwaysUsesSendText() {
-    local input := RabbitCommitSenderProbe(8)
+    local input := RabbitCommitSenderProbe()
     local text := "123456789"
 
     input.SendCommittedText(text, RabbitInputTarget.TYPE_AHEAD)
@@ -1027,7 +1029,7 @@ TestTypeAheadCommitAlwaysUsesSendText() {
 }
 
 TestLongMyGoCommitUsesSendText() {
-    local input := RabbitCommitSenderProbe(8)
+    local input := RabbitCommitSenderProbe()
     local text := "123456789"
 
     input.SendCommittedText(text, RabbitInputTarget.YES, true)
@@ -1038,7 +1040,7 @@ TestLongMyGoCommitUsesSendText() {
 }
 
 TestLongEditableCommitUsesClipboard() {
-    local input := RabbitCommitSenderProbe(8)
+    local input := RabbitCommitSenderProbe()
     local text := "123456789"
 
     input.SendCommittedText(text, RabbitInputTarget.YES)
@@ -1046,6 +1048,42 @@ TestLongEditableCommitUsesClipboard() {
     AssertEqual(0, input.direct_texts.Length, "A long editable commit unexpectedly used SendText.")
     AssertEqual(1, input.clipboard_texts.Length, "A long editable commit did not use the clipboard.")
     AssertEqual(text, input.clipboard_texts[1], "The clipboard received the wrong editable commit.")
+}
+
+TestCommitUsesCurrentProcess() {
+    local input := RabbitCommitSenderProbe(RabbitConfigSnapshot(Map(
+        "global_ascii", true,
+        "send_by_clipboard_length", -1,
+        "app_options", Map("chat.exe", Map("send_by_clipboard_length", 0))
+    )))
+    input.input_target.process_name := "chat.exe"
+    input.rime.pending_commit := true
+    input.ProcessTextKey("Space", 0)
+    AssertEqual(1, input.clipboard_texts.Length, "Global ASCII mode suppressed the process clipboard rule.")
+    input.input_target.process_name := "other.exe"
+    input.rime.pending_commit := true
+    input.ProcessTextKey("Space", 0)
+    AssertEqual(1, input.direct_texts.Length, "The next window inherited the previous process's clipboard rule.")
+}
+
+TestProcessClipboardThresholds() {
+    local input := RabbitCommitSenderProbe(RabbitConfigSnapshot(Map(
+        "send_by_clipboard_length", 0,
+        "app_options", Map(
+            "chat.exe", Map("send_by_clipboard_length", 2),
+            "editor.exe", Map("send_by_clipboard_length", -1),
+            "list.exe", Map("send_by_clipboard_length", 0)
+        )
+    )))
+    input.SendCommittedText("，", RabbitInputTarget.UNKNOWN, false, "chat.exe")
+    input.SendCommittedText("今天", RabbitInputTarget.UNKNOWN, false, "chat.exe")
+    input.SendCommittedText("123456789", RabbitInputTarget.YES, false, "editor.exe")
+    input.SendCommittedText("a", RabbitInputTarget.TYPE_AHEAD, false, "list.exe")
+    input.SendCommittedText("b", RabbitInputTarget.YES, true, "list.exe")
+    AssertEqual(1, input.clipboard_texts.Length, "A disabled or direct-only target used the clipboard.")
+    AssertEqual("今天", input.clipboard_texts[1], "The clipboard threshold was not inclusive.")
+    AssertEqual(4, input.direct_texts.Length, "The direct sender lost a commit.")
+    AssertEqual("，", input.direct_texts[1], "A short commit ignored the process threshold.")
 }
 
 TestSwitcherTemporarySchemaPreservesModeBaseline() {
@@ -1454,11 +1492,14 @@ class RabbitInputTargetProbe {
 }
 
 class RabbitInputTargetSwitchProbe {
+    process_name := ""
+
     __New(result) {
         this.result := result
     }
 
-    Classify(*) {
+    Classify(foreground_hwnd, &editor, &force_direct, &process_name) {
+        process_name := this.process_name
         return this.result
     }
 }
@@ -1491,10 +1532,18 @@ class RabbitInputTargetControllerProbe extends RabbitInputController {
 }
 
 class RabbitCommitSenderProbe extends RabbitInputController {
-    __New(send_by_clipboard_length) {
-        this.config := { send_by_clipboard_length: send_by_clipboard_length }
+    __New(config := 0) {
+        super.__New(
+            RabbitRefreshRimeProbe([]), 42, RabbitInputCandidateProbe(), config ? config : RabbitConfigSnapshot(),
+            RabbitSwitcherStatusRuntimeProbe(), RabbitSwitcherStatusTrayProbe(),
+            RabbitInputTargetSwitchProbe(RabbitInputTarget.UNKNOWN), RabbitPasswordFieldDetectorProbe(false)
+        )
         this.direct_texts := []
         this.clipboard_texts := []
+    }
+
+    GetForegroundWindow() {
+        return 100
     }
 
     SendTextDirect(text) {

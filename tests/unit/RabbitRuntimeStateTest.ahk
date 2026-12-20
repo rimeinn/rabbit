@@ -54,7 +54,10 @@ class RabbitRuntimeTimerProbe extends RabbitRuntimeState {
 
 TestRuntimeProcessAscii() {
     local rime := RabbitProcessAsciiRimeProbe()
-    local config := RabbitConfigSnapshot(Map("preset_process_ascii", Map("code.exe", true, "editor.exe", false)))
+    local config := RabbitConfigSnapshot(Map("app_options", Map(
+        "code.exe", Map("ascii_mode", true),
+        "editor.exe", Map("ascii_mode", false)
+    )))
     local runtime := RabbitRuntimeState(rime, 1, config)
     try {
         runtime.UpdateWinAscii(, , "code.exe")

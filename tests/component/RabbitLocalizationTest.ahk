@@ -42,7 +42,7 @@ TestLocalizedSettingsControls() {
         AssertEqual("noop", RabbitBehaviorSettingsPage.SWITCH_ACTION_VALUES[1], "A persisted action was translated.")
         AssertEqual("Show input mode tips", window.behavior_page.show_tips.Text, "Behavior controls were not translated.")
         window.SelectPage(4)
-        AssertEqual("Add or update", window.application_page.update_button.Text, "Application controls were not translated.")
+        AssertEqual("Add rule", window.application_page.update_button.Text, "Application controls were not translated.")
         window.SelectPage(5)
         AssertEqual("Save snapshot", window.dictionary_page.backup.Text, "Dictionary controls were not translated.")
         window.SelectPage(6)

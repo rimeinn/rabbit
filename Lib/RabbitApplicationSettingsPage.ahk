@@ -16,109 +16,139 @@
  *
  */
 
-#Include RabbitApplicationAsciiRules.ahk
+#Include RabbitApplicationRules.ahk
+#Include RabbitClipboardSettings.ahk
 #Include RabbitConfigToolTip.ahk
 #Include RabbitI18n.ahk
 #Include RabbitModelSettingsPage.ahk
 
 class RabbitApplicationSettingsPage extends RabbitModelSettingsPage {
+    static HEIGHT := 640
     save_error_key := "controls.applications_save_error"
     factory_method := "CreateApplicationSettingsModel"
     unavailable_key := "controls.applications_unavailable"
     rules := Map()
     changes := Map()
+    editing := ""
     loading := false
 
     RegisterTheme(theme) {
-        theme.RegisterSurface(
-            this.process_header,
-            this.mode_header
-        )
+        theme.RegisterSurface(this.process_header, this.mode_header, this.clipboard_header)
     }
 
     CreateControls() {
-        local surface_options := this.owner.initial_dark_mode ? " cF0F0F0 Background2B2B2B" : ""
-        this.group := this.owner.AddGroupBox("x230 y136 w570 h290 Hidden", RabbitI18n.Text("pages.applications"))
-        this.process_header := this.owner.AddText(
-            "x254 y174 w210 h24 +0x200 Hidden" . surface_options,
-            "  " . RabbitI18n.Text("controls.process")
-        )
-        this.mode_header := this.owner.AddText(
-            "x464 y174 w110 h24 +0x200 Hidden" . surface_options,
-            "  " . RabbitI18n.Text("controls.default_mode")
-        )
+        local dark := this.owner.initial_dark_mode
+        local surface_options := dark ? " cF0F0F0 Background2B2B2B" : ""
+        local columns := [RabbitI18n.Text("controls.process"), RabbitI18n.Text("controls.default_mode"),
+            RabbitI18n.Text("controls.clipboard_header")]
+        this.group := this.owner.AddGroupBox("x230 y136 w570 h430 Hidden", RabbitI18n.Text("pages.applications"))
+        this.process_header := this.owner.AddText("x248 y162 w228 h24 +0x200 Hidden" . surface_options,
+            "  " . columns[1])
+        this.mode_header := this.owner.AddText("x476 y162 w126 h24 +0x200 Hidden" . surface_options,
+            "  " . columns[2])
+        this.clipboard_header := this.owner.AddText("x602 y162 w180 h24 +0x200 Hidden" . surface_options,
+            "  " . columns[3])
         this.list := this.owner.AddListView(
-            (this.owner.initial_dark_mode ? "x254 y198 w320 h150 -Hdr" : "x254 y174 w320 h174")
-                . " -Multi NoSort Hidden",
-            [RabbitI18n.Text("controls.process"), RabbitI18n.Text("controls.default_mode")]
+            (dark ? "x248 y186 w534 h144 -Hdr" : "x248 y162 w534 h168") . " -Multi NoSort Hidden", columns
         )
-        this.list.OnEvent(
-            "ItemSelect",
-            (ctrl, row, selected) => this.OnApplicationSelection(row, selected)
-        )
-        this.process_label := this.owner.AddText("x596 y176 w178 h22 Hidden",
-            RabbitI18n.Text("controls.process_filename"))
-        this.process := this.owner.AddEdit("x596 y200 w178 r1 -Multi Hidden")
-        this.mode_label := this.owner.AddText("x596 y238 w178 h22 Hidden", RabbitI18n.Text("controls.input_mode"))
-        this.mode := this.owner.AddDropDownList("x596 y262 w178 Choose2 Hidden", [RabbitI18n.Text("controls.chinese"), RabbitI18n.Text("controls.english")])
-        this.update_button := this.owner.AddButton("x596 y304 w178 h32 Hidden +0x2000",
-            RabbitI18n.Text("controls.update_rule"))
-        this.update_button.OnEvent("Click", (*) => this.StageApplicationRule())
-        this.reset_button := this.owner.AddButton("x596 y346 w178 h32 Hidden +0x2000",
+        this.list.OnEvent("ItemSelect", (ctrl, row, selected) => this.OnApplicationSelection(row, selected))
+        this.new_button := this.owner.AddButton("x248 y340 w98 h32 Hidden Disabled", RabbitI18n.Text("controls.new_rule"))
+        this.new_button.OnEvent("Click", (*) => this.NewApplicationRule())
+        this.reset_button := this.owner.AddButton("x356 y340 w180 h32 Hidden Disabled +0x2000",
             RabbitI18n.Text("controls.reset_rule"))
         this.reset_button.OnEvent("Click", (*) => this.ResetSelectedApplicationRule())
-        this.status := this.owner.AddText("x254 y390 w320 h24 Hidden", "")
+        this.divider := this.owner.AddText("x248 y384 w534 h1 +0x10 Hidden")
+
+        this.process_label := this.owner.AddText("x248 y394 w258 h22 Hidden",
+            RabbitI18n.Text("controls.process_filename"))
+        this.process := this.owner.AddEdit("x248 y416 w258 r1 -Multi Hidden")
+        this.mode_label := this.owner.AddText("x524 y394 w258 h22 Hidden", RabbitI18n.Text("controls.input_mode"))
+        this.mode := this.owner.AddDropDownList("x524 y416 w258 Choose1 Hidden", [
+            RabbitI18n.Text("controls.mode_unspecified"), RabbitI18n.Text("controls.chinese"),
+            RabbitI18n.Text("controls.english")])
+        this.clipboard_label := this.owner.AddText("x248 y454 w258 h22 Hidden", RabbitI18n.Text("controls.clipboard"))
+        this.clipboard_mode := this.owner.AddDropDownList("x248 y476 w258 Hidden")
+        this.length_label := this.owner.AddText("x524 y454 w258 h22 Hidden",
+            RabbitI18n.Text("controls.clipboard_length"))
+        this.clipboard_length := this.owner.AddEdit("x524 y476 w258 r1 Number -Multi Hidden")
+        this.status := this.owner.AddText("x248 y514 w388 h42 Hidden", "")
+        this.update_button := this.owner.AddButton("x646 y516 w136 h32 Hidden Disabled +0x2000",
+            RabbitI18n.Text("controls.add_rule"))
+        this.update_button.OnEvent("Click", (*) => this.StageApplicationRule())
+        local control
+        for control in [this.process, this.mode, this.clipboard_length] {
+            control.OnEvent("Change", (*) => this.OnEditorChanged())
+        }
+        this.clipboard_mode.OnEvent("Change", (*) => this.OnClipboardModeChanged())
         this.UpdateApplicationConfigToolTips()
     }
 
     SetVisible(visible) {
-        this.group.Visible := visible
-        this.process_header.Visible := visible && this.owner.initial_dark_mode
-        this.mode_header.Visible := visible && this.owner.initial_dark_mode
-        this.list.Visible := visible
-        this.process_label.Visible := visible
-        this.process.Visible := visible
-        this.mode_label.Visible := visible
-        this.mode.Visible := visible
-        this.update_button.Visible := visible
-        this.reset_button.Visible := visible
-        this.status.Visible := visible
+        local control
+        for control in [this.group, this.list, this.new_button, this.reset_button, this.divider, this.process_label,
+            this.process, this.mode_label, this.mode, this.clipboard_label, this.clipboard_mode, this.length_label,
+            this.clipboard_length, this.update_button, this.status] {
+            control.Visible := visible
+        }
+        for control in [this.process_header, this.mode_header, this.clipboard_header] {
+            control.Visible := visible && this.owner.initial_dark_mode
+        }
+        if visible && this.model {
+            this.RefreshClipboardChoices()
+        }
+    }
+
+    RefreshClipboardChoices() {
+        local selected := this.clipboard_mode.Value
+        local length := this.owner.GlobalClipboardLength(this.model.send_by_clipboard_length)
+        local choices := RabbitClipboardSettings.Choices()
+        choices.InsertAt(1, RabbitI18n.Text("controls.clipboard_global_value",
+            Map("value", RabbitClipboardSettings.Describe(length))))
+        this.clipboard_mode.Delete()
+        this.clipboard_mode.Add(choices)
+        this.clipboard_mode.Choose(selected ? selected : 1)
     }
 
     PopulateSettings() {
-        local ascii_mode, process_name
-        local first_row := 0
+        local rule, process_name
         this.loading := true
         try {
+            this.RefreshClipboardChoices()
             this.list.Delete()
-            this.rules := Map()
+            ; Draft edits replace whole rules so the loaded values stay available for comparison.
+            this.rules := this.model.rules.Clone()
             this.changes := Map()
-            for process_name, ascii_mode in this.model.rules {
-                this.rules[process_name] := ascii_mode
-                if !first_row {
-                    first_row := this.list.Add("", process_name, this.ApplicationModeText(ascii_mode))
-                } else {
-                    this.list.Add("", process_name, this.ApplicationModeText(ascii_mode))
-                }
+            for process_name, rule in this.rules {
+                this.list.Add("", process_name, this.ModeText(rule), this.ClipboardText(rule))
             }
-            this.list.ModifyCol(1, 210)
-            this.list.ModifyCol(2, 86)
-            this.process.Value := ""
-            this.mode.Choose(2)
+            this.list.ModifyCol(1, 228)
+            this.list.ModifyCol(2, 126)
+            this.list.ModifyCol(3, 156)
             this.dirty := false
             this.owner.UpdateApplyButton()
-            this.status.Value := this.rules.Count ? "" : RabbitI18n.Text("controls.no_rules")
         } finally {
             this.loading := false
         }
-        if first_row {
-            this.list.Modify(first_row, "Select Focus")
-            this.OnApplicationSelection(first_row, true)
+        if this.rules.Count {
+            this.list.Modify(1, "Select Focus")
+            this.OnApplicationSelection(1, true)
+        } else {
+            this.EditRule("", Map())
+            this.status.Value := RabbitI18n.Text("controls.no_rules")
         }
     }
 
-    ApplicationModeText(ascii_mode) {
-        return ascii_mode ? RabbitI18n.Text("controls.english") : RabbitI18n.Text("controls.chinese")
+    ModeText(rule) {
+        if !rule.Has("ascii_mode") {
+            return RabbitI18n.Text("controls.mode_unspecified")
+        }
+        return rule["ascii_mode"] ? RabbitI18n.Text("controls.english") : RabbitI18n.Text("controls.chinese")
+    }
+
+    ClipboardText(rule) {
+        return rule.Has("send_by_clipboard_length")
+            ? RabbitClipboardSettings.Describe(rule["send_by_clipboard_length"])
+            : RabbitI18n.Text("controls.clipboard_global")
     }
 
     OnApplicationSelection(row, selected) {
@@ -127,43 +157,130 @@ class RabbitApplicationSettingsPage extends RabbitModelSettingsPage {
             return
         }
         process_name := this.list.GetText(row, 1)
-        if !this.rules.Has(process_name) {
+        if this.rules.Has(process_name) {
+            this.EditRule(process_name, this.rules[process_name])
+        }
+    }
+
+    NewApplicationRule() {
+        if !this.model {
             return
         }
+        this.list.Modify(0, "-Select -Focus")
+        this.EditRule("", Map())
+        this.process.Focus()
+    }
+
+    EditRule(process_name, rule) {
+        local existing := process_name != ""
+        local length := rule.Get("send_by_clipboard_length", "")
+        this.editing := process_name
+        this.process.Opt(existing ? "+ReadOnly" : "-ReadOnly")
         this.process.Value := process_name
-        this.mode.Choose(this.rules[process_name] ? 2 : 1)
-        this.UpdateApplicationConfigToolTips(process_name)
+        this.mode.Choose(rule.Has("ascii_mode") ? (rule["ascii_mode"] ? 3 : 2) : 1)
+        this.clipboard_mode.Choose(length = "" ? 1 : 1 + RabbitClipboardSettings.Mode(length))
+        this.clipboard_length.Value := length != "" && length > 0 ? length : ""
+        this.new_button.Enabled := existing
+        this.reset_button.Enabled := existing
+        this.update_button.Text := RabbitI18n.Text(existing ? "controls.update_rule" : "controls.add_rule")
+        this.UpdateApplicationConfigToolTips(existing ? process_name : "<app.exe>")
+        this.OnClipboardModeChanged()
+    }
+
+    OnClipboardModeChanged() {
+        local enabled := this.clipboard_mode.Value = 4
+        this.length_label.Enabled := enabled
+        this.clipboard_length.Enabled := enabled
+        if this.model && enabled && this.clipboard_length.Value = "" {
+            local length := this.owner.GlobalClipboardLength(this.model.send_by_clipboard_length)
+            this.clipboard_length.Value := length > 0 ? length : 8
+        }
+        this.OnEditorChanged()
+    }
+
+    OnEditorChanged() {
+        if this.loading || !this.model {
+            return
+        }
+        try {
+            local rule := this.ReadEditor()
+            this.update_button.Enabled := this.editing = "" || this.RuleChanges(this.rules[this.editing], rule).Count > 0
+            this.status.Value := ""
+        } catch ValueError as err {
+            this.update_button.Enabled := false
+            this.status.Value := err.Message
+        }
+    }
+
+    ReadEditor() {
+        local rule := Map(), length, original
+        local process_name := RabbitApplicationRules.NormalizeProcessName(this.process.Value)
+        if !RabbitApplicationRules.IsValidProcessName(process_name) {
+            throw ValueError(RabbitI18n.Text("controls.process_required"))
+        }
+        if this.editing = "" && this.rules.Has(process_name) {
+            throw ValueError(RabbitI18n.Text("controls.rule_duplicate"))
+        }
+        if this.mode.Value > 1 {
+            rule["ascii_mode"] := this.mode.Value = 3
+        }
+        if this.clipboard_mode.Value > 1 {
+            length := RabbitClipboardSettings.Read(this.clipboard_mode.Value - 1, this.clipboard_length.Value)
+            ; Editing the input mode alone must preserve a manually written negative value.
+            original := this.model.rules.Get(process_name, Map()).Get("send_by_clipboard_length", 0)
+            rule["send_by_clipboard_length"] := length < 0 && original < 0 ? original : length
+        }
+        if !rule.Count && this.editing = "" {
+            throw ValueError(RabbitI18n.Text("controls.rule_empty"))
+        }
+        return rule
+    }
+
+    RuleChanges(original, rule) {
+        local field, changes := Map()
+        for field in ["ascii_mode", "send_by_clipboard_length"] {
+            if original.Get(field, "") != rule.Get(field, "") {
+                changes[field] := rule.Get(field, "")
+            }
+        }
+        return changes
     }
 
     StageApplicationRule() {
-        local ascii_mode, process_name, row
+        local rule, process_name, row
         if !this.model {
             return false
         }
-        process_name := RabbitApplicationAsciiRules.NormalizeProcessName(this.process.Value)
-        if !RabbitApplicationAsciiRules.IsValidProcessName(process_name) {
-            this.status.Value := RabbitI18n.Text("controls.process_required")
+        try {
+            rule := this.ReadEditor()
+        } catch ValueError as err {
+            this.status.Value := err.Message
             return false
         }
-        ascii_mode := this.mode.Value = 2
-        row := this.FindApplicationRow(process_name)
-        if row {
-            this.list.Modify(row, "", process_name, this.ApplicationModeText(ascii_mode))
+        process_name := RabbitApplicationRules.NormalizeProcessName(this.process.Value)
+        row := this.list.GetNext()
+        if this.editing != "" {
+            if !row || this.list.GetText(row, 1) != this.editing || process_name != this.editing {
+                this.status.Value := RabbitI18n.Text("controls.select_rule")
+                return false
+            }
+            if !rule.Count {
+                return this.ResetSelectedApplicationRule()
+            }
+            this.list.Modify(row, "", process_name, this.ModeText(rule), this.ClipboardText(rule))
         } else {
-            row := this.list.Add("", process_name, this.ApplicationModeText(ascii_mode))
+            row := this.list.Add("", process_name, this.ModeText(rule), this.ClipboardText(rule))
         }
-        this.rules[process_name] := ascii_mode
-        this.changes[process_name] := { reset: false, ascii_mode: ascii_mode }
-        this.process.Value := process_name
+        this.rules[process_name] := rule
         this.list.Modify(row, "Select Focus Vis")
-        this.UpdateApplicationConfigToolTips(process_name)
-        this.MarkApplicationDirty(RabbitI18n.Text("controls.rules_dirty"))
+        this.EditRule(process_name, rule)
+        this.StageChanges(process_name, rule, RabbitI18n.Text("controls.rules_dirty"))
         return true
     }
 
     ResetSelectedApplicationRule() {
         local process_name
-        local row := this.list.GetNext(0)
+        local row := this.list.GetNext()
         if !this.model {
             return false
         }
@@ -172,37 +289,34 @@ class RabbitApplicationSettingsPage extends RabbitModelSettingsPage {
             return false
         }
         process_name := this.list.GetText(row, 1)
-        this.changes[process_name] := { reset: true }
         this.rules.Delete(process_name)
         this.list.Delete(row)
-        this.process.Value := ""
-        this.mode.Choose(2)
-        this.UpdateApplicationConfigToolTips()
-        this.MarkApplicationDirty(RabbitI18n.Text("controls.reset_pending"))
+        this.NewApplicationRule()
+        this.StageChanges(process_name, Map(), RabbitI18n.Text("controls.reset_pending"))
         return true
     }
 
-    UpdateApplicationConfigToolTips(process_name := "<程序名>") {
-        local path := RabbitApplicationAsciiRules.Path(process_name)
-        RabbitConfigToolTip.Apply("rabbit", path, this.list, this.process_label,
-            this.process, this.mode_label, this.mode,
-            this.update_button, this.reset_button)
-    }
-
-    FindApplicationRow(process_name) {
-        Loop this.list.GetCount() {
-            if this.list.GetText(A_Index, 1) = process_name {
-                return A_Index
-            }
+    StageChanges(process_name, rule, message) {
+        local delta := this.RuleChanges(this.model.rules.Get(process_name, Map()), rule)
+        if delta.Count {
+            this.changes[process_name] := delta
+        } else if this.changes.Has(process_name) {
+            this.changes.Delete(process_name)
         }
-        return 0
+        this.dirty := this.changes.Count > 0
+        this.status.Value := delta.Count ? message : ""
+        this.owner.footer_status.Value := this.dirty
+            ? RabbitI18n.Text("controls.applications_dirty") : RabbitI18n.Text("controls.save_hint")
+        this.owner.UpdateApplyButton()
     }
 
-    MarkApplicationDirty(message) {
-        this.dirty := true
-        this.status.Value := message
-        this.owner.footer_status.Value := RabbitI18n.Text("controls.applications_dirty")
-        this.owner.UpdateApplyButton()
+    UpdateApplicationConfigToolTips(process_name := "<app.exe>") {
+        RabbitConfigToolTip.Apply("rabbit", "app_options", this.list, this.new_button, this.process_label,
+            this.process, this.update_button, this.reset_button)
+        RabbitConfigToolTip.Apply("rabbit", RabbitApplicationRules.Path(process_name, "ascii_mode"),
+            this.mode_label, this.mode)
+        RabbitConfigToolTip.Apply("rabbit", RabbitApplicationRules.Path(process_name, "send_by_clipboard_length"),
+            this.clipboard_label, this.clipboard_mode, this.length_label, this.clipboard_length)
     }
 
     PrepareSave(plan) {

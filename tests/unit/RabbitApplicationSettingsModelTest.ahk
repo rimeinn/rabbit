@@ -17,10 +17,11 @@
  */
 
 #Include ..\support\RabbitTestCommon.ahk
-#Include ..\..\Lib\RabbitApplicationAsciiRules.ahk
+#Include ..\..\Lib\RabbitApplicationRules.ahk
 #Include ..\..\Lib\RabbitApplicationSettingsModel.ahk
 
 RunTest("application settings model lifecycle", TestApplicationSettingsModelLifecycle.Bind())
+RunTest("application overrides retain per-field casing", TestApplicationRuleCasing.Bind())
 RunTest("application settings process validation", TestApplicationSettingsProcessValidation.Bind())
 
 TestApplicationSettingsModelLifecycle() {
@@ -30,46 +31,78 @@ TestApplicationSettingsModelLifecycle() {
         RabbitApplicationSettingsRimeProbe(calls)
     )
     try {
-        AssertTrue(!model.rules.Has("unset.exe"), "A process without ascii_mode gained a rule.")
-        AssertEqual(2, model.rules.Count, "The application model loaded the wrong rule count.")
-        AssertTrue(model.rules["cmd.exe"], "The application model loaded the wrong English rule.")
-        AssertTrue(!model.rules["notepad.exe"], "The application model loaded the wrong Chinese rule.")
+        AssertEqual(8, model.send_by_clipboard_length, "The missing global threshold did not default to 8.")
+        AssertTrue(!model.rules.Has("unset.exe"), "An unknown field created a rule.")
+        AssertEqual(3, model.rules.Count, "The application model loaded the wrong rule count.")
+        AssertTrue(model.rules["cmd.exe"]["ascii_mode"], "The application model loaded the wrong English rule.")
+        AssertTrue(!model.rules["cmd.exe"].Has("send_by_clipboard_length"), "A global value became an override.")
+        AssertTrue(!model.rules["notepad.exe"]["ascii_mode"], "An explicit Chinese rule was lost.")
+        AssertEqual(-3, model.rules["notepad.exe"]["send_by_clipboard_length"], "A signed threshold changed.")
+        AssertTrue(!model.rules["weixin.exe"].Has("ascii_mode"), "A clipboard-only rule forced an input mode.")
+        AssertEqual(0, model.rules["weixin.exe"]["send_by_clipboard_length"], "An explicit zero was lost.")
         AssertTrue(model.Save(Map(
-            "cmd.exe", { reset: true },
-            "notepad.exe", { reset: false, ascii_mode: true }
+            "cmd.exe", Map("ascii_mode", ""),
+            "notepad.exe", Map("send_by_clipboard_length", 0),
+            "weixin.exe", Map("ascii_mode", false)
         )), "The application model failed to save valid changes.")
     } finally {
         model.Dispose()
         model.Dispose()
     }
-    AssertEqual(
-        "init,load,config,begin,next:CMD.EXE,get:cmd.exe,next:notepad.exe,get:notepad.exe," .
-            "next:unset.exe,get:unset.exe,end," .
-            "load,reset:cmd.exe,set:notepad.exe:1,save,destroy",
-        JoinApplicationSettingsCalls(calls),
-        "The application model did not load, save, and dispose in order."
-    )
+    local expected := "init,load,config,begin,end,load,reset:app_options/CMD.EXE/ascii_mode,"
+        . "int:app_options/notepad.exe/send_by_clipboard_length:0,bool:app_options/Weixin.exe/ascii_mode:0,"
+        . "save,destroy"
+    AssertTrue(JoinApplicationSettingsCalls(calls) == expected,
+        "Unexpected application settings calls: " . JoinApplicationSettingsCalls(calls))
+}
+
+TestApplicationRuleCasing() {
+    local calls := [], rime := RabbitApplicationSettingsRimeProbe(calls)
+    rime.values["send_by_clipboard_length"] := -2
+    rime.items.Push("weixin.exe")
+    rime.values["app_options/Weixin.exe/ascii_mode"] := true
+    rime.values["app_options/weixin.exe/ascii_mode"] := false
+    local model := RabbitApplicationSettingsModel(RabbitApplicationSettingsLeversProbe(calls), rime)
+    try {
+        AssertEqual(-2, model.send_by_clipboard_length, "The global threshold was normalized in the editor.")
+        AssertTrue(!model.rules["weixin.exe"]["ascii_mode"], "The lowercase rule did not take priority.")
+        AssertEqual(0, model.rules["weixin.exe"]["send_by_clipboard_length"], "A mixed-case field disappeared.")
+        AssertTrue(model.Save(Map(
+            "weixin.exe", Map("send_by_clipboard_length", "", "ascii_mode", true)
+        )), "The model failed to update a rule with two path spellings.")
+        AssertTrue(InStr(JoinApplicationSettingsCalls(calls), "reset:app_options/Weixin.exe/send_by_clipboard_length",
+            true), "The reset missed the original mixed-case patch key.")
+        AssertTrue(InStr(JoinApplicationSettingsCalls(calls), "bool:app_options/weixin.exe/ascii_mode:1", true),
+            "The update missed the existing lowercase patch key.")
+        AssertTrue(model.Save(Map("weixin.exe", Map("ascii_mode", ""))), "The duplicate rule reset failed.")
+        AssertTrue(InStr(JoinApplicationSettingsCalls(calls), "reset:app_options/weixin.exe/ascii_mode", true)
+            && InStr(JoinApplicationSettingsCalls(calls), "reset:app_options/Weixin.exe/ascii_mode", true),
+            "A shadowed input mode would reappear after resetting the rule.")
+        AssertTrue(!model.Save(Map("weixin.exe", Map("unknown", ""))), "An unknown patch key was removed.")
+    } finally {
+        model.Dispose()
+    }
 }
 
 TestApplicationSettingsProcessValidation() {
     AssertEqual(
         "code.exe",
-        RabbitApplicationAsciiRules.NormalizeProcessName("  CODE.EXE "),
+        RabbitApplicationRules.NormalizeProcessName("  CODE.EXE "),
         "The application model did not normalize a process name."
     )
     AssertTrue(
-        RabbitApplicationAsciiRules.IsValidProcessName("nxplayer.bin"),
+        RabbitApplicationRules.IsValidProcessName("nxplayer.bin"),
         "The application model rejected a valid process name."
     )
     AssertTrue(
-        !RabbitApplicationAsciiRules.IsValidProcessName("C:\\Windows\\notepad.exe"),
+        !RabbitApplicationRules.IsValidProcessName("C:\Windows\notepad.exe"),
         "The application model accepted a process path."
     )
-    AssertTrue(!RabbitApplicationAsciiRules.IsValidProcessName(".."), "The application model accepted dots.")
+    AssertTrue(!RabbitApplicationRules.IsValidProcessName(".."), "The application model accepted dots.")
 }
 
 JoinApplicationSettingsCalls(calls) {
-    local result := ""
+    local call, result := ""
     for call in calls {
         result .= (result ? "," : "") . call
     }
@@ -97,12 +130,17 @@ class RabbitApplicationSettingsLeversProbe {
     }
 
     customize_bool(settings, key, value) {
-        this.calls.Push("set:" . this.ProcessName(key) . ":" . value)
+        this.calls.Push("bool:" . key . ":" . value)
+        return true
+    }
+
+    customize_int(settings, key, value) {
+        this.calls.Push("int:" . key . ":" . value)
         return true
     }
 
     customize_item(settings, key, value) {
-        this.calls.Push("reset:" . this.ProcessName(key))
+        this.calls.Push("reset:" . key)
         return value = 0
     }
 
@@ -114,20 +152,25 @@ class RabbitApplicationSettingsLeversProbe {
     custom_settings_destroy(settings) {
         this.calls.Push("destroy")
     }
-
-    ProcessName(key) {
-        return StrReplace(StrReplace(key, "app_options/", ""), "/ascii_mode", "")
-    }
 }
 
 class RabbitApplicationSettingsRimeProbe {
     __New(calls) {
         this.calls := calls
+        this.items := ["CMD.EXE", "notepad.exe", "Weixin.exe", "unset.exe"]
+        this.values := Map(
+            "app_options/CMD.EXE/ascii_mode", true,
+            "app_options/notepad.exe/ascii_mode", false,
+            "app_options/notepad.exe/send_by_clipboard_length", -3,
+            "app_options/Weixin.exe/send_by_clipboard_length", 0,
+            "app_options/unset.exe/unknown", true
+        )
     }
 
     config_begin_map(config, key) {
+        AssertEqual("app_options", key, "The application model read the wrong configuration section.")
         this.calls.Push("begin")
-        return { items: ["CMD.EXE", "notepad.exe", "unset.exe"], index: 0, key: "" }
+        return { items: this.items, index: 0, key: "" }
     }
 
     config_next(iter) {
@@ -136,18 +179,24 @@ class RabbitApplicationSettingsRimeProbe {
             return false
         }
         iter.key := iter.items[iter.index]
-        this.calls.Push("next:" . iter.key)
         return true
     }
 
     config_test_get_bool(config, key, &value) {
-        local process_name := StrReplace(StrReplace(key, "app_options/", ""), "/ascii_mode", "")
-        this.calls.Push("get:" . process_name)
-        AssertTrue(process_name == StrLower(process_name), "The lookup changed persisted process-key casing.")
-        if process_name = "unset.exe" {
+        AssertTrue(InStr(key, "/ascii_mode"), "Unexpected boolean field.")
+        return this.ReadValue(key, &value)
+    }
+
+    config_test_get_int(config, key, &value) {
+        AssertTrue(InStr(key, "send_by_clipboard_length"), "Unexpected integer field.")
+        return this.ReadValue(key, &value)
+    }
+
+    ReadValue(key, &value) {
+        if !this.values.Has(key) {
             return false
         }
-        value := process_name = "cmd.exe"
+        value := this.values[key]
         return true
     }
 

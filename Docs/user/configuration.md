@@ -35,7 +35,10 @@ patch:
 - `global_ascii`：是否在不同程序之间共享中西文状态；
 - `fix_candidate_box`：一次组字过程中是否保持候选窗位置；
 - `bypass_password_fields`：密码输入框是否绕过 Rime；
-- `send_by_clipboard_length`：长文本上屏时何时使用剪贴板。
+- `send_by_clipboard_length` 控制全局剪贴板上屏阈值。
+
+若要为某个程序单独设定默认输入状态或剪贴板上屏阈值，请在 `app_options` 下按进程文件名配置。
+示例见[前端配置参考](../scheme/configuration-reference.md)的“应用适配”一节。
 
 大多数设置也可以在控制面板的“输入与行为”或“应用适配”页面修改。通过设置窗口保存时，玉兔毫会根据改动范围选择需要重新部署的配置。
 

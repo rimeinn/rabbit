@@ -336,6 +336,18 @@ class RabbitSettingsWindow extends Gui {
         return loaded
     }
 
+    GlobalClipboardLength(fallback) {
+        ; Keep the preview current even after saving the behavior page without reloading the application model.
+        if this.behavior_page.model || this.behavior_page.dirty {
+            try {
+                return this.behavior_page.ClipboardLength()
+            } catch ValueError {
+                ; An unfinished length is validated on the behavior page before saving.
+            }
+        }
+        return fallback
+    }
+
     LoadInitialPage() {
         if this.disposed || !this.initial_page_load_pending {
             return
@@ -370,6 +382,9 @@ class RabbitSettingsWindow extends Gui {
         }
         if index = 2 {
             return RabbitSwitcherSettingsPage.HEIGHT
+        }
+        if index = 4 {
+            return RabbitApplicationSettingsPage.HEIGHT
         }
         if index = 7 {
             return Max(RabbitSettingsWindow.ABOUT_HEIGHT, 136 + (HasProp(this, "about_page") ? this.about_page.height : 0) + 68)

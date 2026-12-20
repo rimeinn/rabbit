@@ -20,7 +20,7 @@
 - `style/*_font_*`：字体和字号；
 - `style/color_scheme*`：浅色／深色配色方案；
 - `style/preedit_type`、`style/floating_preedit`：预编辑显示；
-- 根级行为项：输入状态、候选位置、剪贴板上屏和密码框处理。
+- 输入状态、候选位置、剪贴板上屏和密码框处理等全局设置，以及 `app_options` 下按进程指定的默认输入状态和剪贴板上屏阈值。
 
 这些设置应通过 `rabbit.custom.yaml` 的 `patch` 节点覆盖，不要直接修改程序目录中的默认 `Data/rabbit.yaml`。
 当共享目录与用户目录不同时，`default.yaml` 和 `rabbit.yaml` 由 librime 与玉兔毫分别在共享目录中维护；用户应通过
