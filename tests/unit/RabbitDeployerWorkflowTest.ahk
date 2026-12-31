@@ -17,6 +17,7 @@
  */
 
 #Include ..\support\RabbitTestCommon.ahk
+#Include ..\..\Lib\librime-ahk\rime_api.ahk
 #Include ..\..\Lib\RabbitMaintenanceWorkflow.ahk
 #Include ..\..\Lib\RabbitSettingsWorkflow.ahk
 
@@ -24,6 +25,9 @@ RunTest("deploy workflow ownership", TestDeployWorkflowOwnership.Bind())
 RunTest("deploy workflow honors granular plans", TestDeployWorkflowGranularity.Bind())
 RunTest("deploy workflow deploys requested schemas", TestDeployWorkflowSchemaConfig.Bind())
 RunTest("sync workflow ownership", TestSyncWorkflowOwnership.Bind())
+RunTest("sync workflow handles a rejected start", TestSyncWorkflowRejectedStart.Bind())
+RunTest("sync workflow requires a successful terminal notification", TestSyncWorkflowResults.Bind())
+RunTest("sync workflow removes its handler when joining fails", TestSyncWorkflowJoinFailure.Bind())
 RunTest("deploy workflow failure cleanup", TestDeployWorkflowFailureCleanup.Bind())
 RunTest("deploy workflow checks librime results", TestDeployWorkflowChecksLibrimeResults.Bind())
 RunTest("settings workflow reads candidate labels without a behavior model", TestWorkflowReadsCandidateLabels.Bind())
@@ -112,9 +116,41 @@ TestSyncWorkflowOwnership() {
 
     AssertEqual(0, workflow.SyncUserData(), "The synchronization workflow failed.")
     AssertEqual(
-        "mutex_create,sync,join,mutex_close",
+        "mutex_create,register,sync,join,unregister,mutex_close",
         JoinWorkflowCalls(calls),
         "The synchronization workflow created unrelated services or released its mutex out of order."
+    )
+}
+
+TestSyncWorkflowRejectedStart() {
+    local calls := [], rime := RabbitDeployerWorkflowRimeProbe(calls)
+    local workflow := RabbitDeployerWorkflowProbe(rime, calls, false)
+    rime.sync_started := false
+    AssertEqual(1, workflow.SyncUserData(), "A rejected sync was reported as successful.")
+    AssertEqual("register,sync,unregister", JoinWorkflowCalls(calls), "A rejected sync joined or leaked its handler.")
+}
+
+TestSyncWorkflowResults() {
+    local calls := [], rime := RabbitDeployerWorkflowRimeProbe(calls)
+    local workflow := RabbitDeployerWorkflowProbe(rime, calls, false)
+    local results
+    for results in [[], ["failure"], ["success", "failure"], ["failure", "success"]] {
+        calls.Length := 0
+        rime.sync_results := results
+        AssertEqual(1, workflow.SyncUserData(), "A missing or failed sync result was reported as successful.")
+        AssertEqual("register,sync,join,unregister", JoinWorkflowCalls(calls), "Unexpected sync handler lifetime.")
+    }
+}
+
+TestSyncWorkflowJoinFailure() {
+    local calls := [], rime := RabbitDeployerWorkflowRimeProbe(calls)
+    local workflow := RabbitDeployerWorkflowProbe(rime, calls)
+    rime.fail_join := true
+    AssertThrows(workflow.SyncUserData.Bind(workflow), "The sync workflow swallowed a join error.")
+    AssertEqual(
+        "mutex_create,register,sync,join,unregister,mutex_close",
+        JoinWorkflowCalls(calls),
+        "The sync workflow leaked the notification handler or mutex after an exception."
     )
 }
 
@@ -279,6 +315,11 @@ class RabbitDeployerWorkflowMutexProbe {
 }
 
 class RabbitDeployerWorkflowRimeProbe {
+    handler := 0
+    sync_started := true
+    sync_results := ["success"]
+    fail_join := false
+
     __New(calls, fail_deploy := false, deploy_result := true, config_result := true) {
         this.calls := calls
         this.fail_deploy := fail_deploy
@@ -299,12 +340,32 @@ class RabbitDeployerWorkflowRimeProbe {
         return this.config_result
     }
 
-    sync_user_data() {
-        this.calls.Push("sync")
+    set_notification_handler(handler) {
+        this.calls.Push(handler ? "register" : "unregister")
+        this.handler := handler
         return true
     }
 
+    sync_user_data() {
+        this.calls.Push("sync")
+        return this.sync_started
+    }
+
     join_maintenance_thread() {
+        local result
         this.calls.Push("join")
+        if this.fail_join {
+            throw Error("Injected sync join failure.")
+        }
+        this.Notify("deploy", "start")
+        this.Notify("option", "success")
+        for result in this.sync_results {
+            this.Notify("deploy", result)
+        }
+    }
+
+    Notify(kind, value) {
+        local message_type := RimeString(kind), message_value := RimeString(value)
+        this.handler.Call(0, 0, message_type.Ptr, message_value.Ptr)
     }
 }

@@ -107,6 +107,7 @@ TestSettingsHostMessages() {
     local requests := [], notices := [], process := RabbitSettingsProcessProbe(), languages := []
     local host := RabbitSettingsHost((fields*) => (requests.Push(fields), true), () => languages.Push(true))
     local child, plan := RabbitDeploymentPlan.RabbitConfig().RequireSchemaConfig("luna_pinyin")
+    local install_plan := RabbitDeploymentPlan.FullRedeploy().Serialize()
     local path := A_Temp . "\用户词典 文件.txt"
     host.process := process
     host.input_suspension := RabbitSettingsRecordingProbe()
@@ -122,6 +123,7 @@ TestSettingsHostMessages() {
         AssertTrue(!child.Send("sync", "extra"), "Sync accepted an argument.")
         AssertTrue(!child.Send("deploy", "v1"), "An empty deployment plan was accepted.")
         AssertTrue(!child.Send("deploy", "v1|schema:../bad"), "An invalid schema ID was accepted.")
+        AssertTrue(!child.Send("install", install_plan), "An ordinary settings window requested installation.")
         AssertTrue(!child.Send("dictionary", "unknown", "拼音", path), "Invalid dictionary action accepted.")
         AssertTrue(!child.Send("dictionary", "export", "拼音", ""), "Export accepted an empty path.")
         AssertEqual(0, requests.Length, "Invalid requests reached the maintenance callback.")
@@ -132,10 +134,12 @@ TestSettingsHostMessages() {
         AssertEqual(path, requests[2][4], "Dictionary path changed.")
         AssertTrue(child.Send("sync"), "Sync was rejected.")
         AssertEqual("sync", requests[3][1], "Wrong maintenance command.")
+        host.installing := true
         host.BeginMaintenance("deploy")
         AssertTrue(!child.Send("recording", 1), "Recording began during maintenance.")
         AssertTrue(host.PrepareForMaintenance(), "Could not prepare the settings process.")
         host.ResumeAfterMaintenance(0)
+        AssertTrue(host.installing, "A successful ordinary deployment ended installation.")
         AssertEqual("prepare", notices[1][1], "Missing preparation message.")
         AssertEqual("resume", notices[2][1], "Missing resume message.")
         host.BeginMaintenance("sync")
@@ -148,6 +152,18 @@ TestSettingsHostMessages() {
         AssertTrue(!host.pending_resume, "Delivery did not clear the pending result.")
         AssertEqual("resume", notices[4][1], "The host did not retry the resume message.")
         AssertEqual("1", notices[4][2], "The retry lost the error code.")
+        AssertTrue(!child.Send("install", "v1|rabbit"), "A partial deployment requested installation.")
+        AssertTrue(!child.Send("install", "v1|workspace"), "An install skipped the Rabbit config.")
+        AssertTrue(child.Send("install", install_plan), "The installation request was rejected.")
+        AssertEqual("install", requests[4][1], "The host lost the installation command.")
+        AssertEqual(install_plan, requests[4][2].Serialize(), "The host changed the installation plan.")
+        host.BeginMaintenance("install")
+        host.ResumeAfterMaintenance(1)
+        AssertTrue(host.installing, "A failed installation released the wizard.")
+        AssertTrue(child.Send("install", install_plan), "The failed installation could not be retried.")
+        host.BeginMaintenance("install")
+        host.ResumeAfterMaintenance(0)
+        AssertTrue(!host.installing, "The host remained in installation mode after success.")
         AssertTrue(child.Send("recording", 1) && host.input_suspension.recording, "Recording did not start.")
         ; Simulate a child exiting before it could notify the host or end key capture.
         child.Dispose()

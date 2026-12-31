@@ -18,12 +18,57 @@
 
 #Include ..\support\RabbitTestCommon.ahk
 #Include ..\..\Lib\RabbitApplication.ahk
+#Include ..\..\Lib\RabbitDeploymentPlan.ahk
+#Include ..\..\Lib\RabbitMaintenanceResult.ahk
 
 RunTest("tray routes unified settings", TestTrayRoutesUnifiedSettings.Bind())
 RunTest("first install opens the resident input schemes page", TestFirstInstallOpensInputSchemes.Bind())
 RunTest("frontend startup waits for deployment ownership", TestFrontendStartupWaitsForDeploymentOwnership.Bind())
 RunTest("accepted deployment shows maintenance indicator", TestDeploymentShowsMaintenanceIndicator.Bind())
+RunTest("all accepted maintenance operations follow one notification sequence", TestMaintenanceIndicators.Bind())
 RunTest("maintenance completion restores tray after runtime resumes", TestMaintenanceCompletionRestoresTray.Bind())
+RunTest("wizard edits do not publish a ready frontend", TestWizardMaintenanceNotifications.Bind())
+
+TestMaintenanceIndicators() {
+    local plan, command, calls := [], application := RabbitApplicationMaintenanceProbe(calls)
+    application.coordinator := RabbitApplicationCoordinatorProbe(calls, true)
+    for plan in [
+        RabbitDeploymentPlan(), RabbitDeploymentPlan.RabbitConfig(), RabbitDeploymentPlan.SchemaConfig("jiandao"),
+        RabbitDeploymentPlan.DefaultConfig(), RabbitDeploymentPlan.RabbitConfig().RequireDefaultConfig(),
+        RabbitDeploymentPlan.FullRedeploy()
+    ] {
+        calls.Length := 0
+        AssertTrue(application.SubmitMaintenance("deploy", plan), "Deployment rejected.")
+        if plan.IsEmpty() {
+            AssertEqual("submit", JoinApplicationCalls(calls), "Empty deployment announced maintenance.")
+            continue
+        }
+        application.OnMaintenanceComplete(0, true)
+        AssertEqual("submit,indicator,ipc,restore,result:0:1", JoinApplicationCalls(calls), "Deployment notices.")
+    }
+    for command in ["sync", "dictionary"] {
+        calls.Length := 0
+        AssertTrue(application.SubmitMaintenance(command), "Operation rejected.")
+        application.OnMaintenanceComplete(0, true)
+        AssertEqual("submit,indicator,ipc,restore,result:0:1", JoinApplicationCalls(calls), "Maintenance notices.")
+    }
+}
+
+TestWizardMaintenanceNotifications() {
+    local calls := [], application := RabbitApplicationMaintenanceProbe(calls)
+    application.coordinator := RabbitApplicationCoordinatorProbe(calls, true)
+    application.settings := {installing: true}
+    local options := RabbitDeploymentPlan.RabbitConfig()
+    AssertTrue(application.SubmitMaintenance("deploy", options), "Downloader edit rejected.")
+    application.OnMaintenanceComplete(0, true)
+    AssertEqual("submit", JoinApplicationCalls(calls), "A downloader edit advertised a ready session.")
+    AssertTrue(!application.SubmitMaintenance("install", options), "Accepted partial install.")
+    AssertTrue(application.SubmitMaintenance("install", RabbitDeploymentPlan.FullRedeploy()), "Install rejected.")
+    application.OnMaintenanceComplete(1, true)
+    AssertEqual("submit,install,indicator,result:1:1", JoinApplicationCalls(calls), "Failed install opened IPC.")
+    application.settings.installing := false
+    AssertTrue(!application.SubmitMaintenance("install", RabbitDeploymentPlan.FullRedeploy()), "Repeated installation.")
+}
 
 TestTrayRoutesUnifiedSettings() {
     local calls := []
@@ -143,9 +188,17 @@ class RabbitApplicationCoordinatorProbe {
         this.accepted := accepted
     }
 
-    Submit(plan, completion_callback := 0) {
-        this.calls.Push("submit")
+    Submit(plan, completion_callback := 0, installation := false) {
+        this.calls.Push(installation ? "install" : "submit")
         return this.accepted
+    }
+
+    SubmitSync(*) {
+        return this.Submit(0)
+    }
+
+    SubmitDictionary(*) {
+        return this.Submit(0)
     }
 }
 
@@ -212,6 +265,7 @@ class RabbitApplicationDeploymentGateProbe {
 
 class RabbitApplicationRuntimeStartProbe {
     started := false
+    startup_result := RabbitMaintenanceResult()
 
     __New(calls) {
         this.calls := calls

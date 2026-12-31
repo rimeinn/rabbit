@@ -19,6 +19,7 @@
 #Include RabbitDeploymentPlan.ahk
 #Include RabbitDictionarySettingsModel.ahk
 #Include RabbitI18n.ahk
+#Include RabbitMaintenanceResult.ahk
 
 class RabbitMaintenanceWorkflow {
     __New(rime_api, lock_operations := true) {
@@ -102,11 +103,18 @@ class RabbitMaintenanceWorkflow {
     }
 
     SyncUserDataUnlocked() {
-        if !this.rime.sync_user_data() {
-            return 1
+        ; sync_user_data only reports whether the worker started.
+        local result := RabbitMaintenanceResult()
+        this.rime.set_notification_handler(result)
+        try {
+            if !this.rime.sync_user_data() {
+                return 1
+            }
+            this.rime.join_maintenance_thread()
+            return result.code
+        } finally {
+            this.rime.set_notification_handler(0)
         }
-        this.rime.join_maintenance_thread()
-        return 0
     }
 
     RunDictionary(action, dictionary_name := "", path := "") {

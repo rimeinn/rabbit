@@ -132,7 +132,7 @@ class RabbitSettingsHost {
                 }
                 this.language_callback.Call()
                 return true
-            case "deploy":
+            case "deploy", "install":
                 if args.Length != 1 {
                     return false
                 }
@@ -140,6 +140,10 @@ class RabbitSettingsHost {
                 try {
                     plan := RabbitDeploymentPlan.Parse(args[1])
                 } catch ValueError {
+                    return false
+                }
+                if command = "install" && (!this.installing || !plan.full_workspace_required
+                    || !plan.rabbit_config_changed) {
                     return false
                 }
                 return !plan.IsEmpty() && this.maintenance_callback.Call(command, plan)
@@ -176,10 +180,10 @@ class RabbitSettingsHost {
     }
 
     ResumeAfterMaintenance(result) {
-        this.operation := ""
-        if !result {
+        if this.operation = "install" && !result {
             this.installing := false
         }
+        this.operation := ""
         if this.window_hwnd && !this.pending_resume && !this.channel.Send("resume", result) {
             this.pending_resume := {result: result}
         }

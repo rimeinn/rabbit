@@ -123,7 +123,7 @@ class RabbitSettingsApplication {
             return false
         }
         local callback := args.Pop()
-        if command = "deploy" {
+        if command = "deploy" || command = "install" {
             args[1] := args[1].Serialize()
         }
         if !this.channel.Send(command, args*) {

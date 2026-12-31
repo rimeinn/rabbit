@@ -16,7 +16,11 @@
  */
 
 #Include ..\support\RabbitTestCommon.ahk
+#Include ..\..\Lib\RabbitAppearancePreview.ahk
+#Include ..\..\Lib\RabbitDeploymentPlan.ahk
+#Include ..\..\Lib\RabbitI18n.ahk
 #Include ..\..\Lib\RabbitSettingsApplication.ahk
+#Include ..\..\Lib\RabbitSettingsController.ahk
 #Include ..\..\Lib\RabbitSettingsWindow.ahk
 
 RunTest("tray navigation finishes before a settings window reload", TestTrayNavigationBeforeReload.Bind())
@@ -24,6 +28,7 @@ RunTest("settings retain activation pending after worker failure", TestActivatio
 RunTest("settings preserve drafts while backend models detach", TestMaintenanceDraftPreservation.Bind())
 RunTest("first install stays locked until worker completion", TestInstallationWaitsForWorker.Bind())
 RunTest("failed first-install worker keeps settings locked", TestInstallationFailureStaysLocked.Bind())
+RunTest("install close waits for success and permits retry", TestInstallationCloseWaitsForSuccess.Bind())
 RunTest("schema settings reload after worker completion", TestSchemaSettingsWaitForWorker.Bind())
 
 TestTrayNavigationBeforeReload() {
@@ -105,7 +110,12 @@ TestInstallationWaitsForWorker() {
         true
     )
     try {
+        AssertEqual(0, window.Deploy(RabbitDeploymentPlan.SchemaConfig("schema_a")), "Schema setup was rejected.")
+        AssertEqual("deploy:v1|schema:schema_a", workflow.requests[1], "A schema edit requested installation.")
+        workflow.Complete(0)
+        AssertTrue(window.installing && !window.navigation.Enabled, "A schema edit finished installation.")
         AssertTrue(window.CompleteInstallation(), "The first-install deployment was rejected.")
+        AssertEqual("install:v1|rabbit|workspace", workflow.requests[2], "Installation lost its explicit intent.")
         AssertTrue(window.installing, "Submitting the worker unlocked install mode early.")
         AssertTrue(!window.navigation.Enabled, "Submitting the worker enabled navigation early.")
         AssertTrue(!window.apply_button.Enabled, "Install mode allowed a second deployment while one was running.")
@@ -115,6 +125,29 @@ TestInstallationWaitsForWorker() {
         AssertTrue(!window.installing, "Worker success did not unlock install mode.")
         AssertTrue(window.navigation.Enabled, "Worker success did not enable navigation.")
         AssertEqual(2, workflow.model_create_count, "Worker success did not reload the switcher model.")
+    } finally {
+        window.Dispose()
+    }
+}
+
+TestInstallationCloseWaitsForSuccess() {
+    local workflow := RabbitAsyncInstallWorkflowProbe()
+    local window := RabbitSettingsWindow(workflow, RabbitAppearancePreview, () => "Yes", "input-schemes", true)
+    try {
+        window.OnClose()
+        AssertEqual("install:v1|rabbit|workspace", workflow.requests[1], "Closing skipped the required installation.")
+        AssertTrue(!window.disposed && window.installing, "The wizard exited before installation finished.")
+        window.OnClose()
+        AssertEqual(1, workflow.requests.Length, "Closing twice started a second installation.")
+        workflow.Complete(1)
+        Sleep(20)
+        AssertTrue(!window.disposed && window.installing, "A failed install left no wizard.")
+        AssertTrue(window.apply_button.Enabled && !window.navigation.Enabled, "The failed install cannot be retried.")
+        window.OnClose()
+        AssertEqual("install:v1|rabbit|workspace", workflow.requests[2], "Retry lost the installation request.")
+        workflow.Complete(0)
+        Sleep(20)
+        AssertTrue(window.disposed && !window.installing, "The successful retry did not close the wizard.")
     } finally {
         window.Dispose()
     }
@@ -137,6 +170,10 @@ TestInstallationFailureStaysLocked() {
         AssertTrue(!window.navigation.Enabled, "Worker failure enabled settings navigation.")
         AssertTrue(window.apply_button.Enabled, "Worker failure did not allow deployment retry.")
         AssertEqual(2, workflow.model_create_count, "Worker failure did not restore the switcher model.")
+        AssertEqual(0, window.Deploy(RabbitDeploymentPlan.RabbitConfig()), "Downloader setup was rejected.")
+        AssertEqual("deploy:v1|rabbit|workspace", workflow.requests[2], "A merged plan retried installation.")
+        workflow.Complete(0)
+        AssertTrue(window.installing && !window.navigation.Enabled, "A merged setup plan unlocked the wizard.")
     } finally {
         window.Dispose()
     }
@@ -185,10 +222,20 @@ class RabbitAsyncSettingsWorkflowProbe {
     }
 }
 
-class RabbitAsyncInstallWorkflowProbe extends RabbitAsyncSettingsWorkflowProbe {
+class RabbitAsyncInstallWorkflowProbe extends RabbitSettingsControllerWorkflow {
     __New() {
-        super.__New()
+        ; Exercise the production submission and serialization without creating user config files.
+        local requests := []
+        this.requests := requests
+        this.app := RabbitSettingsApplication()
+        this.app.initialized := true
+        this.app.channel := {Send: (channel, command, plan) => (requests.Push(command . ":" . plan), true)}
+        this.maintenance_callback := this.app.SubmitMaintenance.Bind(this.app)
         this.model_create_count := 0
+    }
+
+    Complete(result) {
+        this.app.Complete("resume", result)
     }
 
     CreateSwitcherSettingsModel() {

@@ -21,6 +21,7 @@
 #Include ..\..\Lib\RabbitApplication.ahk
 #Include ..\..\Lib\RabbitCommandLine.ahk
 #Include ..\..\Lib\RabbitDeployerWorkerApplication.ahk
+#Include ..\..\Lib\RabbitI18n.ahk
 #Include ..\support\RabbitTestCommon.ahk
 
 global runtime_maintenance_application := 0
@@ -29,12 +30,23 @@ global runtime_maintenance_started := false
 global runtime_maintenance_observed := false
 global runtime_maintenance_client := 0
 global runtime_maintenance_deadline := 0
+global runtime_maintenance_notices := []
 
 try {
     SetWorkingDir(A_ScriptDir . "\..\..")
     RunRuntimeMaintenanceIntegration()
 } catch as err {
     ReportRuntimeMaintenanceFailure(err)
+}
+
+; Observe the final notification boundary, including any calls outside the coordinator.
+TrayTip(text := "", *) {
+    global runtime_maintenance_application, runtime_maintenance_notices
+    if text = "" || !runtime_maintenance_application {
+        return
+    }
+    local runtime := runtime_maintenance_application.runtime
+    runtime_maintenance_notices.Push({text: text, ready: runtime && runtime.started})
 }
 
 RunRuntimeMaintenanceIntegration() {
@@ -104,6 +116,7 @@ StartRuntimeMaintenanceRequest() {
 
 CheckRuntimeMaintenanceComplete() {
     global runtime_maintenance_application
+    global runtime_maintenance_notices
     global runtime_maintenance_hwnd
     global runtime_maintenance_started
     global runtime_maintenance_observed
@@ -135,6 +148,12 @@ CheckRuntimeMaintenanceComplete() {
         }
         if !runtime_maintenance_observed || !runtime_maintenance_application.deployed {
             throw Error("The external deployer command did not complete a successful deployment.")
+        }
+        if runtime_maintenance_notices.Length != 2
+            || runtime_maintenance_notices[1].text != RabbitI18n.Text("frontend.maintenance")
+            || runtime_maintenance_notices[2].text != RabbitI18n.Text("frontend.maintenance_done")
+            || !runtime_maintenance_notices[2].ready {
+            throw Error("Expected one progress notice and one completion after input resumed.")
         }
         RabbitRuntimeLifetime.AssertReleased()
         local host := runtime_maintenance_application.settings

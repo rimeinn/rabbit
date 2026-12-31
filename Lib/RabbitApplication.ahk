@@ -37,6 +37,8 @@ class RabbitApplication {
         this.settings := 0
         this.tray_click_callback := 0
         this.rime_message_callback := this.OnRimeMessage.Bind(this)
+        this.restart_failure := 0
+        this.background_maintenance := false
         this.exit_callback := this.OnExit.Bind(this)
         this.exit_registered := false
         this.tray_message_registered := false
@@ -138,23 +140,34 @@ class RabbitApplication {
     }
 
     StartFrontendRuntime(maintenance := RABBIT_NO_MAINTENANCE, first_run := false) {
-        local deployment_gate
+        local deployment_gate, started, result
         if this.runtime && this.runtime.started {
             return true
         }
         deployment_gate := this.AcquireDeploymentStartupGate()
         try {
             this.runtime := this.CreateFrontendRuntime()
-            return this.runtime.Start(maintenance, first_run, this.RunFirstInstallation.Bind(this))
+            started := this.runtime.Start(maintenance, first_run, this.RunFirstInstallation.Bind(this))
         } catch {
             this.runtime := 0
             throw
         } finally {
             deployment_gate.Close()
         }
+        if started {
+            result := this.runtime.startup_result
+            if this.coordinator && this.coordinator.state = RabbitDeploymentCoordinator.RESUMING_RUNTIME {
+                this.restart_failure := result.expected && result.code ? result : 0
+            } else if result.expected {
+                this.ShowMaintenanceResult(result.code, true, result.session_id, result.detail)
+            }
+        }
+        return started
     }
 
     StopFrontendRuntime() {
+        this.restart_failure := 0
+        this.background_maintenance := false
         if !this.runtime {
             return
         }
@@ -163,21 +176,26 @@ class RabbitApplication {
     }
 
     SubmitMaintenance(command, args*) {
+        local installing := this.settings && this.settings.installing
+        local accepted
         switch command {
-            case "deploy":
+            case "deploy", "install":
                 local plan := args.Length && args[1] is RabbitDeploymentPlan
                     ? args[1]
                     : RabbitDeploymentPlan.FullRedeploy()
                 local completion_callback := args.Length >= 2 ? args[2] : 0
-                local accepted := this.coordinator.Submit(plan, completion_callback)
-                if accepted && !plan.IsEmpty() {
-                    this.ShowMaintenanceIndicator()
+                if command = "install" && (!installing || !plan.full_workspace_required
+                    || !plan.rabbit_config_changed) {
+                    return false
                 }
-                return accepted
+                accepted := this.coordinator.Submit(plan, completion_callback, command = "install")
+                if plan.IsEmpty() {
+                    return accepted
+                }
             case "sync":
-                return this.coordinator.SubmitSync(args.Length ? args[1] : 0)
+                accepted := this.coordinator.SubmitSync(args.Length ? args[1] : 0)
             case "dictionary":
-                return this.coordinator.SubmitDictionary(
+                accepted := this.coordinator.SubmitDictionary(
                     args.Length >= 1 ? args[1] : "",
                     args.Length >= 2 ? args[2] : "",
                     args.Length >= 3 ? args[3] : "",
@@ -186,6 +204,10 @@ class RabbitApplication {
             default:
                 return false
         }
+        if accepted && (!installing || command = "install") {
+            this.ShowMaintenanceIndicator()
+        }
+        return accepted
     }
 
     CreateSettingsHost() {
@@ -196,13 +218,26 @@ class RabbitApplication {
     }
 
     OnMaintenanceComplete(result, resumed) {
+        local failure := this.restart_failure
+        this.restart_failure := 0
         if !resumed {
             this.ShowMaintenanceResult(result, resumed)
             return
         }
+        if this.settings && this.settings.installing {
+            ; A local wizard change is acknowledged in the settings window.
+            if result {
+                this.ShowMaintenanceResult(result, true)
+            }
+            return
+        }
         this.EnsureIpcServer()
         this.RestoreTrayAfterMaintenance()
-        this.ShowMaintenanceResult(result, resumed)
+        if !result && failure {
+            this.ShowMaintenanceResult(failure.code, resumed, failure.session_id, failure.detail)
+        } else {
+            this.ShowMaintenanceResult(result, resumed)
+        }
     }
 
     ShowMaintenanceIndicator() {
@@ -210,8 +245,7 @@ class RabbitApplication {
             this.tray.last_icon_key := ""
         }
         RabbitUpdateMaintenanceTrayIcon()
-        TrayTip()
-        TrayTip(RabbitI18n.Text("frontend.maintenance"), RabbitI18n.Text("settings.product"))
+        RabbitShowMaintenanceProgress()
     }
 
     RestoreTrayAfterMaintenance() {
@@ -223,21 +257,8 @@ class RabbitApplication {
         this.tray.UpdateIcon()
     }
 
-    ShowMaintenanceResult(result, resumed) {
-        if !resumed {
-            TrayTip(
-                RabbitI18n.Text("frontend.session_error"),
-                RabbitI18n.Text("settings.product")
-            )
-            return
-        }
-        TrayTip(
-            RabbitI18n.Text(result = 0 ? "frontend.maintenance_done" : "frontend.maintenance_failed", Map(
-                "detail", result,
-                "session", 0
-            )),
-            RabbitI18n.Text("settings.product")
-        )
+    ShowMaintenanceResult(result, resumed, session_id := 0, detail := "") {
+        RabbitShowMaintenanceResult(result, resumed, session_id, detail)
         SetTimer(TrayTip, -2000)
     }
 
@@ -257,22 +278,22 @@ class RabbitApplication {
     }
 
     OnRimeMessage(context_object, session_id, message_type, message_value) {
-        local msg_type := StrGet(message_type, "UTF-8")
-        local msg_value := StrGet(message_value, "UTF-8")
-        if msg_type = "deploy" {
-            if msg_value = "start" {
-                TrayTip()
-                TrayTip(RabbitI18n.Text("frontend.maintenance"), RabbitI18n.Text("settings.product"))
-            } else if msg_value = "success" {
-                TrayTip()
-                TrayTip(RabbitI18n.Text("frontend.maintenance_done"), RabbitI18n.Text("settings.product"))
-                SetTimer(TrayTip, -2000)
-            } else {
-                TrayTip(
-                    RabbitI18n.Text("frontend.maintenance_failed", Map("detail", msg_value, "session", session_id)),
-                    RabbitI18n.Text("settings.product")
-                )
-            }
+        if this.shutting_down || !this.runtime || this.runtime.stopped {
+            return
+        }
+        ; Reopening a user dictionary can start a separate recovery job. A
+        ; coordinated restart already has a single owner for its final notice.
+        if !this.runtime.started || (this.coordinator && this.coordinator.state != RabbitDeploymentCoordinator.IDLE)
+            || StrGet(message_type, "UTF-8") != "deploy" {
+            return
+        }
+        local value := StrGet(message_value, "UTF-8")
+        if value = "start" {
+            this.background_maintenance := true
+            RabbitShowMaintenanceProgress()
+        } else if this.background_maintenance {
+            this.background_maintenance := false
+            this.ShowMaintenanceResult(value = "success" ? 0 : 1, true, session_id, value)
         }
     }
 

@@ -37,6 +37,22 @@ RabbitUpdateMaintenanceTrayIcon() {
     }
 }
 
+RabbitShowMaintenanceProgress() {
+    SetTimer(TrayTip, 0)
+    TrayTip()
+    TrayTip(RabbitI18n.Text("frontend.maintenance"), RabbitI18n.Text("settings.product"))
+}
+
+RabbitShowMaintenanceResult(result, resumed := true, session_id := 0, detail := "") {
+    local key := !resumed ? "frontend.session_error"
+        : (result = 0 ? "frontend.maintenance_done" : "frontend.maintenance_failed")
+    TrayTip()
+    TrayTip(
+        RabbitI18n.Text(key, Map("detail", detail != "" ? detail : result, "session", session_id)),
+        RabbitI18n.Text("settings.product")
+    )
+}
+
 class RabbitTrayController {
     __New(
         rime_api,

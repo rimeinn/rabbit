@@ -16,11 +16,146 @@
  */
 
 #Include ..\support\RabbitTestCommon.ahk
+#Include ..\..\Lib\RabbitApplication.ahk
+#Include ..\..\Lib\RabbitCommon.ahk
+#Include ..\..\Lib\RabbitDeploymentCoordinator.ahk
 #Include ..\..\Lib\RabbitFrontendRuntime.ahk
+#Include ..\..\Lib\RabbitI18n.ahk
+
+global runtime_test_events := []
 
 RunTest("frontend runtime supports repeated replacement", TestFrontendRuntimeReplacement.Bind())
 RunTest("frontend runtime rolls back startup failures", TestFrontendRuntimeStartupRollback.Bind())
 RunTest("frontend runtime can defer first installation", TestFrontendRuntimeDefersInstallation.Bind())
+RunTest("startup reports maintenance after input is ready", TestStartupNotificationOrder.Bind())
+RunTest("startup requires a terminal result for requested maintenance", TestStartupMissingResult.Bind())
+RunTest("coordinated restart owns its result even during dictionary recovery", TestRestartNotifications.Bind())
+
+; Intercept the native boundary so an accidental direct notification in the runtime is visible too.
+TrayTip(text := "", *) {
+    global runtime_test_events
+    if text != "" {
+        runtime_test_events.Push("tip:" . text)
+    }
+}
+
+TestStartupNotificationOrder() {
+    global runtime_test_events, RABBIT_PARTIAL_MAINTENANCE, RABBIT_FULL_MAINTENANCE
+    local mode, app, events, progress := RabbitI18n.Text("frontend.maintenance")
+    local done := RabbitI18n.Text("frontend.maintenance_done")
+    for mode in [RABBIT_PARTIAL_MAINTENANCE, RABBIT_FULL_MAINTENANCE] {
+        runtime_test_events := []
+        app := RabbitStartupApplicationProbe(runtime_test_events, ["start", "success"])
+        AssertTrue(app.StartFrontendRuntime(mode), "Startup failed.")
+        events := RuntimeNoticeEvents(runtime_test_events)
+        AssertEqual(progress . "|join|drain|register_hotkeys|timer_start|" . done, events,
+            "The completion must follow join, session creation and input registration.")
+        app.StopFrontendRuntime()
+    }
+    runtime_test_events := []
+    app := RabbitStartupApplicationProbe(runtime_test_events, [])
+    app.StartFrontendRuntime(RABBIT_PARTIAL_MAINTENANCE)
+    AssertEqual("drain|register_hotkeys|timer_start", RuntimeNoticeEvents(runtime_test_events), "Unexpected idle tip.")
+    app.StopFrontendRuntime()
+
+    runtime_test_events := []
+    app := RabbitStartupApplicationProbe(runtime_test_events, ["start", "failure", "success"])
+    app.StartFrontendRuntime(RABBIT_FULL_MAINTENANCE)
+    local failed := RabbitI18n.Text("frontend.maintenance_failed", Map("detail", "failure", "session", 42))
+    AssertEqual(progress . "|join|drain|register_hotkeys|timer_start|" . failed,
+        RuntimeNoticeEvents(runtime_test_events),
+        "A later success hid a startup failure.")
+    app.StopFrontendRuntime()
+
+    runtime_test_events := []
+    app := RabbitStartupApplicationProbe(runtime_test_events, ["start", "success"])
+    app.rime.create_session_result := 0
+    AssertThrows(app.StartFrontendRuntime.Bind(app, RABBIT_FULL_MAINTENANCE), "A missing session was accepted.")
+    AssertEqual(0, CountRuntimeCalls(runtime_test_events, "tip:" . done), "A failed session reported success.")
+    SetTimer(TrayTip, 0)
+}
+
+TestStartupMissingResult() {
+    global runtime_test_events, RABBIT_FULL_MAINTENANCE
+    local events, app, failed := RabbitI18n.Text("frontend.maintenance_failed", Map("detail", 1, "session", 0))
+    for events in [[], ["start"]] {
+        runtime_test_events := []
+        app := RabbitStartupApplicationProbe(runtime_test_events, events)
+        app.rime.recover := "success"
+        app.StartFrontendRuntime(RABBIT_FULL_MAINTENANCE)
+        AssertEqual(1, CountRuntimeCalls(runtime_test_events, "tip:" . failed), "Missing terminal result was hidden.")
+        app.StopFrontendRuntime()
+    }
+    SetTimer(TrayTip, 0)
+}
+
+TestRestartNotifications() {
+    global runtime_test_events
+    runtime_test_events := []
+    local app := RabbitStartupApplicationProbe(runtime_test_events, [])
+    local done := "tip:" . RabbitI18n.Text("frontend.maintenance_done")
+    app.coordinator := {state: RabbitDeploymentCoordinator.RESUMING_RUNTIME}
+    app.rime.recover := "success"
+    app.StartFrontendRuntime()
+    AssertEqual("drain|register_hotkeys|timer_start", RuntimeNoticeEvents(runtime_test_events), "Early restart notice.")
+    app.coordinator.state := RabbitDeploymentCoordinator.IDLE
+    app.OnMaintenanceComplete(0, true)
+    app.rime.Notify("success")
+    AssertEqual(1, CountRuntimeCalls(runtime_test_events, done), "A single request produced duplicate tips.")
+    app.rime.Notify("start")
+    app.rime.Notify("success")
+    AssertEqual(2, CountRuntimeCalls(runtime_test_events, done), "Independent recovery was silenced.")
+    app.StopFrontendRuntime()
+
+    runtime_test_events := []
+    app := RabbitStartupApplicationProbe(runtime_test_events, [])
+    app.coordinator := {state: RabbitDeploymentCoordinator.RESUMING_RUNTIME}
+    app.rime.recover := "failure"
+    app.StartFrontendRuntime()
+    app.coordinator.state := RabbitDeploymentCoordinator.IDLE
+    app.OnMaintenanceComplete(0, true)
+    local failed := RabbitI18n.Text("frontend.maintenance_failed", Map("detail", "failure", "session", 42))
+    AssertEqual("drain|register_hotkeys|timer_start|" . failed, RuntimeNoticeEvents(runtime_test_events),
+        "A successful deployment hid a failed dictionary recovery.")
+    app.StopFrontendRuntime()
+    SetTimer(TrayTip, 0)
+}
+
+RuntimeNoticeEvents(calls) {
+    local value, events := ""
+    for value in calls {
+        if SubStr(value, 1, 4) = "tip:" {
+            events .= (events ? "|" : "") . SubStr(value, 5)
+        } else if value = "join" || value = "drain" || value = "register_hotkeys" || value = "timer_start" {
+            events .= (events ? "|" : "") . value
+        }
+    }
+    return events
+}
+
+class RabbitStartupApplicationProbe extends RabbitApplication {
+    __New(calls, events) {
+        super.__New(RabbitFrontendRuntimeRimeProbe(calls))
+        this.rime.events := events
+        this.tray := RabbitFrontendRuntimeTrayProbe(calls)
+    }
+
+    CreateDeploymentStartupGate() {
+        return {TryAcquire: (*) => true, Close: (*) => 0}
+    }
+
+    CreateFrontendRuntime() {
+        local runtime := RabbitFrontendRuntimeProbe(this.rime, this.tray, this.rime.calls)
+        runtime.notification_callback := this.rime_message_callback
+        return runtime
+    }
+
+    EnsureIpcServer() {
+    }
+
+    RestoreTrayAfterMaintenance() {
+    }
+}
 
 TestFrontendRuntimeReplacement() {
     local calls := []
@@ -61,7 +196,7 @@ TestFrontendRuntimeStartupRollback() {
 
 TestFrontendRuntimeDefersInstallation() {
     local calls := []
-    local runtime := RabbitDeferredFrontendRuntimeProbe(
+    local runtime := RabbitFrontendRuntimeProbe(
         RabbitFrontendRuntimeRimeProbe(calls),
         RabbitFrontendRuntimeTrayProbe(calls),
         calls
@@ -93,10 +228,6 @@ class RabbitFrontendRuntimeProbe extends RabbitFrontendRuntime {
 
     CreateTraits() {
         return 1
-    }
-
-    RunStartupMaintenance(*) {
-        return true
     }
 
     PrepareRuntimeFiles() {
@@ -134,13 +265,11 @@ class RabbitFrontendRuntimeProbe extends RabbitFrontendRuntime {
     }
 }
 
-class RabbitDeferredFrontendRuntimeProbe extends RabbitFrontendRuntimeProbe {
-    RunStartupMaintenance(maintenance, first_run, first_install_callback) {
-        return first_install_callback.Call()
-    }
-}
-
 class RabbitFrontendRuntimeRimeProbe {
+    events := []
+    recover := false
+    session_created := false
+
     __New(calls, create_session := true) {
         this.calls := calls
         this.create_session_result := create_session ? 42 : 0
@@ -150,8 +279,34 @@ class RabbitFrontendRuntimeRimeProbe {
         this.calls.Push("setup")
     }
 
-    set_notification_handler(*) {
+    set_notification_handler(callback, *) {
+        this.callback := callback
         this.calls.Push("notify")
+    }
+
+    start_maintenance(*) {
+        return !!this.events.Length
+    }
+
+    join_maintenance_thread() {
+        local value
+        if this.session_created {
+            this.calls.Push("drain")
+            if this.recover {
+                this.Notify("start")
+                this.Notify(this.recover)
+            }
+            return
+        }
+        this.calls.Push("join")
+        for value in this.events {
+            this.Notify(value)
+        }
+    }
+
+    Notify(value) {
+        local kind := RimeString("deploy"), message := RimeString(value)
+        this.callback.Call(0, 42, kind.Ptr, message.Ptr)
     }
 
     initialize(*) {
@@ -159,6 +314,7 @@ class RabbitFrontendRuntimeRimeProbe {
     }
 
     create_session() {
+        this.session_created := true
         this.calls.Push("create_session")
         return this.create_session_result
     }
@@ -168,6 +324,7 @@ class RabbitFrontendRuntimeRimeProbe {
     }
 
     destroy_session(*) {
+        this.session_created := false
         this.calls.Push("destroy_session")
     }
 

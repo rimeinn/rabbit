@@ -196,6 +196,10 @@ class RabbitSettingsControllerWorkflow extends RabbitSettingsWorkflow {
         return !!this.maintenance_callback.Call("deploy", plan, completion_callback)
     }
 
+    SubmitInstallation(plan, completion_callback) {
+        return !!this.maintenance_callback.Call("install", plan, completion_callback)
+    }
+
     SyncUserData(completion_callback := 0) {
         return this.SubmitSync(completion_callback) ? 0 : 1
     }

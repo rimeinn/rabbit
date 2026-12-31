@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -17,8 +17,11 @@
 
 #Include ..\support\RabbitTestCommon.ahk
 #Include ..\..\Lib\RabbitDeploymentCoordinator.ahk
+#Include ..\..\Lib\RabbitDeploymentPlan.ahk
 
 RunTest("deployment coordinator supervises a worker", TestCoordinatorWorkerLifecycle.Bind())
+RunTest("wizard edits leave input deferred", TestCoordinatorWizardEdits.Bind())
+RunTest("first installation remains retryable until input starts", TestCoordinatorInstallationRetry.Bind())
 RunTest("deployment coordinator restores after worker launch failure", TestCoordinatorLaunchFailure.Bind())
 RunTest("deployment coordinator restores after runtime stop failure", TestCoordinatorStopFailure.Bind())
 RunTest("deployment coordinator exposes runtime resume failure", TestCoordinatorResumeFailure.Bind())
@@ -58,6 +61,75 @@ TestCoordinatorWorkerLifecycle() {
         JoinCoordinatorCalls(calls),
         "The coordinator violated the maintenance ownership order."
     )
+}
+
+TestCoordinatorWizardEdits() {
+    local calls := [], settings := RabbitCoordinatorSettingsProbe(calls), plan
+    local coordinator := RabbitDeploymentCoordinatorProbe(
+        settings,
+        (*) => calls.Push("stop"),
+        (*) => (calls.Push("start"), true),
+        (result, resumed) => calls.Push("result:" . result . ":" . resumed),
+        0,
+        calls
+    )
+    settings.installing := true
+    ; A previous failed installation can leave a full plan merged into a later edit.
+    for plan in [RabbitDeploymentPlan.SchemaConfig("jiandao"), RabbitDeploymentPlan.RabbitConfig(),
+        RabbitDeploymentPlan.FullRedeploy()] {
+        calls.Length := 0
+        coordinator.test_process := RabbitCoordinatorProcessProbe(calls, [false], 0)
+        AssertTrue(coordinator.Submit(plan), "The wizard deployment was rejected.")
+        coordinator.BeginOperation()
+        coordinator.PollWorker()
+        AssertEqual(RabbitDeploymentCoordinator.IDLE, coordinator.state, "An edit blocked further installation.")
+        AssertEqual(
+            "begin:deploy,prepare,stop,launch:deploy:" . plan.Serialize() . ",poll,exit,close,resume:0,result:0:1",
+            JoinCoordinatorCalls(calls),
+            "A wizard edit started input or reported an incorrect result."
+        )
+    }
+}
+
+TestCoordinatorInstallationRetry() {
+    local calls := [], settings := RabbitCoordinatorSettingsProbe(calls), allow_start := false
+    local coordinator := RabbitDeploymentCoordinatorProbe(
+        settings,
+        (*) => calls.Push("stop"),
+        (*) => (calls.Push("start"), allow_start),
+        (result, resumed) => calls.Push("result:" . result . ":" . resumed),
+        0,
+        calls
+    )
+    local launch := "begin:install,prepare,stop,launch:deploy:v1|rabbit|workspace,"
+    settings.installing := true
+    settings.allow_prepare := false
+    CheckInstallationAttempt(coordinator, 0, "begin:install,prepare,resume:1,result:1:1",
+        "Rejected preparation stopped the runtime or failed to notify the wizard.")
+    settings.allow_prepare := true
+    coordinator.fail_launch := true
+    CheckInstallationAttempt(coordinator, 0, launch . "resume:1,result:1:1",
+        "A launch failure started input or failed to notify the wizard.")
+    coordinator.fail_launch := false
+    CheckInstallationAttempt(coordinator, 5, launch . "poll,exit,close,resume:5,result:5:1",
+        "A failed worker started input or lost its exit code.")
+    CheckInstallationAttempt(coordinator, 0, launch . "poll,exit,close,start,resume:1,result:1:0",
+        "Input startup failure did not restore the wizard and report the failed session.")
+    allow_start := true
+    CheckInstallationAttempt(coordinator, 0, launch . "poll,exit,close,start,resume:0,result:0:1",
+        "The successful retry did not start input once before reporting success.")
+}
+
+CheckInstallationAttempt(coordinator, exit_code, expected, message) {
+    local calls := coordinator.calls
+    calls.Length := 0
+    coordinator.test_process := RabbitCoordinatorProcessProbe(calls, [false], exit_code)
+    AssertTrue(coordinator.Submit(RabbitDeploymentPlan.FullRedeploy(), 0, true), "Installation was rejected.")
+    coordinator.BeginOperation()
+    coordinator.PollWorker()
+    coordinator.PollWorker() ; A delayed timer must not repeat completion.
+    AssertEqual(RabbitDeploymentCoordinator.IDLE, coordinator.state, "Installation left the coordinator busy.")
+    AssertEqual(expected, JoinCoordinatorCalls(calls), message)
 }
 
 TestCoordinatorLaunchFailure() {
@@ -230,6 +302,8 @@ class RabbitDeploymentCoordinatorProbe extends RabbitDeploymentCoordinator {
 }
 
 class RabbitCoordinatorSettingsProbe {
+    allow_prepare := true
+
     __New(calls) {
         this.calls := calls
     }
@@ -240,7 +314,7 @@ class RabbitCoordinatorSettingsProbe {
 
     PrepareForMaintenance() {
         this.calls.Push("prepare")
-        return true
+        return this.allow_prepare
     }
 
     ResumeAfterMaintenance(result) {

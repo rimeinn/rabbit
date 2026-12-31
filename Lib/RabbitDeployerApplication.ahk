@@ -41,6 +41,11 @@ class RabbitDeployerApplication {
             command,
             command = "deploy" ? RabbitDeploymentPlan.FullRedeploy() : 0
         )
+        return this.RunCommand(command, ipc_result)
+    }
+
+    RunCommand(command, ipc_result) {
+        ; The resident owns the operation and its notifications once an endpoint is found.
         if ipc_result.found {
             return ipc_result.result = RabbitMaintenanceIpcServer.ACCEPTED ? 0 : 1
         }
@@ -48,18 +53,44 @@ class RabbitDeployerApplication {
             return 1
         }
 
-        OnExit(this.exit_callback)
+        local result := 1
         try {
-            TrayTip()
-            TrayTip(RabbitI18n.Text("frontend.maintenance"), RabbitI18n.Text("settings.product"))
+            result := this.RunStandalone(command)
+        } catch as err {
+            RabbitError(
+                err.Message . (err.Stack ? "`r`n" . err.Stack : ""),
+                Format("RabbitDeployerApplication.ahk:{}", A_LineNumber)
+            )
+        }
+        ; Publish only after finalization. A missing notification area must not change the exit code.
+        try this.ShowMaintenanceResult(result)
+        return result
+    }
+
+    RunStandalone(command) {
+        try {
+            OnExit(this.exit_callback)
+            try this.ShowMaintenanceIndicator()
             this.context.Initialize()
-            RabbitI18n.LoadConfig(this.context.rime)
-            RabbitSetupMaintenanceTray()
-            local workflow := RabbitMaintenanceWorkflow(this.context.rime, false)
+            local workflow := this.PrepareWorkflow()
             return command = "deploy" ? workflow.UpdateWorkspace() : workflow.SyncUserData()
         } finally {
             this.Shutdown()
         }
+    }
+
+    PrepareWorkflow() {
+        RabbitI18n.LoadConfig(this.context.rime)
+        RabbitSetupMaintenanceTray()
+        return RabbitMaintenanceWorkflow(this.context.rime, false)
+    }
+
+    ShowMaintenanceIndicator() {
+        RabbitShowMaintenanceProgress()
+    }
+
+    ShowMaintenanceResult(result) {
+        RabbitShowMaintenanceResult(result)
     }
 
     OnExit(reason, code) {
@@ -71,7 +102,6 @@ class RabbitDeployerApplication {
             return
         }
         this.shutting_down := true
-        TrayTip()
         try {
             this.context.Dispose()
         } finally {

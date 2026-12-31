@@ -631,15 +631,13 @@ class RabbitSettingsWindow extends Gui {
             }
             this.switcher_page.ResetAfterInstall()
             async_deployment := HasMethod(this.workflow, "Submit")
-            deploy_result := this.UpdateWorkspace(
-                async_deployment ? this.OnInstallationDeploymentComplete.Bind(this) : 0
-            )
+            deploy_result := this.DeployInstallation()
             if deploy_result != 0 {
                 this.switcher_page.EnsureSettings()
                 this.footer_status.Value := RabbitI18n.Text("controls.install_error")
                 return false
             }
-            return async_deployment ? true : this.FinishInstallationDeployment(0, true)
+            return async_deployment ? true : this.FinishInstallationDeployment(false, 0, true)
         } catch as err {
             this.switcher_page.EnsureSettings()
             this.footer_status.Value := RabbitI18n.Text("messages.install_error", Map("reason", err.Message))
@@ -1084,7 +1082,7 @@ class RabbitSettingsWindow extends Gui {
         return this.Deploy(RabbitDeploymentPlan.FullRedeploy(), completion_callback)
     }
 
-    Deploy(plan, completion_callback := 0) {
+    Deploy(plan, completion_callback := 0, installation := false) {
         if this.IsRimeDepotBusy() {
             this.footer_status.Value := RabbitI18n.Text("depot.busy")
             return 1
@@ -1104,12 +1102,14 @@ class RabbitSettingsWindow extends Gui {
                 return 1
             }
             this.deploying := true
-            if !this.workflow.Submit(
-                RabbitDeploymentPlan.Parse(this.pending_plan.Serialize()),
-                completion_callback
-                    ? this.OnDeploymentCompleteWithCallback.Bind(this, completion_callback)
-                    : this.OnDeploymentComplete.Bind(this)
-            ) {
+            local snapshot := RabbitDeploymentPlan.Parse(this.pending_plan.Serialize())
+            local callback := completion_callback
+                ? this.OnDeploymentCompleteWithCallback.Bind(this, completion_callback)
+                : this.OnDeploymentComplete.Bind(this)
+            local accepted := installation && HasMethod(this.workflow, "SubmitInstallation")
+                ? this.workflow.SubmitInstallation(snapshot, callback)
+                : this.workflow.Submit(snapshot, callback)
+            if !accepted {
                 this.deploying := false
                 this.UpdateApplyButton()
                 return 1
@@ -1149,11 +1149,16 @@ class RabbitSettingsWindow extends Gui {
         }
     }
 
-    OnInstallationDeploymentComplete(result, resumed) {
-        this.FinishInstallationDeployment(result, resumed)
+    DeployInstallation(close_after := false) {
+        ; Schema and downloader edits can deploy while the wizard is open.
+        ; Only these final actions authorize starting the input session.
+        local callback := HasMethod(this.workflow, "Submit")
+            ? this.FinishInstallationDeployment.Bind(this, close_after)
+            : 0
+        return this.Deploy(RabbitDeploymentPlan.FullRedeploy(), callback, true)
     }
 
-    FinishInstallationDeployment(result, resumed) {
+    FinishInstallationDeployment(close_after, result, resumed) {
         local reloaded
         if this.disposed {
             return false
@@ -1169,6 +1174,10 @@ class RabbitSettingsWindow extends Gui {
             return false
         }
         this.installing := false
+        if close_after {
+            this.Dispose()
+            return true
+        }
         this.navigation.Enabled := true
         reloaded := this.switcher_page.EnsureSettings()
         this.switcher_page.dirty := false
@@ -1358,11 +1367,13 @@ class RabbitSettingsWindow extends Gui {
             return true
         }
         if this.installing {
+            if this.deploying {
+                return true
+            }
             decision := this.PromptInstallationClose()
-            if decision = "Yes" {
-                if !this.DeployInstallationWithoutSaving() {
-                    return true
-                }
+            if decision = "Yes" && this.DeployInstallationWithoutSaving() && !HasMethod(this.workflow, "Submit") {
+                ; The asynchronous host must keep the window alive for a failed install to be retried.
+                this.installing := false
                 this.Dispose()
             }
             return true
@@ -1387,7 +1398,7 @@ class RabbitSettingsWindow extends Gui {
         }
         this.footer_status.Value := RabbitI18n.Text("controls.install_without_save")
         try {
-            deploy_result := this.UpdateWorkspace()
+            deploy_result := this.DeployInstallation(true)
             if deploy_result != 0 {
                 this.footer_status.Value := RabbitI18n.Text("controls.install_error")
                 return false

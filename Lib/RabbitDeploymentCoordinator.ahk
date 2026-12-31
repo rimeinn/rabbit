@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -121,7 +121,7 @@ class RabbitDeploymentCoordinator {
         this.poll_callback := this.PollWorker.Bind(this)
     }
 
-    Submit(plan, completion_callback := 0) {
+    Submit(plan, completion_callback := 0, installation := false) {
         if !(plan is RabbitDeploymentPlan) {
             throw TypeError("Expected a RabbitDeploymentPlan.")
         }
@@ -133,7 +133,7 @@ class RabbitDeploymentCoordinator {
             return true
         }
         return this.SubmitOperation(
-            "deploy",
+            installation ? "install" : "deploy",
             RabbitDeploymentPlan.Parse(plan.Serialize()),
             completion_callback
         )
@@ -195,7 +195,9 @@ class RabbitDeploymentCoordinator {
             ; escapes.  Recovery must still attempt to restart that runtime.
             this.runtime_stopped := true
             this.stop_runtime_callback.Call()
-            this.process := this.CreateWorkerProcess(this.operation, this.plan, this.payload)
+            ; Installation changes the resume target, not the worker protocol.
+            local operation := this.operation = "install" ? "deploy" : this.operation
+            this.process := this.CreateWorkerProcess(operation, this.plan, this.payload)
             this.state := RabbitDeploymentCoordinator.WORKER_RUNNING
             this.SchedulePoll()
         } catch as err {
@@ -243,8 +245,12 @@ class RabbitDeploymentCoordinator {
 
     ResumeRuntime(result) {
         this.state := RabbitDeploymentCoordinator.RESUMING_RUNTIME
+        ; The wizard also deploys individual schemas and downloader options. Only
+        ; a successful final installation may create the first input session.
+        local installing := this.settings && HasProp(this.settings, "installing") && this.settings.installing
+        local start_input := !installing || (this.operation = "install" && result = 0)
         try {
-            if this.runtime_stopped && !this.start_runtime_callback.Call() {
+            if this.runtime_stopped && start_input && !this.start_runtime_callback.Call() {
                 throw Error("The frontend runtime did not restart.")
             }
             this.runtime_stopped := false
@@ -254,6 +260,12 @@ class RabbitDeploymentCoordinator {
             }
         } catch as err {
             RabbitError(err.Message, Format("RabbitDeploymentCoordinator.ahk:{}", A_LineNumber))
+            if installing && this.runtime_stopped {
+                ; There is no previous session to recover. Re-enable the wizard for a retry.
+                this.settings.ResumeAfterMaintenance(1)
+                this.Finish(1, false)
+                return
+            }
             this.state := RabbitDeploymentCoordinator.FAILED_TO_RESUME
             if this.settings && HasMethod(this.settings, "RuntimeResumeFailed") {
                 this.settings.RuntimeResumeFailed(err)

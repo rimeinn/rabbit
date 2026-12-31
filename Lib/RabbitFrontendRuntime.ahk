@@ -21,6 +21,7 @@
 #Include RabbitConfig.ahk
 #Include RabbitI18n.ahk
 #Include RabbitInput.ahk
+#Include RabbitMaintenanceResult.ahk
 #Include RabbitRuntimeState.ahk
 #Include RabbitStatusTip.ahk
 #Include RabbitTrayMenu.ahk
@@ -31,6 +32,7 @@ class RabbitFrontendRuntime {
         this.rime := rime_api
         this.tray := tray
         this.notification_callback := notification_callback
+        this.startup_result := RabbitMaintenanceResult()
         this.context := RabbitAppContext(rime_api)
         this.started := false
         this.stopped := false
@@ -43,7 +45,7 @@ class RabbitFrontendRuntime {
         try {
             this.context.traits := this.CreateTraits()
             this.rime.setup(this.context.traits)
-            this.rime.set_notification_handler(this.notification_callback, 0)
+            this.rime.set_notification_handler(this.startup_result, 0)
             this.rime.initialize(this.context.traits)
             this.context.rime_initialized := true
 
@@ -62,6 +64,10 @@ class RabbitFrontendRuntime {
             if !this.context.session_id {
                 throw Error(RabbitI18n.Text("frontend.session_error"))
             }
+            ; Opening a user dictionary can start recovery outside maintenance mode.
+            ; Drain it before handing future jobs to the live notification handler.
+            this.rime.join_maintenance_thread()
+            this.rime.set_notification_handler(this.notification_callback, 0)
             RabbitDebug(
                 Format("runtime startup: rime session created (id={})", this.context.session_id),
                 Format("RabbitFrontendRuntime.ahk:{}", A_LineNumber)
@@ -126,17 +132,23 @@ class RabbitFrontendRuntime {
     }
 
     RunStartupMaintenance(maintenance, first_run, first_install_callback) {
-        if maintenance != RABBIT_NO_MAINTENANCE {
-            RabbitUpdateMaintenanceTrayIcon()
-            if first_run && first_install_callback {
-                return first_install_callback.Call()
-            } else if this.rime.start_maintenance(maintenance == RABBIT_FULL_MAINTENANCE) {
-                this.rime.join_maintenance_thread()
-            }
-        } else {
-            TrayTip()
-            TrayTip(RabbitI18n.Text("frontend.maintenance_done"), RabbitI18n.Text("settings.product"))
-            SetTimer(TrayTip, -2000)
+        if maintenance = RABBIT_NO_MAINTENANCE {
+            return true
+        }
+        RabbitUpdateMaintenanceTrayIcon()
+        if first_run && first_install_callback {
+            return first_install_callback.Call()
+        }
+        local full := maintenance = RABBIT_FULL_MAINTENANCE
+        local started := this.rime.start_maintenance(full)
+        if started {
+            ; Both worker notifications may be delivered together at the end of join.
+            try RabbitShowMaintenanceProgress()
+            this.rime.join_maintenance_thread()
+        }
+        ; Only a partial check can legitimately return false when nothing changed.
+        if full || started {
+            this.startup_result.RequireCompletion()
         }
         return true
     }
