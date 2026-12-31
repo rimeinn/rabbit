@@ -78,6 +78,8 @@ and request user-data synchronization directly from source with AutoHotkey v2.0.
 modern settings window from the running frontend's tray menu. Use `--deployer deploy` or `--deployer sync` for external
 maintenance requests. `--deployer-worker` is an internal protocol and must not be invoked manually.
 
+During local development, reuse the existing icons. Regenerate them only when the change involves icons.
+
 For a distributable executable, use Ahk2Exe as described in `README.md`; GitHub Actions generates icons with ImageMagick, prepares x86/x64 Rime DLLs, and packages releases. Treat `.github/workflows/ci.yaml` as the authoritative release recipe.
 
 ## Coding Style & Naming Conventions
