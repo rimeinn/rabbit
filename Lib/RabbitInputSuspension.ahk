@@ -19,6 +19,7 @@ class RabbitInputSuspension {
     user_suspended := A_IsSuspended
     password_bypass_active := false
     recording := false
+    updating_hotkeys := false
     resume_timer := 0
     held_vk := 0
     classifying_down := ""
@@ -46,8 +47,36 @@ class RabbitInputSuspension {
         return changed
     }
 
+    WithHotkeyBatch(action) {
+        ; Suspend once so AHK need not rebuild the active hook for every ordinary binding.
+        ; Keep the exempt suspend shortcut from interrupting a partially updated key table.
+        local previous_critical := Critical()
+        try {
+            ; Nested cleanup shares the outer batch. Never create a pending release just
+            ; for an optimization while an intercepted key still needs its matching Up.
+            if this.updating_hotkeys || this.classifying_down != "" || this.space_down_replayed
+                || this.pending_releases.Count {
+                return action.Call()
+            }
+            this.updating_hotkeys := true
+            try {
+                this.Apply()
+                return action.Call()
+            } finally {
+                this.updating_hotkeys := false
+                this.Apply()
+            }
+        } finally {
+            Critical(previous_critical)
+        }
+    }
+
+    ShouldSuspend() {
+        return this.user_suspended || this.password_bypass_active || this.recording || this.updating_hotkeys
+    }
+
     Apply() {
-        local suspend_input := this.user_suspended || this.password_bypass_active || this.recording
+        local suspend_input := this.ShouldSuspend()
         if suspend_input && !A_IsSuspended {
             ; The hook may already have swallowed and queued both transitions.
             ; Keep their callbacks eligible until the intercepted release is forwarded.
@@ -76,7 +105,7 @@ class RabbitInputSuspension {
         }
         this.held_vk := 0
         ; A focus callback can interrupt a Win32 query; apply the latest request.
-        local desired := this.user_suspended || this.password_bypass_active || this.recording
+        local desired := this.ShouldSuspend()
         if A_IsSuspended != desired {
             Suspend(desired)
         }

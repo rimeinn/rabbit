@@ -26,6 +26,7 @@ global runtime_test_events := []
 
 RunTest("frontend runtime supports repeated replacement", TestFrontendRuntimeReplacement.Bind())
 RunTest("frontend runtime rolls back startup failures", TestFrontendRuntimeStartupRollback.Bind())
+RunTest("stopping during input setup cannot revive a runtime", TestStopDuringInputSetup.Bind())
 RunTest("frontend runtime can defer first installation", TestFrontendRuntimeDefersInstallation.Bind())
 RunTest("startup reports maintenance after input is ready", TestStartupNotificationOrder.Bind())
 RunTest("startup requires a terminal result for requested maintenance", TestStartupMissingResult.Bind())
@@ -194,6 +195,27 @@ TestFrontendRuntimeStartupRollback() {
     AssertEqual(1, CountRuntimeCalls(calls, "finalize"), "Failed startup cleanup was not idempotent.")
 }
 
+TestStopDuringInputSetup() {
+    local stage, calls, runtime, event
+    for stage in ["focus_start", "register_hotkeys"] {
+        calls := []
+        runtime := RabbitFrontendRuntimeProbe(RabbitFrontendRuntimeRimeProbe(calls),
+            RabbitFrontendRuntimeTrayProbe(calls), calls)
+        runtime.stop_during := stage
+        AssertTrue(!runtime.Start() && !runtime.started && runtime.stopped, "Startup resumed after " . stage)
+        runtime.Stop()
+        AssertEqual(1, CountRuntimeCalls(calls, "focus_start"), "Focus initialization did not run.")
+        AssertEqual(stage = "register_hotkeys" ? 1 : 0, CountRuntimeCalls(calls, "register_hotkeys"),
+            "Hotkey registration continued after shutdown.")
+        for event in ["state_labels", "appearance_register", "timer_start"] {
+            AssertEqual(0, CountRuntimeCalls(calls, event), event . " ran after shutdown.")
+        }
+        for event in ["input_dispose", "destroy_session", "finalize", "unbind"] {
+            AssertEqual(1, CountRuntimeCalls(calls, event), event . " must run exactly once.")
+        }
+    }
+}
+
 TestFrontendRuntimeDefersInstallation() {
     local calls := []
     local runtime := RabbitFrontendRuntimeProbe(
@@ -221,6 +243,8 @@ CountRuntimeCalls(calls, expected) {
 }
 
 class RabbitFrontendRuntimeProbe extends RabbitFrontendRuntime {
+    stop_during := ""
+
     __New(rime_api, tray, calls) {
         this.calls := calls
         super.__New(rime_api, tray, (*) => 0)
@@ -257,7 +281,11 @@ class RabbitFrontendRuntimeProbe extends RabbitFrontendRuntime {
     }
 
     CreateInputController(*) {
-        return RabbitFrontendRuntimeInputProbe(this.calls)
+        local input := RabbitFrontendRuntimeInputProbe(this.calls)
+        if this.stop_during {
+            input.on_setup := (stage) => (stage = this.stop_during && this.Stop())
+        }
+        return input
     }
 
     CreateAppearanceController(*) {
@@ -378,6 +406,7 @@ class RabbitFrontendRuntimeStateProbe extends RabbitFrontendRuntimeOwnerProbe {
 
 class RabbitFrontendRuntimeInputProbe extends RabbitFrontendRuntimeOwnerProbe {
     focus_monitor_started := false
+    on_setup := 0
 
     __New(calls) {
         super.__New(calls, "input_dispose")
@@ -386,11 +415,22 @@ class RabbitFrontendRuntimeInputProbe extends RabbitFrontendRuntimeOwnerProbe {
     RegisterHotKeys() {
         AssertTrue(this.focus_monitor_started, "The frontend registered input before checking password focus.")
         this.calls.Push("register_hotkeys")
+        if this.on_setup {
+            this.on_setup.Call("register_hotkeys")
+        }
     }
 
     StartFocusMonitor() {
         this.focus_monitor_started := true
         this.calls.Push("focus_start")
+        if this.on_setup {
+            this.on_setup.Call("focus_start")
+        }
+    }
+
+    Dispose() {
+        this.on_setup := 0
+        super.Dispose()
     }
 }
 

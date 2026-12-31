@@ -102,6 +102,23 @@ class RabbitInputController {
     password_bypass_active => this.input_suspension.password_bypass_active
 
     RegisterHotKeys() {
+        this.input_suspension.WithHotkeyBatch(Install)
+
+        Install() {
+            if this.disposed {
+                return
+            }
+            try {
+                this.RegisterInputBindings()
+            } catch Any {
+                ; Remove partial registrations before the batch can resume input.
+                this.UnregisterHotKeys()
+                throw
+            }
+        }
+    }
+
+    RegisterInputBindings() {
         local key, registration, key_map, side
         local shift := KeyDef.mask["Shift"]
         local ctrl := KeyDef.mask["Ctrl"]
@@ -249,15 +266,19 @@ class RabbitInputController {
     }
 
     RegisterHotKey(name, callback, options := "S0", update_existing := false) {
+        if this.disposed {
+            return false
+        }
         if this.registered_hotkey_names.Has(name) {
             if update_existing {
                 this.ApplyHotKey(name, callback, options . " On")
             }
             return false
         }
-        this.ApplyHotKey(name, callback, options . " On")
+        ; Include the in-flight binding in rollback if installation reenters Dispose.
         this.registered_hotkeys.Push(name)
         this.registered_hotkey_names[name] := true
+        this.ApplyHotKey(name, callback, options . " On")
         return true
     }
 
@@ -369,7 +390,6 @@ class RabbitInputController {
     }
 
     Dispose() {
-        local name
         if this.disposed {
             return
         }
@@ -379,6 +399,18 @@ class RabbitInputController {
             this.focus_timer_callback := 0
         }
         this.UnregisterFocusEventHook()
+        if this.registered_hotkeys.Length {
+            this.input_suspension.WithHotkeyBatch(this.UnregisterHotKeys.Bind(this))
+        }
+        this.input_suspension.space_down_replayed := false
+        this.input_suspension.classifying_down := ""
+        this.input_suspension.pending_releases.Clear()
+        this.input_suspension.SetPasswordBypass(false)
+        this.replayed_down := Map()
+    }
+
+    UnregisterHotKeys() {
+        local name
         ; Off alone keeps the bound action alive, even for shortcuts that
         ; disappear from the next configuration. Replace it on the same variant.
         for name in this.registered_hotkeys {
@@ -388,11 +420,6 @@ class RabbitInputController {
         }
         this.registered_hotkeys := []
         this.registered_hotkey_names := Map()
-        this.input_suspension.space_down_replayed := false
-        this.input_suspension.classifying_down := ""
-        this.input_suspension.pending_releases.Clear()
-        this.input_suspension.SetPasswordBypass(false)
-        this.replayed_down := Map()
     }
 
     ProcessTextKey(key, mask, this_hotkey := "") {

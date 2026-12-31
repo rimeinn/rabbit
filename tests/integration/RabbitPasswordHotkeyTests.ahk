@@ -123,11 +123,7 @@ TestHookOnDesktop(name, recording) {
         "show_tips", false))
     local rime := RabbitHookRimeProbe(), tray := RabbitHookTrayProbe(rime, 1, 0, config, {}, 0, 0)
     local detector := RabbitPasswordFieldDetector(), enter_on_classification := false
-    local input := RabbitInputController(
-        rime, 1, {}, config, {}, tray, { Classify: Classify },
-        { IsFocusedPasswordField: (*) => detector.IsNativePasswordField(DllCall("GetFocus", "Ptr")) },
-        tray.input_suspension
-    )
+    local input := CreateInput()
     local messages := [], observer := RecordMessage, held := Map(), still_pressed
     local recorder := 0, rime_recorder := 0
     try {
@@ -230,27 +226,45 @@ TestHookOnDesktop(name, recording) {
         Release(h)
         AssertEqual(normal_calls + 2, rime.calls, "Normal h down/up were not restored.")
         AssertEqual(0, Count(h, 0x100), "A key handled by Rime was also delivered to the Edit.")
+        messages := []
+        Press(shift)
+        Release(shift)
+        AssertEqual(0, Count(shift, 0x100), "A Shift consumed by the key binder reached the Edit.")
+        AssertEqual(0xffe1, rime.events[-1].code, "The original left Shift binding did not reach Rime.")
         ToggleShortcut()
         AssertTrue(tray.input_suspension.user_suspended && A_IsSuspended,
             "The shortcut did not pause input in the ordinary Edit.")
+        ; Change the same modifier from a consumed key-binder action to a pass-through
+        ; ASCII switch. A simulated Shift consumed by the hook cannot modify the next key.
+        input.Dispose()
+        hotkeys := RabbitInputHotkeys()
+        hotkeys.AddBinding("Shift_L", "ascii")
+        hotkeys.Finalize()
+        config := RabbitConfigSnapshot(Map("input_hotkeys", hotkeys, "suspend_hotkey", "Control+Space",
+            "show_tips", false))
+        input := CreateInput()
+        input.StartFocusMonitor()
+        input.RegisterHotKeys()
+        AssertTrue(tray.input_suspension.user_suspended && A_IsSuspended, "Input replacement lost manual pause.")
         ToggleShortcut()
         WaitForResume()
         AssertTrue(!tray.input_suspension.user_suspended, "The shortcut could not resume a manual pause.")
 
-        ; With these combinations AHK passes Shift down to the Edit and can defer its own
-        ; standalone modifier callbacks until release. Move focus while the native key is held.
+        ; Use the unbound right Shift to exercise a genuinely native held modifier.
+        local right_shift := 0xA1
         normal_calls := rime.calls
         messages := []
         password.Value := ""
-        Press(shift)
+        Press(right_shift)
+        AssertTrue(GetKeyState("RShift") && Count(shift, 0x100) = 1, "The Edit did not receive native Shift down.")
         Focus(password, true)
-        AssertTrue(GetKeyState("LShift") && !Count(shift, 0x101), "Focus change released a native held Shift.")
+        AssertTrue(GetKeyState("RShift") && !Count(shift, 0x101), "Focus change released a native held Shift.")
         Press(h)
         Release(h)
-        Release(shift)
+        Release(right_shift)
         AssertEqual(normal_calls, rime.calls, "The password chord reached Rime.")
         AssertTrue(password.Value == (lower == "h" ? "H" : "h"), "Shift held across focus did not modify the letter.")
-        AssertPair(shift)
+        AssertPair(shift, true)
         AssertPair(h, true)
 
         ; Here the native down was suppressed before target classification moved focus.
@@ -290,6 +304,7 @@ TestHookOnDesktop(name, recording) {
             rime.events := []
             messages := []
             Press(shift)
+            AssertEqual(1, Count(shift, 0x100), "The replacement ASCII switch did not pass Shift through.")
             Press(vk)
             Release(vk)
             Release(shift)
@@ -323,6 +338,14 @@ TestHookOnDesktop(name, recording) {
             }
         }
         test_gui.Destroy()
+    }
+
+    CreateInput() {
+        return RabbitInputController(
+            rime, 1, {}, config, {}, tray, { Classify: Classify },
+            { IsFocusedPasswordField: (*) => detector.IsNativePasswordField(DllCall("GetFocus", "Ptr")) },
+            tray.input_suspension
+        )
     }
 
     TestRecorder() {

@@ -113,8 +113,16 @@ class RabbitFrontendRuntime {
                 this.context.status_tip
             )
 
+            ; Focus queries and hotkey changes can dispatch a nested shutdown.
+            ; Never publish input or restart timers for an already released session.
             this.context.input.StartFocusMonitor()
+            if this.stopped {
+                return false
+            }
             this.context.input.RegisterHotKeys()
+            if this.stopped {
+                return false
+            }
             this.context.runtime_state.UpdateStateLabels()
             this.RefreshTrayStatus()
             this.context.appearance.Register()

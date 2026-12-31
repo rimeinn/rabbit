@@ -36,6 +36,9 @@ if A_Args.Length && A_Args[1] = "floating-preedit-placement" {
 }
 
 RunTest("input hotkey ownership", TestInputHotkeyOwnership.Bind())
+RunTest("hotkey batches release partial registrations", TestHotkeyBatchCleanup)
+RunTest("hotkey batches preserve current suspension reasons", TestHotkeyBatchSuspension)
+RunTest("hotkey batches respect paired transitions", TestHotkeyBatchReleases)
 RunTest("removed shortcuts release the old input configuration", TestRemovedHotkeyReleasesConfig.Bind())
 RunTest("recordable suspend shortcuts match registration", TestRecordableSuspendHotkeys)
 RunTest("replacement input owner re-enables hotkeys", TestReplacementInputOwnerEnablesHotkeys.Bind())
@@ -198,7 +201,8 @@ TestReplacementInputOwnerEnablesHotkeys() {
 
 class RabbitHotKeyRegistrationProbe extends RabbitInputController {
     __New(config := 0) {
-        super.__New({}, 1, {}, config ? config : RabbitConfigSnapshot(), {}, {}, 0, RabbitPasswordFieldDetectorProbe(false))
+        super.__New({}, 1, {}, config ? config : RabbitConfigSnapshot(), {}, {}, 0,
+            RabbitPasswordFieldDetectorProbe(false), RabbitHotkeySuspensionProbe())
         this.hotkey_options := []
         this.options_by_name := Map()
         this.actions := Map()
@@ -210,6 +214,114 @@ class RabbitHotKeyRegistrationProbe extends RabbitInputController {
         if IsSet(callback) {
             this.actions[name] := callback
         }
+    }
+}
+
+class RabbitHotkeySuspensionProbe extends RabbitInputSuspension {
+    held := false
+
+    HasHeldKey() => this.held
+}
+
+class RabbitHotkeyBatchProbe extends RabbitHotKeyRegistrationProbe {
+    interrupt := ""
+    all_batched := true
+
+    ApplyHotKey(name, callback, options := "") {
+        this.all_batched := this.all_batched && A_IsSuspended && A_IsCritical
+        super.ApplyHotKey(name, callback, options)
+        if this.hotkey_options.Length = 3 {
+            if this.interrupt = "failure" {
+                throw Error("Simulated registration failure")
+            } else if this.interrupt = "dispose" {
+                this.Dispose()
+            }
+        }
+    }
+}
+
+TestHotkeyBatchCleanup() {
+    local previous_critical := Critical(37)
+    local interrupt, input, name, action
+    try {
+        for interrupt in ["", "failure", "dispose"] {
+            input := RabbitHotkeyBatchProbe(RabbitConfigSnapshot(Map("suspend_hotkey", "Control+Space")))
+            input.interrupt := interrupt
+            try {
+                if interrupt = "failure" {
+                    AssertThrows(input.RegisterHotKeys.Bind(input), "Registration failure was swallowed.")
+                } else {
+                    input.RegisterHotKeys()
+                }
+                AssertTrue(!A_IsSuspended && A_IsCritical = 37, "Registration leaked its batch or critical state.")
+                if interrupt = "" {
+                    AssertTrue(input.registered_hotkeys.Length > 3, "The complete set was not registered.")
+                    input.Dispose()
+                } else {
+                    AssertEqual(3, input.actions.Count, "Registration continued after interruption.")
+                }
+                AssertTrue(input.all_batched && !A_IsSuspended, "A binding was changed outside a suspended batch.")
+                AssertTrue(!input.registered_hotkeys.Length && !input.registered_hotkey_names.Count,
+                    "The controller retained a partial registration.")
+                for name, action in input.actions {
+                    AssertEqual("Off", input.options_by_name[name], "A binding was left enabled: " . name)
+                    AssertTrue(action == RabbitInputController.IGNORE_HOTKEY, "A binding retained its owner: " . name)
+                }
+            } finally {
+                input.Dispose()
+            }
+        }
+    } finally {
+        Critical(previous_critical)
+    }
+}
+
+TestHotkeyBatchSuspension() {
+    local suspension := RabbitHotkeySuspensionProbe(), method
+    try {
+        for method in ["SetUserSuspended", "SetPasswordBypass", "SetRecording"] {
+            suspension.WithHotkeyBatch(ObjBindMethod(suspension, method, true))
+            AssertTrue(A_IsSuspended, "Batch discarded a new suspension reason: " . method)
+            suspension.WithHotkeyBatch(ClearReason.Bind(ObjBindMethod(suspension, method, false)))
+            AssertTrue(!A_IsSuspended, "Batch restored a stale suspension reason: " . method)
+        }
+    } finally {
+        suspension.SetUserSuspended(false)
+        suspension.SetPasswordBypass(false)
+        suspension.SetRecording(false)
+    }
+
+    ClearReason(clear) {
+        suspension.WithHotkeyBatch(clear)
+        AssertTrue(A_IsSuspended, "A nested batch resumed its outer batch.")
+    }
+}
+
+TestHotkeyBatchReleases() {
+    local suspension := RabbitHotkeySuspensionProbe()
+    try {
+        suspension.classifying_down := "h"
+        suspension.WithHotkeyBatch(CheckActive)
+        suspension.classifying_down := ""
+        suspension.space_down_replayed := true
+        suspension.WithHotkeyBatch(CheckActive)
+        AssertEqual(0, suspension.pending_releases.Count, "A temporary batch manufactured pending releases.")
+        suspension.space_down_replayed := false
+        suspension.pending_releases["h"] := true
+        suspension.WithHotkeyBatch(CheckActive)
+        AssertTrue(suspension.pending_releases.Has("h"), "A batch discarded the pending key-up.")
+        suspension.pending_releases.Clear()
+        suspension.held := true
+        suspension.WithHotkeyBatch(() => 0)
+        AssertTrue(A_IsSuspended && suspension.resume_timer, "A held native key lost its native release.")
+    } finally {
+        suspension.held := false
+        suspension.Apply()
+    }
+    AssertTrue(!A_IsSuspended && !suspension.resume_timer, "Input did not resume after release.")
+
+    CheckActive() {
+        AssertTrue(!A_IsSuspended, "A batch suspended an outstanding key-up.")
     }
 }
 
