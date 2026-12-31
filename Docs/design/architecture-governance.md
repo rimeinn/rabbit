@@ -60,7 +60,7 @@
 
 ## 第一轮记录
 
-本次审计从 `50a01e6` 开始，范围包括第一方 AHK、默认配置、翻译、测试入口、文档和构建脚本。历史方案中的 Windows 7、旧候选后端和 plum 已由后续提交移除。当前运行目标是 Windows 10 及以上，CI 使用 AutoHotkey v2.0.33。实现入口和进程时序见[架构概览](../contributor/architecture.md)。
+本次审计从 `50a01e6` 开始，范围包括第一方 AHK、默认配置、翻译、测试入口、文档和构建脚本。历史方案中的 Windows 7、旧候选后端和 plum 已由后续提交移除。当前运行目标是 Windows 10 及以上，CI 使用 AutoHotkey v2.0.36。实现入口和进程时序见[架构概览](../contributor/architecture.md)。
 
 ## 依赖地图
 

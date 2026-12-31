@@ -6,10 +6,10 @@ param(
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
-$autoHotkeyVersion = "2.0.33"
+$autoHotkeyVersion = "2.0.36"
 $autoHotkeyArchiveName = "AutoHotkey_${autoHotkeyVersion}.zip"
 $autoHotkeyUrl = "https://github.com/AutoHotkey/AutoHotkey/releases/download/v${autoHotkeyVersion}/${autoHotkeyArchiveName}"
-$autoHotkeySha256 = "6764462eef507850500c372453841512da503d9bfdabe0130f8fb6ddc8af6b49"
+$autoHotkeySha256 = "1ee596f7ea09bef288de4576148b870ffc4a87927450efb0756e253d73fb545f"
 $ahk2ExeUrl = "https://github.com/AutoHotkey/Ahk2Exe/releases/download/Ahk2Exe1.1.37.02a2/Ahk2Exe1.1.37.02a2.zip"
 $ahk2ExeSha256 = "c29b8c3a5124850d79fc9e66e2ca79677c377d7f31631ad3022ba159c5d9e3be"
 $rcEditUrl = "https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe"

@@ -20,7 +20,7 @@
 
 ## 可重复运行
 
-在 Windows 的隔离工作树准备固定的子模块与 AutoHotkey v2.0.33。将下方路径换成对应位数的解释器路径。脚本仅使用 Python 标准库。
+在 Windows 的隔离工作树准备固定的子模块。日常回归使用 CI 固定的 AutoHotkey v2.0.36，复现本文的历史测量时使用 v2.0.33。将下方路径换成对应位数的解释器路径。脚本仅使用 Python 标准库。
 
 ```powershell
 python scripts/measure_performance.py --ahk "C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe" --persistence
