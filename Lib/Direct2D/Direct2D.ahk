@@ -1539,7 +1539,7 @@ class Direct2D {
     }
 
     DrawTextLayout(text, x, y, color, pTextLayout, drawOpt := 4) {
-        if !text {
+        if text == "" {
             Direct2D.release(pTextLayout)
             return
         }
@@ -1553,7 +1553,7 @@ class Direct2D {
     }
 
     DrawTextWithLayout(text, x, y, fontSize, color, fontName, w?, h?, fontOpt?, drawOpt := 4) {
-        if !text {
+        if text == "" {
             return
         }
         fontOpt ?? fontOpt := { fontWeight: 400, fontStyle: 0, horizonAlign: 0, verticalAlign: 0 }

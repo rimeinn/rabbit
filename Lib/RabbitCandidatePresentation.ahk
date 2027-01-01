@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2027 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -114,7 +114,8 @@ class RabbitCandidatePage {
         }
         local label := String(index)
         if index <= this.page_size && this.has_custom_labels {
-            return this.context.select_labels[index] || label
+            local custom_label := this.context.select_labels[index]
+            return custom_label == "" ? label : custom_label
         }
         if index <= this.select_key_count {
             return SubStr(this.select_keys, index, 1)

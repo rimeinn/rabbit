@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2027 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -78,6 +78,10 @@ TestCandidateLabelFallbackPresentation() {
     AssertEqual("候选一", presentation.candidates[1].text, "The candidate text is incorrect.")
     AssertEqual("注释", presentation.candidates[1].comment, "The candidate comment is incorrect.")
     AssertTrue(presentation.candidates[2].highlighted, "The highlighted candidate mapping is incorrect.")
+
+    context.select_labels[2] := "0"
+    presentation := RabbitCandidatePresentation(context, "[{}]")
+    AssertEqual("[0]", presentation.candidates[2].label, "A zero custom label was replaced by its ordinal.")
 
     context.select_labels := Map(0, false, 1, "", 2, "")
     context.menu.select_keys := "ab"

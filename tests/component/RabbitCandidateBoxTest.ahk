@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2027 Xuesong Peng <pengxuesong.cn@gmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -61,6 +61,11 @@ RunCandidateBoxTests() {
         "modern labels include trailing whitespace",
         TestModernLabelTrailingWhitespace.Bind(candidate_style)
     )
+    local layout_type
+    for layout_type in ["stacked", "flow", "vertical_text"] {
+        RunTest(layout_type . " preserves zero labels, candidates and comments",
+            TestZeroCandidateText.Bind(candidate_style, layout_type))
+    }
     RunTest(
         "modern candidate geometry separates margins padding and spacing",
         TestModernCandidateGeometry.Bind(candidate_style)
@@ -212,6 +217,62 @@ TestModernLabelTrailingWhitespace(style) {
             candidate_box.Dispose()
         }
     }
+}
+
+TestZeroCandidateText(style, layout_type) {
+    local context := CreateCandidateContext()
+    context.menu.select_keys := "_09876"
+    context.menu.page_size := 6
+    context.menu.candidates[1] := {text: "0", comment: "0"}
+    local presentation := RabbitCandidatePresentation(context, "{:s}. ")
+    if layout_type = "flow" {
+        presentation.flow_page_size := context.menu.page_size
+    }
+    local box := CandidateBox(style.With(Map("layout_type", layout_type)))
+    local width, height, layout, label, candidate
+    try {
+        box.BuildPresentation(presentation, &width, &height)
+        layout := box.candidatesLayout
+        label := layout.labels[2]
+        candidate := layout.cands[2]
+        AssertEqual("0. ", label.text, "The second select key lost its formatted label.")
+        AssertTrue(label.w > 0 && label.h > 0, "The zero label was measured as empty.")
+        if layout_type = "vertical_text" {
+            AssertEqual(label.y + label.h, candidate.y, "The candidate overlapped its vertical zero label.")
+            AssertVerticalLabelPainted(box, label)
+        } else {
+            AssertEqual(label.x + label.w, candidate.x, "The candidate overlapped its zero label.")
+        }
+        AssertTrue(layout.cands[1].w > 0 && layout.cands[1].h > 0, "The zero candidate was measured as empty.")
+        AssertTrue(layout.comments[1].w > 0 && layout.comments[1].h > 0, "The zero comment was measured as empty.")
+        AssertEqual(0, layout.comments[2].w, "An empty comment reserved space.")
+        AssertEqual(0, box.GetLabelTextMetrics("").w, "An empty label reserved space.")
+    } finally {
+        box.Dispose()
+    }
+}
+
+AssertVerticalLabelPainted(box, label) {
+    ; Text rendering can leave alpha unchanged. Check for white ink on an opaque black background.
+    local result
+    box.EnsureRenderTarget()
+    box.d2d.BeginDraw()
+    try {
+        box.d2d.FillRectangle(0, 0, box.boxWidth, box.boxHeight, 0xff000000)
+        box.DrawLayoutText(label, box.labFont, 0xffffffff)
+    } finally {
+        result := box.d2d.EndDraw()
+    }
+    AssertEqual(0, result, "Drawing the vertical label failed.")
+    local pixels := Buffer(box.boxWidth * box.boxHeight * 4)
+    ComCall(7, box.d2d.ID2D1RenderTarget.GetWICBitmap(), "ptr", 0, "uint", box.boxWidth * 4,
+        "uint", pixels.Size, "ptr", pixels)
+    Loop box.boxWidth * box.boxHeight {
+        if NumGet(pixels, (A_Index - 1) * 4, "uint") & 0xffffff {
+            return
+        }
+    }
+    throw Error("The measured vertical zero label was not drawn.")
 }
 
 TestModernCandidateGeometry(style) {
@@ -436,6 +497,13 @@ TestModernFlowTextWork(style) {
         AssertEqual("abcdef", candidate_box.candidatesLayout.cands[1].text, "Widening kept truncated text.")
         AssertEqual(60, candidate_box.candidatesLayout.cands[1].w, "Widening reused a truncated width.")
         AssertEqual("details", candidate_box.candidatesLayout.comments[2].text, "Widening lost the comment.")
+
+        ; Two glyphs fit after each label, leaving no room for the second comment.
+        presentation.candidates[1].text := "0abc"
+        presentation.candidates[2].comment := "0"
+        candidate_box.BuildPresentation(presentation, &width, &height, 104)
+        AssertEqual("0…", candidate_box.candidatesLayout.cands[1].text, "Truncation dropped the zero prefix.")
+        AssertEqual("", candidate_box.candidatesLayout.comments[2].text, "A zero comment exceeded the card width.")
     } finally {
         candidate_box.Dispose()
     }

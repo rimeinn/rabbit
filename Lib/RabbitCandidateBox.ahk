@@ -1,5 +1,5 @@
 ﻿/*
- * Copyright (c) 2023 - 2026 Xuesong Peng <pengxuesong.cn@gmail.com>
+ * Copyright (c) 2023 - 2027 Xuesong Peng <pengxuesong.cn@gmail.com>
  * Copyright (c) 2005 Tim <zerxmega@foxmail.com>
  *
  * This program is free software: you can redistribute it and/or modify
@@ -847,7 +847,7 @@ class CandidateBox {
             candidate.text := this.TruncateText(candidate.text, content_width, this.mainFont, &candidate_box)
             return
         }
-        if candidate.comment {
+        if candidate.comment !== "" {
             local comment_width := Max(0, content_width - candidate_box.w)
             candidate.comment := this.TruncateText(candidate.comment, comment_width, this.commentFont, &comment_box)
         }
@@ -867,7 +867,7 @@ class CandidateBox {
             metrics := {w: 0, h: 0}
             return ""
         }
-        while text {
+        while text !== "" {
             local shortened := text . ellipsis
             metrics := this.GetTextMetrics(shortened, font)
             if metrics.w <= max_width {
@@ -1311,14 +1311,15 @@ class CandidateBox {
     }
 
     GetTextMetrics(text, font_obj) {
-        if !text {
+        if text == "" {
             return { w: 0, h: 0 }
         }
         return this.d2d.GetMetrics(text, font_obj.name, font_obj.size)
     }
 
     GetLabelTextMetrics(text) {
-        if !text {
+        ; A formatted select key such as "0. " is false in a boolean test.
+        if text == "" {
             return { w: 0, h: 0 }
         }
         ; Only label metrics persist beyond one layout. A style change replaces this font and
@@ -1342,7 +1343,7 @@ class CandidateBox {
     }
 
     GetVerticalTextMetrics(text, font_obj) {
-        if !text {
+        if text == "" {
             return { w: 0, h: 0 }
         }
         return this.d2d.GetMetrics(text, font_obj.name, font_obj.size, 400, 0, {
